@@ -1,0 +1,1762 @@
+/**
+ * engine/gameplay-sim.js — 야구 시뮬레이션 핵심: 게임 상태 S, 필드 초기화, 모드/이닝 흐름, 투구 선택·릴리스,
+ *   AI 타자, 존 판정, 사용자 입력/스윙 판정, 타구 생성·비행(물리), 볼/스트라이크/볼넷 결과
+ *   · 주요 진입점: startMode/beginHalf/beginAtBat · chooseAiPitchKey/releaseAiPitch/releaseUserPitch ·
+ *     decideAiBatter · inZone/predictCross/swingWindows · judgeUserSwing/startBattedBall/makeBattedBall ·
+ *     updatePitchFlight · resolveStrike/resolveBall/startWalk
+ * · 의존성: data/teams-world.js, engine/app-shell.js.
+ */
+"use strict";
+
+// Pitch arsenal: speed (km/h), acceleration (m/s²) applied along the flight
+// 29차: 전 구종 꺾임(무브먼트) 대폭 강화 — 커브는 12-to-6 폭포수 낙차(중간 낙차 ~-53cm), 슬라이더는 날카로운 횡+종, 포크는 수직 급낙하
+const PITCH_BOOK = {
+  four:   { key: "four",   name: "포심",     kmh: 151, ax: 0.0,  ay: 1.0,   col: "#ff6b6b" },   // 약간 라이징(대비감 ↑)
+  two:    { key: "two",    name: "투심",     kmh: 147, ax: -6.4, ay: -2.6,  col: "#fb923c" },   // 싱킹 · 암사이드 런
+  slider: { key: "slider", name: "슬라이더", kmh: 136, ax: 9.4,  ay: -4.2,  col: "#ffd166" },   // 채찍처럼 횡+종으로 꺾임
+  curve:  { key: "curve",  name: "커브",     kmh: 121, ax: 3.6,  ay: -15.6, col: "#38bdf8" },   // 12-to-6 / 11-to-5 폭포수
+  change: { key: "change", name: "체인지업", kmh: 131, ax: -5.8, ay: -6.8,  col: "#34d399" },   // 타자 손앞에서 가라앉는 암사이드 페이드
+  fork:   { key: "fork",   name: "포크",     kmh: 134, ax: 0.6,  ay: -14.8, col: "#a78bfa" }    // 직구 궤도 → 수직 급낙하
+};
+const PITCH_ORDER = ["four", "two", "slider", "curve", "change", "fork"];
+// ── 22차: 구종별 무브먼트 아이콘(구종 버튼) · 포수 사인(미트 리드) · 궤적 미리보기 ──
+const PITCH_MOVE_ICON = { four: "↑", two: "↘", slider: "→", curve: "⤵", change: "↓", fork: "⇊" };
+// 22차: 구종별 연출 색(미리보기 궤적·트레일과 동일 계열) — 포심 화이트-골드 · 투심 그린 · 슬라이더 시안 · 커브 블루 · 체인지업 에메랄드 · 포크 앰버
+const PITCH_FX_COL = { four: "#fff0b8", two: "#7dffb0", slider: "#3ee6ff", curve: "#5b8cff", change: "#4df2a8", fork: "#ffb040" };
+const SIGN_CELL_NAMES = ["왼쪽 높게", "가운데 높게", "오른쪽 높게", "왼쪽 중간", "가운데 중간", "오른쪽 중간", "왼쪽 낮게", "가운데 낮게", "오른쪽 낮게"];
+const SIGN_CHASE_NAMES = ["왼쪽 낮게 유인구", "오른쪽 낮게 유인구", "오른쪽 높게 유인구", "왼쪽 높게 유인구", "가운데 낮은 유인구"];
+function makeCatcherSign() {
+  // 포수 추천 구종: 투수의 실제 보유 구종(arsenal) 안에서 카운트·타자 성향에 맞춰 고른다
+  const p = pitcherOf("home");
+  const ar = (p && p.arsenal && p.arsenal.length) ? p.arsenal : ["four"];
+  const fast = ar.filter((k) => k === "four" || k === "two");
+  const off = ar.filter((k) => k !== "four" && k !== "two");
+  const app = S.aiApproach || approachForBatter(currentBatter());
+  let key;
+  if (S.balls >= 3) key = fast.length ? fast[Math.floor(Math.random() * fast.length)] : ar[0];
+  else if (S.strikes >= 2) key = (off.length && Math.random() < 0.72) ? off[Math.floor(Math.random() * off.length)] : (fast.length ? fast[0] : ar[0]);
+  else if (fast.length && (Math.random() < 0.56 || !off.length)) key = fast[Math.floor(Math.random() * fast.length)];
+  else key = off.length ? off[Math.floor(Math.random() * off.length)] : ar[0];
+  const zW = ZONE.xR - ZONE.xL, zH = ZONE.yT - ZONE.yB;
+  let chaseIdx = -1, cell = -1, x, y;
+  const chaseP = S.balls >= 3 ? 0.04 : (S.strikes >= 2 ? 0.40 : 0.18 + (app.chase - 0.5) * 0.14);
+  if (Math.random() < chaseP) {
+    chaseIdx = Math.floor(Math.random() * SIGN_CHASE_NAMES.length);
+    if (chaseIdx <= 1) { x = (chaseIdx === 0 ? 1 : -1) * (ZONE.xR + 0.12); y = ZONE.yB - 0.10; }
+    else if (chaseIdx === 2) { x = ZONE.xR + 0.09; y = ZONE.yT + 0.12; }
+    else if (chaseIdx === 3) { x = ZONE.xL - 0.09; y = ZONE.yT + 0.12; }
+    else { x = (Math.random() < 0.5 ? -1 : 1) * 0.10; y = ZONE.yB - 0.17; }
+  } else {
+    const corner = (S.strikes >= 2 || app.chase > 0.6) ? 0.72 : 0.48;
+    const col = Math.random() < corner ? (Math.random() < 0.5 ? 0 : 2) : Math.floor(Math.random() * 3);
+    const row = Math.random() < corner ? (Math.random() < 0.5 ? 0 : 2) : Math.floor(Math.random() * 3);
+    cell = row * 3 + col;
+    x = ZONE.xL + (col + 0.5) * zW / 3 + (Math.random() - 0.5) * 0.03;
+    y = ZONE.yT - (row + 0.5) * zH / 3 + (Math.random() - 0.5) * 0.03;
+  }
+  x = clamp(x, -0.60, 0.60); y = clamp(y, 0.12, 1.68);
+  return { pitch: key, x: x, y: y, cell: cell, chase: chaseIdx >= 0, chaseIdx: chaseIdx,
+    name: chaseIdx >= 0 ? SIGN_CHASE_NAMES[chaseIdx] : SIGN_CELL_NAMES[cell] };
+}
+// 23차: 조준 중 실시간 포수 사인 일치 상태 — 결과 판정(releaseUserPitch)과 같은 기준:
+//   코스 = 사인 지점 17cm 반경(dist<=1.0) · 구종 = 선택 구종이 사인 구종과 같을 때
+function aimSignState() {
+  const sg = S.catcherSign;
+  if (!sg) return { has: false, pitchOk: false, courseNear: false, both: false, dist: 9 };
+  const dist = Math.hypot((S.aim.x - sg.x) / 0.17, (S.aim.y - sg.y) / 0.17);
+  const pitchOk = S.selectedPitch === sg.pitch;
+  const courseNear = dist <= 1.0;
+  return { has: true, pitchOk: pitchOk, courseNear: courseNear, both: pitchOk && courseNear, dist: Math.round(dist * 100) / 100 };
+}
+// 22차: 구종별 궤적(무브먼트) 미리보기 파라미터 — 실제 릴리스와 같은 물리식(가속도·구속·T)으로
+//   시작점(릴리스) → 예상 도착점(S.aim) 곡선을 그린다. breakX/breakY = 비행 중간 지점의 직선 대비 휨(m).
+// 29차: 미리보기 파라미터를 굿(GOOD) 릴리스와 정확히 같은 식으로 맞춘다 — 구속 반올림·체력 변화구 이중 보정까지 동일
+//   (실제 릴리스: brk = gradeBreak(0.95) × (0.76 + 0.24·stam) × (0.75 + 0.25·stam) × careerStatMul("brk"))
+function pitchPreviewParams(key) {
+  const def = PITCH_BOOK[key] || PITCH_BOOK.four;
+  const p = pitcherOf("home");
+  const stam01 = clamp(S.staminaByTeam.home / 100, 0, 1);
+  const brk = 0.95 * (0.76 + 0.24 * stam01) * (0.75 + 0.25 * stam01);
+  const kmh = Math.round(pitchBaseKmh(p, key, def) * leaguePitchMul() * (0.91 + 0.09 * stam01) * careerStatMul("vel"));
+  const mps = Math.max(20, kmh / 3.6);
+  // 29차: 실제 릴리스는 마운드(18.44m)에서 0.76m 앞(실측 pitcherReleasePoint z = 17.68) → 미리보기 시작점 z0 도 같게 맞춰
+  //   비행 시간 T 를 실제 공과 동일하게 쓰면 미리보기 break(cm)가 실제 꺾임과 정확히 일치한다(예: 커브 -49.8cm).
+  // 33차: 내 커리어 투수의 시그니처 투구폼(잠수함 등)이면 실제 그 폼의 릴리스 포인트에서 미리보기를 시작한다(기본 폼은 기존 상수 그대로).
+  let x0 = PITCH_PREVIEW.x0, y0 = PITCH_PREVIEW.y0, z0 = PITCH_PREVIEW.z0;
+  if (typeof sigPitcherFormFor === "function") {
+    try { const hf = sigPitcherFormFor(p.name); if (hf && hf.active) { const rp = pitcherReleasePoint(hf); x0 = rp.x; y0 = rp.y; z0 = rp.z; } } catch (e) {}   // 34차: 홈 투수 폼을 바로 넘긴다(순수 계산 — 리그 자세 무변경)
+  }
+  const T = (z0 - PLATE_Z) / mps;
+  const bk = careerStatMul("brk");
+  const ax = def.ax * brk * bk, ay = def.ay * brk * bk;
+  const breakX = 0.125 * ax * T * T, breakY = 0.125 * ay * T * T;
+  return { def: def, key: def.key, kmh: kmh, T: T, ax: ax, ay: ay, breakX: breakX, breakY: breakY, x0: x0, y0: y0, z0: z0 };
+}
+const PITCH_PREVIEW = { x0: -0.13, y0: 1.99, z0: 17.68 };   // 29차: 실측 릴리스 지점(pitcherReleasePoint() ≈ -0.13, 1.99, 17.68)과 일치 — 미리보기 점선이 실제 공 궤도 위에 그려진다
+function pitchPreviewPoint(pr, aimX, aimY, s, out) {
+  const pv = (pr && typeof pr === "object") ? pr : pitchPreviewParams(pr);
+  const T = pv.T, ax = pv.ax, ay = pv.ay;
+  const X0 = (pv.x0 != null) ? pv.x0 : PITCH_PREVIEW.x0, Y0 = (pv.y0 != null) ? pv.y0 : PITCH_PREVIEW.y0, Z0 = (pv.z0 != null) ? pv.z0 : PITCH_PREVIEW.z0;
+  const o = out || { x: 0, y: 0, z: 0 };
+  o.x = lerp(X0, aimX, s) - 0.5 * ax * T * T * s * (1 - s);
+  o.y = lerp(Y0, aimY, s) - 0.5 * ay * T * T * s * (1 - s);
+  o.z = lerp(Z0, PLATE_Z, s);
+  return o;
+}
+// Pitching delivery timing: the windup drives the pose 0 → PITCH_RELEASE_A (the ball leaves the hand there);
+// the follow-through keeps running after release (PITCH_FOLLOW_DUR) up to PITCH_END_A (balance, then reset).
+const PITCH_RELEASE_A = 0.80, PITCH_END_A = 1.32, PITCH_FOLLOW_DUR = 0.62;
+// follow-through 끝(1.32) 뒤에는 루버로 되돌아와 셋업 자세로 다리를 모으는 복귀 동작이 이어진다.
+// PITCH_RECOVER_DUR 동안 진행되고 PITCH_RECOVER_END(posePitcher(0)과 동일 자세)에서 끝난다.
+const PITCH_RECOVER_DUR = 0.60, PITCH_RECOVER_END = 2.20;
+const PITCH_CLOCK_END = PITCH_FOLLOW_DUR + PITCH_RECOVER_DUR;
+function pitchAnimFor(followT) {
+  if (followT <= PITCH_FOLLOW_DUR) return PITCH_RELEASE_A + clamp(followT / PITCH_FOLLOW_DUR, 0, 1) * (PITCH_END_A - PITCH_RELEASE_A);
+  return PITCH_END_A + clamp((followT - PITCH_FOLLOW_DUR) / PITCH_RECOVER_DUR, 0, 1) * (PITCH_RECOVER_END - PITCH_END_A);
+}
+const MITT_Z = -0.86;       // ball position when it snaps into the catcher's mitt pocket (catcher rig stands at z = -1.4)
+const CATCHER_Z = -1.4;
+
+// Fielders (7): 1B, 2B, SS, 3B, LF, CF, RF
+const FIELDER_HOMES = [
+  { pos: "1B", hx: 16.0, hz: 21.0, speed: 8.8 },
+  { pos: "2B", hx: 8.2,  hz: 33.6, speed: 9.2 },
+  { pos: "SS", hx: -8.2, hz: 33.6, speed: 9.4 },
+  { pos: "3B", hx: -16.0, hz: 21.0, speed: 8.8 },
+  { pos: "LF", hx: -36,  hz: 72,   speed: 8.6 },
+  { pos: "CF", hx: 0,    hz: 80,   speed: 9.0 },
+  { pos: "RF", hx: 36,   hz: 72,   speed: 8.6 }
+];
+// Predict where the ball will be in the air: outfielders only chase deep once the predicted
+// landing spot is beyond the infield (old rule: pz > 46). Kept for the deep-play filter.
+
+// ─────────────────────────────────────────────────────────────
+// State
+// ─────────────────────────────────────────────────────────────
+function makeBall() {
+  return { x: 0, y: 2, z: MOUND_Z, vx: 0, vy: 0, vz: 0, ax: 0, ay: 0, bounces: 0, trail: [], visible: false,
+    backSpin: 0, sideSpin: 0, wx: 0, wy: 0, wz: 0, qSpin: false };   // 타구 회전: 백스핀(+)/탑스핀(−)·사이드스핀(rad/s), 시각 회전 ω(rad/s), qSpin=타구 스핀 회전 사용
+}
+const S = {
+  gen: 0,
+  mode: "bat",              // 'bat' (user bats) | 'pitch' (user pitches)
+  phase: "pre",             // 'pre' | 'aim' | 'gauge' | 'windup' | 'pitch' | 'play' | 'dead' | 'break' | 'over'
+  inning: 1,
+  half: "bottom",           // 'top' (away bats) | 'bottom' (home bats)
+  outs: 0, balls: 0, strikes: 0,
+  bases: [false, false, false],
+  runs: { home: 0, away: 0 },
+  hits: { home: 0, away: 0 },
+  lineScore: { home: [], away: [] },
+  runsThisInning: { home: 0, away: 0 },
+  orderIdx: { home: 0, away: 0 },
+  pitcherIdx: { home: 0, away: 0 },
+  pitchCount: { home: 0, away: 0 },
+  staminaByTeam: { home: 100, away: 100 },
+  points: 0,
+  t: 0,
+  timers: [],
+  guess: -1,
+  swingType: "contact",
+  selectedPitch: "four",
+  aim: { x: 0, y: 0.90 },
+  gaugeT: 0, gaugeDur: 0.8, gaugeGrade: null, gaugeWf: 1,
+  preTimer: 0, windupT: 0, windupDur: 0.5, pitchFollow: 0,
+  mitt: null,
+  pitchInfo: null, pendingContact: null, userSwung: false, swingResult: null, whiffPending: false, swingAim: null,
+  aiPlan: null, aiExecuted: false, aiApproach: null,
+  ball: makeBall(),
+  comm: [],                 // KBO 캐스터 문자 중계 최근 기록 (최신이 뒤)
+  play: null,
+  toss: null,               // strikeout catcher→pitcher return toss (pitch mode): { t, wind, relK, fly, released, flyT, done, p0, p1 }
+  runners: [],
+  fielders: FIELDER_HOMES.map((f) => ({ pos: f.pos, hx: f.hx, hz: f.hz, x: f.hx, z: f.hz, tx: f.hx, tz: f.hz, speed: f.speed, yaw: Math.atan2(-f.hx, -f.hz), diveT: 0, diveDur: 0.62, diveYaw: 0, diveVx: 0, diveVz: 0 })),
+  pitcher: { x: 0, z: MOUND_Z, tx: 0, tz: MOUND_Z, speed: 9.4, yaw: Math.PI, diveT: 0, diveDur: 0.62, diveYaw: 0, diveVx: 0, diveVz: 0 },
+  batSwing: 0, pitchAnim: 0, throwAnim: 0, batterLeftBox: false, swingToContact: 0, swingRate: 0,
+  zoneMark: null,
+  pitchMarks: [],           // 20차→21차: ABS 투구 통과 지점 원 마커(스트라이크=노랑 · 볼=초록) — 타석 내내/다음 투구 대기까지 유지
+  pitchMarksPrev: [],       // 21차: 직전 타석 자국 잔상 — 새 타자 등장~첫 투구 통과 전까지 유지
+  catcherSign: null,        // 22차: 포수 사인(추천 구종 + 목표 코스) { pitch, x, y, cell, chase, name }
+  pitchFx: null,            // 22차: 릴리스 순간 플래시/실투(HANGER) 경고 { t0, dur, grade, hanger, x, y, key }
+  kFx: null,                // 22차: 삼진 팝 배지(K/ꓘ) { t0, dur, whiff, kind }
+  pitchResult: null,        // 22차: 투구 직후 결과 배지 상태 { html, tone, t, until }
+  timeScale: 1,             // 20차: 정밀 송구 슬로우 모션 게임 타임스케일(평시 1)
+  preciseThrow: true,       // 20차: 더쇼 스타일 정밀 송구 ON/OFF(localStorage baseball3d_v26_precise_throw)
+  rttsAim: null,            // 20차: 정밀 송구 조준 상태 { base, t, dur, ax, ay, ... }
+  aimCamK: 0,               // 21차: 정밀 송구 조준 중 카메라 미세 FOV 줌(0→1, 실시간)
+  preciseFx: null,          // 21차: 조준 확정 플래시·링 수축 펄스·피드백 배지 { t, dur, grade, cx, cy, R, base, hit }
+  preciseImpact: null,      // 21차: 베이스 포구/악송구 임팩트 피드백 { t, dur, grade, x, y, z, base, out }
+  shake: 0, hitStop: 0,
+  gameOver: false,
+  paused: false,
+  rttsPos: "SS", rttsJoy: { x: 0, y: 0 }, rttsKeys: {}, rttsStats: { chances: 0, errors: 0, dp: 0, po: 0, a: 0, great: 0, stealsCaught: 0, ofAssist: 0 },
+  rttsPending: 0, rttsPendingUntil: 0, rttsDiveCd: 0,
+  rttsCat: { x: 0, z: CATCHER_Z, tx: 0, tz: CATCHER_Z, speed: 8.4, yaw: 0, drawYaw: 0, vx: 0, vz: 0, diveT: 0, diveDur: 0.66, diveYaw: 0, diveVx: 0, diveVz: 0, throwFollowT: 0, runPh: 0, _gloveW: null, _handW: null }
+};
+let bannerTimerHandle = null;
+let calloutTimerHandle = null;
+
+function battingTeam() { return S.half === "bottom" ? "home" : "away"; }
+function fieldingTeam() { return S.half === "bottom" ? "away" : "home"; }
+function pitcherOf(teamKey) {
+  const t = TEAMS[teamKey];
+  return t.pitchers[clamp(S.pitcherIdx[teamKey], 0, t.pitchers.length - 1)] || t.pitchers[0];
+}
+function currentBatter() {
+  const bt = battingTeam();
+  return TEAMS[bt].lineup[S.orderIdx[bt] % 9];
+}
+
+// Timers driven by game clock (deterministic, testable, no stale setTimeout)
+function after(delay, fn) { S.timers.push({ at: S.t + Math.max(0, delay), fn: fn }); }
+function runTimers() {
+  if (!S.timers.length) return;
+  let due = null;
+  for (let i = S.timers.length - 1; i >= 0; i--) {
+    if (S.timers[i].at <= S.t) { (due || (due = [])).push(S.timers[i]); S.timers.splice(i, 1); }
+  }
+  if (!due) return;
+  due.sort((a, b) => a.at - b.at);
+  for (let i = 0; i < due.length; i++) {
+    try { due[i].fn(); } catch (e) { /* keep the game alive even if one callback fails */ if (typeof console !== "undefined") console.error(e); }
+  }
+}
+
+
+// ─────────────────────────────────────────────────────────────
+// Field setup helpers
+// ─────────────────────────────────────────────────────────────
+function resetFielders() {
+  for (let i = 0; i < S.fielders.length; i++) {
+    const f = S.fielders[i];
+    f.x = f.hx; f.z = f.hz; f.tx = f.hx; f.tz = f.hz; f.yaw = Math.atan2(-f.hx, -f.hz);
+    f.drawYaw = null; f.postGazeT = 0; f.postGazeSrc = null; f.runPh = 0; f.vx = 0; f.vz = 0; f.seatedThrow = false; f._diveRecover = 0; f._coverFrom = null; f._coverT = 0; f._chase = false;
+    f._waitCatch = false; f._wcSnap = null; f._wcT = null; f._rttsGetUp = 0; f._rttsGetUpDur = 0; f._rttsGetDp0 = null;
+  }
+}
+function resetPitcher() {
+  S.pitcher.x = 0; S.pitcher.z = MOUND_Z; S.pitcher.tx = 0; S.pitcher.tz = MOUND_Z; S.pitcher.yaw = Math.PI;
+}
+function syncRunnersFromBases() {
+  const off = battingTeam();
+  S.runners = [];
+  for (let b = 1; b <= 3; b++) {
+    if (!S.bases[b - 1]) continue;
+    const p = BASE_POS[b];
+    S.runners.push({ team: off, isBatter: false, cur: b, orig: b, dest: b, state: "hold", x: p.x, z: p.z, speed: 10.3 * leagueRunMul(), delay: 0, outT: 0, scoreT: 0 });
+  }
+}
+// 파울 지역 관중석(1·3루 쪽 윙 스탠드 · 홈 쪽 백스톱 보울)의 윗면 높이 — 관중석 밖이면 -1.
+// buildStadium의 인필 2단 그랜드스탠드 기하(광주-기아 챔피언스 필드: 하부 16° · 상부 32°)와 같은 수치.
+//  · 윙: 벽에서 바깥 b 0~12m y1.44→4.88 / 통로 12~13.3m y4.88 / 상부 13.3~24.3m y6.25→13.12 / 뒤벽 24.3~25.1m y14.6
+//  · 홈 보울: r16.3~28.3m y1.44→4.88 / 통로 28.3~29.6m y4.88 / 상부 29.6~40.6m y6.25→13.12 / 뒤벽 r40.6~41.4m y14.6
+function foulStandsSurf(x, z) {
+  const ax = Math.abs(x), inv = Math.SQRT1_2;
+  const T16 = 0.28675, T32 = 0.62487;   // tan16° · tan32° (실제 챔피언스 필드 하부·상부 스탠드 경사)
+  const v = (ax - z) * inv;   // 45° 파울 라인 바깥쪽 수직 거리(m)
+  const u = (ax + z) * inv;   // 홈에서 파울 라인을 따라 나간 거리(m)
+  if (z > 0) {
+    const aW = u - 7.90;                       // 윙 스탠드 시작(홈 보울 앞 끝 r16.3·106°)부터의 거리
+    if (aW >= 0 && aW <= 85.0) {
+      const vW = 14.256 - 0.01414 * aW;        // 이 지점 스탠드 안쪽 끝(벽)의 수직 거리 — 코너(r93.8)까지 14.26→13.05m
+      const b = v - vW;                        // 스탠드 안쪽 벽에서 바깥쪽으로 나간 거리
+      if (b >= 0 && b <= 12.0) return 1.44 + b * T16;
+      if (b > 12.0 && b <= 13.3) return 4.88;
+      if (b > 13.3 && b <= 24.3) return 6.25 + (b - 13.3) * T32;
+      if (b > 24.3 && b <= 25.1) return 14.6;
+    }
+  }
+  const r = Math.hypot(x, z);
+  if (z <= 0 && r >= 16.3) {
+    if (r <= 28.3) return 1.44 + (r - 16.3) * T16;
+    if (r <= 29.6) return 4.88;
+    if (r <= 40.6) return 6.25 + (r - 29.6) * T32;
+    return 14.6;
+  }
+  return -1;
+}
+function clampToStadium(o) {
+  const FL = FENCE_DIST * Math.SQRT1_2;
+  if (o.z < -10.5) o.z = -10.5;
+  const t = clamp((o.z + 12) / (FL + 12), 0, 1);
+  const maxSide = 15.8 + t * (FL - 17.0);
+  if (o.x > maxSide) o.x = maxSide;
+  else if (o.x < -maxSide) o.x = -maxSide;
+  const d = Math.hypot(o.x, o.z);
+  if (o.z <= 0 && d > 13.6) {
+    const s = 13.6 / d; o.x *= s; o.z *= s;
+  } else if (o.z > 0 && d > FENCE_DIST - 1.1) {
+    const s = (FENCE_DIST - 1.1) / d; o.x *= s; o.z *= s;
+  }
+}
+function moveFielders(dt) {
+  const reacting = S.play && S.play.kind === "hit" && S.play.t < (S.play.reaction || 0);
+  for (let i = 0; i < S.fielders.length; i++) {
+    const f = S.fielders[i];
+    if (f.diveT > 0) {
+      const prev = 1 - f.diveT / (f.diveDur || 0.62);
+      f.diveT = Math.max(0, f.diveT - dt);
+      const cur = 1 - f.diveT / (f.diveDur || 0.62);
+      const slideFrac = (S.play && S.play.divingStop && S.play.holder === i) ? 1.0 : 0.62;
+      if (cur < slideFrac) {
+        const damp = Math.max(0.15, 1 - prev * 1.4);
+        f.x += f.diveVx * damp * dt;
+        f.z += f.diveVz * damp * dt;
+      }
+      clampToStadium(f);
+      continue;
+    }
+    if (S.mode === "rtts" && i === rttsMyIdx() && (f._rttsGetUp || 0) > 0) {
+      // 다이빙 후 기상 중: 조이스틱 이동은 잠그되, 다이빙 도중 포구해 아직 잔디를 미끄러지는 구간(dp<0.62)은
+      // 다이빙 관성으로 계속 미끄러진다 — 포즈는 슬라이드인데 루트만 얼음처럼 멈춰 서지 않게. (13차)
+      const dpG = rttsGetupDp(f);
+      if (dpG < 0.62 && f.diveVx != null && f.diveVz != null) {
+        const damp = Math.max(0.15, 1 - dpG * 1.4);
+        f.x += f.diveVx * damp * dt; f.z += f.diveVz * damp * dt;
+        clampToStadium(f);
+      }
+      f.vx = 0; f.vz = 0;
+      continue;
+    }
+    if (reacting || (S.play && S.play.kind === "hit" && S.play.stage === "windup" && S.play.holder === i)) {
+      f.vx = (f.vx || 0) * Math.exp(-dt * 12);
+      f.vz = (f.vz || 0) * Math.exp(-dt * 12);
+      continue;
+    }
+    const dx = f.tx - f.x, dz = f.tz - f.z; const d = Math.hypot(dx, dz);
+    // cover men (forcing a runner at a base) sprint the full way and brake only on the bag
+    const coverRun = !!f._coverSprint;
+    const chaseRun = !!f._chase && !coverRun;
+    const _spdMul = (S.mode === "rtts" && i === rttsMyIdx()) ? careerStatMul("spd") : leagueFieldMul();   // 5차: 커리어 주력 · 15차: 리그별 수비 스피드(고교 0.86 · MLB 1.10 · 바로 한 판 1.00)
+    const maxSpd = (S.phase === "play") ? f.speed * (coverRun ? 1.26 : 1) * _spdMul : Math.min(f.speed, 3.2) * _spdMul;
+    // smooth acceleration ramp + braking curve as fielder approaches target
+    // (chasing a ground ball: sprint right to the ball — the old 2.2m easy-settle brake made him stop ~2m short
+    //  and reach for a dive instead of fielding it cleanly in a low ready stance)
+    // 18차(유진님 "예측하는데 근처에 가서는 천천히" — AI 수비수 대상): 공중(air) 뜽공을 자동 추격하는 AI 수비수는
+    //   낙구 예측점 반경 2.4m 안쪽부터 부드럽게 감속 — d=2.4m → 100% · d=0.35m → 30% · d<0.25m → 정지 후 공 밑에서 대기.
+    //   (유저 조이스틱 조작(_rttsMove)은 이 분기를 타지 않음 — 기존 풀 반응성 / 17차 달리기 자세 안전망도 그대로)
+    let arrive;
+    if (chaseRun && S.play && S.play.kind === "hit" && S.play.stage === "air") {
+      arrive = d < 0.25 ? 0 : clamp(0.30 + 0.70 * smooth(0.35, 2.4, d), 0.30, 1);
+    } else {
+      arrive = clamp(d / (coverRun ? 0.30 : (chaseRun ? 0.45 : 2.2)), 0, 1);
+    }
+    const tgtVx = d > 0.08 ? (dx / d) * maxSpd * arrive : 0;
+    const tgtVz = d > 0.08 ? (dz / d) * maxSpd * arrive : 0;
+    const accel = d > 0.08 ? (coverRun ? 10.0 : (chaseRun ? ((S.play && S.play.kind === "hit" && S.play.stage === "air") ? 11.5 : 8.0) : 6.2)) : 9.0;
+    const k = 1 - Math.exp(-dt * accel);
+    f.vx = (f.vx || 0) + (tgtVx - (f.vx || 0)) * k;
+    f.vz = (f.vz || 0) + (tgtVz - (f.vz || 0)) * k;
+    const curSpd = Math.hypot(f.vx, f.vz);
+    if (d <= 0.12 && curSpd < 0.25) { f.vx = 0; f.vz = 0; }
+    else {
+      f.x += f.vx * dt; f.z += f.vz * dt;
+      // prevent overshooting past target if almost there
+      const ndx = f.tx - f.x, ndz = f.tz - f.z;
+      if (dx * ndx + dz * ndz < 0 && d < 0.6) { f.x = f.tx; f.z = f.tz; f.vx = 0; f.vz = 0; }
+    }
+    clampToStadium(f);
+  }
+}
+function getDefender(idx) { return idx === 7 ? S.pitcher : (idx === -2 ? S.rttsCat : S.fielders[idx]); }
+function movePitcher(dt) {
+  const p = S.pitcher;
+  if (p.diveT > 0) {
+    const prev = 1 - p.diveT / (p.diveDur || 0.62);
+    p.diveT = Math.max(0, p.diveT - dt);
+    if (prev < 0.62) {
+      const damp = Math.max(0.15, 1 - prev * 1.4);
+      p.x += p.diveVx * damp * dt;
+      p.z += p.diveVz * damp * dt;
+    }
+    clampToStadium(p);
+    return;
+  }
+  if ((S.play && S.play.kind === "hit" && S.play.t < (S.play.reaction || 0)) ||
+      (S.play && S.play.kind === "hit" && S.play.stage === "windup" && S.play.holder === 7)) {
+    p.vx = (p.vx || 0) * Math.exp(-dt * 12);
+    p.vz = (p.vz || 0) * Math.exp(-dt * 12);
+    return;
+  }
+  const dx = p.tx - p.x, dz = p.tz - p.z; const d = Math.hypot(dx, dz);
+  const maxSpd = ((S.phase === "play") ? p.speed : Math.min(p.speed, 2.8)) * leagueFieldMul();   // 15차: 리그별 수비 스피드
+  const arrive = clamp(d / 2.0, 0, 1);
+  const tgtVx = d > 0.10 ? (dx / d) * maxSpd * arrive : 0;
+  const tgtVz = d > 0.10 ? (dz / d) * maxSpd * arrive : 0;
+  const accel = d > 0.10 ? 6.0 : 8.5;
+  const k = 1 - Math.exp(-dt * accel);
+  p.vx = (p.vx || 0) + (tgtVx - (p.vx || 0)) * k;
+  p.vz = (p.vz || 0) + (tgtVz - (p.vz || 0)) * k;
+  if (d <= 0.15 && Math.hypot(p.vx, p.vz) < 0.25) { p.vx = 0; p.vz = 0; }
+  else { p.x += p.vx * dt; p.z += p.vz * dt; }
+  clampToStadium(p);
+}
+function updateFieldersIdle(dt) {
+  const pl = S.play;
+  // 파울 데드볼 구간: 쫓던 수비수는 그 자리에 서서 공을 지켜본다 (다른 수비수는 홈 포지션으로)
+  const hold = (pl && pl.kind === "hit" && pl.foul && !pl.caught && pl.foulChaserIdx != null) ? pl.foulChaserIdx : -1;
+  for (let i = 0; i < S.fielders.length; i++) {
+    const f = S.fielders[i];
+    if (i === hold) { f.tx = f.x; f.tz = f.z; f._foulWatch = true; f._chase = false; }
+    else { f.tx = f.hx; f.tz = f.hz; f._chase = false; f._foulWatch = false; }
+  }
+  S.pitcher.tx = 0; S.pitcher.tz = MOUND_Z;
+  if (S.mode === "rtts") { rttsIdleAim(); }
+  moveFielders(dt); movePitcher(dt);
+  if (S.mode === "rtts") rttsStepCatcher(dt);
+}
+
+// ─────────────────────────────────────────────────────────────
+// Mode / half-inning flow
+// ─────────────────────────────────────────────────────────────
+function bestKey(m) { return "baseball3d_v26_best_" + m; }
+function getBest(m) { try { return parseInt(localStorage.getItem(bestKey(m)) || "0", 10) || 0; } catch (e) { return 0; } }
+function saveBest(m, v) {
+  const c = getBest(m);
+  if (v > c) { try { localStorage.setItem(bestKey(m), String(v)); } catch (e) {} return v; }
+  return c;
+}
+
+function updateDockVisibility() {
+  placeCommWrap();
+  if (ui.dockBat) ui.dockBat.classList.toggle("hidden", S.mode !== "bat");
+  if (ui.dockPitch) ui.dockPitch.classList.toggle("hidden", !pitchDockVisible());
+  updateRttsHUD();
+}
+
+function startMode(m) {
+  S.gen++;
+  S.timers = [];
+  if (S.careerOn && S.career) { m = "rtts"; RTTS_POS = S.career.pos; }   // 4차: 커리어 경기는 내 포지션 RTTS 고정
+  S.mode = (m === "pitch") ? "pitch" : (m === "rtts" ? "rtts" : "bat");
+  S.inning = 1;
+  S.half = S.mode === "bat" ? "bottom" : "top";
+  if (typeof document !== "undefined" && document.body && document.body.classList) document.body.classList.toggle("rtts-mode", S.mode === "rtts");
+  S.rttsPos = RTTS_POS;
+  S.rttsPending = 0; S.rttsPendingUntil = 0; S.rttsDiveCd = 0; S.rttsStats = { chances: 0, errors: 0, dp: 0, po: 0, a: 0, great: 0, stealsCaught: 0, ofAssist: 0 };
+  S.rttsKeys = {}; S.rttsJoy.x = 0; S.rttsJoy.y = 0;
+  rttsCamDragReset();   // 13차: 새 게임/모드 전환 시 수동 카메라 오프셋 초기화
+  rttsResetCat();
+  rttsHudPrev = { skip: null, pend: -1, dp: null, cool: null, toast: "", stealPulse: 0, ap: 0 };
+  S.rttsChance = null; S.rttsChanceUsed = null; S.rttsSteal = null; S.rttsWasDiving = false;
+  // 7차: 커리어 야수 경기 = 하이라이트 경기 상태 초기화 (바로 한 판·커리어 투수는 null)
+  S.hl = (S.careerOn && S.career && S.career.pos !== "P") ? hlNewState() : null;
+  hlCoverHide(true);   // 8차 후속: 새 경기/타이틀 복귀 시 스킵 오버레이 상태 초기화
+  if (ui.rttsSim && ui.rttsSim.classList) ui.rttsSim.classList.remove("show");
+  rttsShowCard(false);
+  S.outs = 0; S.balls = 0; S.strikes = 0;
+  S.bases = [false, false, false];
+  S.runs = { home: 0, away: 0 };
+  S.hits = { home: 0, away: 0 };
+  S.lineScore = { home: [], away: [] };
+  S.runsThisInning = { home: 0, away: 0 };
+  S.orderIdx = { home: 0, away: 0 };
+  S.pitcherIdx = { home: 0, away: 0 };
+  S.pitchCount = { home: 0, away: 0 };
+  S.staminaByTeam = { home: 100, away: 100 };
+  S.points = 0;
+  S.play = null; S.toss = null; S.runners = [];
+  S.walkup = null; S.prevBatterInfo = null; S.lastPlayOut = false;   // 31차: 타석 등장·퇴장 연출 상태 초기화
+  if (typeof walkupBarHide === "function") walkupBarHide();
+  if (typeof replayReset === "function") replayReset();   // 31차: REPLAY 버퍼 초기화
+  S.events = [];
+  commReset();
+  S.ball = makeBall();
+  S.pitchInfo = null; S.pendingContact = null; S.userSwung = false; S.swingResult = null; S.whiffPending = false; S.swingAim = null;
+  S.aiPlan = null; S.aiExecuted = false;
+  S.mitt = null; S.pitchFollow = 0;
+  S.guess = -1; S.aim = { x: 0, y: 0.90 };
+  S.gaugeT = 0; S.gaugeGrade = null; S.gaugeWf = 1;
+  S.aiApproach = null;
+  S.fatigueShown = false;
+  S.zoneMark = null; S.pitchMarks = []; S.pitchMarksPrev = []; S.rttsAim = null; S.aimCamK = 0; S.preciseFx = null; S.preciseImpact = null; S.timeScale = 1; S.shake = 0; S.hitStop = 0; hitStop = 0;
+  S.catcherSign = null; S.pitchFx = null; S.kFx = null; S.pitchResult = null;
+  if (typeof hidePitchResult === "function") hidePitchResult();
+  S.batSwing = 0; S.batRecover = 0; S.pitchAnim = 0; S.throwAnim = 0; S.batterLeftBox = false;
+  S.swingToContact = 0; S.swingRate = 0;
+  S.hitStreak = 0; S.kStreak = 0;
+  S.gameOver = false;
+  S.st = { kBat: 0, kPitch: 0, kBatSwing: 0, kBatLook: 0, kPitchSwing: 0, kPitchLook: 0, bbBat: 0, bbPitch: 0, hardResolve: 0, batted: 0, foulContact: 0, hr: 0, caught: 0, sacFly: 0, batterOut: 0, single: 0, double: 0, triple: 0, infieldSingle: 0, runnerOut: 0, maxExitKmh: 0, maxHrDist: 0, grades: { PERFECT: 0, GREAT: 0, GOOD: 0, EARLY: 0, LATE: 0, MISS: 0 }, swings: 0, swingIn: 0, swingOut: 0, barrel: 0, barrelHR: 0, battedByAI: 0, relays: 0, relayHome: 0, relayThird: 0 };
+  S.selectedPitch = ((pitcherOf("home").arsenal && pitcherOf("home").arsenal.length) ? pitcherOf("home").arsenal : ["four"])[0];
+  S.paused = false; perf.paused = false; perf.frameAcc = 0;
+  if (ui.pauseOverlay) ui.pauseOverlay.classList.remove("show");
+  if (ui.pauseBtn) { ui.pauseBtn.textContent = "⏸️"; ui.pauseBtn.setAttribute("aria-label", "일시정지"); }
+  if (ui.modal) ui.modal.classList.remove("show");
+  if (typeof document !== "undefined" && document.querySelectorAll) {
+    document.querySelectorAll(".mode-btn").forEach((b) => { if (b && b.classList) b.classList.toggle("active", b.dataset && b.dataset.mode === S.mode); });
+  }
+  resetFielders(); resetPitcher();
+  updateDockVisibility(); updatePitchGrid(); updateGuessPad();
+  setCameraView(true);
+  hideBanner();
+  hlBadgeUpdate();
+  beginHalf(true);
+}
+
+function beginHalf(firstHalf) {
+  S.outs = 0; S.balls = 0; S.strikes = 0;
+  S.bases = [false, false, false];
+  S.runsThisInning[battingTeam()] = 0;
+  S.play = null;
+  S.zoneMark = null;
+  retirePitchMarks();   // 21차: 이닝 교대 시에도 직전 타석 자국을 잔상으로 보존(이미 비었으면 no-op)
+  S.ball.visible = false; S.ball.trail = [];
+  S.pitchFollow = 0; S.pitchAnim = 0;   // 새 이닝은 세트 자세에서 시작 (직전 타석의 투구·복귀 클럭 초기화)
+  resetFielders(); resetPitcher();
+  // 8차 후속: 8회 자동 투수 교체(불펜·마무리) 제거 — 경기 내내 선발 투수·선발 라인업 그대로 진행(유진님 "막 선수 바뀌고 그런거 없애줘")
+  const _hlHalfNow = hlOn();
+  const pitchingSide = fieldingTeam();
+  S.staminaByTeam[pitchingSide] = Math.min(100, S.staminaByTeam[pitchingSide] + (_hlHalfNow ? HL_STAM_RECOVER : REG_STAM.recover) * (isPitchCtrl() ? careerStatMul("sta") : 1));   // 5차: 커리어 체력 회복 · 7차: 하이라이트 9이닝은 회복량 ↑ · 9이닝 패치: 정규 경기 이닝 사이 +8
+  if (S.mode === "rtts") { rttsResetCat(); S.rttsPending = 0; if (rttsCardOpen) rttsShowCard(false); }
+  syncRunnersFromBases();
+  setCameraView(false);
+  updatePitchGrid();
+  S.phase = "break";
+  updateHUD();
+  if (hlSkip.active) hlCoverUpdate(null);   // 8차 후속: 스킵 중 다음 하프 이닝 시작 — 오버레이 이닝·점수 갱신
+  beginAtBat();
+  if (firstHalf) {
+    showCallout(S.mode === "bat" ? `${S.inning}회말 공격` : `${S.inning}회초 수비`, TEAMS[battingTeam()].name + " 타격", "#ffd166", 850);   // 6차: 커리어 팀 이름 반영 (기본 LIONS/EAGLES 동일)
+  }
+  const _cb0 = currentBatter();
+  commSay(`${S.inning}회${S.half === "bottom" ? "말" : "초"} ${TEAMS[battingTeam()].kor} 공격 시작! 선두 타자 #${_cb0.num} ${_cb0.name}`, "info");
+}
+
+// sameAtBat = 같은 타석의 다음 투구 준비(볼·스트라이크·파울 뒤) — true 면 타석 등장 연출(walkup)을 다시 켜지 않는다.
+function beginAtBat(sameAtBat) {
+  if (S.mode === "rtts" && !isRttsP() && !rttsAtBatPlan()) return;
+  hlCoverHide();   // 8차 후속: 실제 하이라이트(내 타석·내 수비 찬스)가 시작되는 순간에만 스킵 오버레이를 거둔다
+  S.phase = (S.mode === "pitch" || isRttsP()) ? "aim" : "pre";
+  if (S.mode === "rtts") { rttsResetCat(); S.rttsPending = 0; S.rttsPendingUntil = 0; }
+  S.userSwung = false; S.swingResult = null; S.pendingContact = null; S.whiffPending = false;
+  S.aiPlan = null; S.aiExecuted = false; S.aiApproach = null;
+  // 팔로스루→루버 복귀 동작이 아직 끝나지 않았으면 다음 타석 aim/pre 에서도 이어서 마저 재생(스냅 방지).
+  // 공이 인플레이 됐던 타석(S.play 존재) 뒤에는 이미 수비 자세를 거쳤으므로 바로 리셋한다.
+  const keepRecover = !S.play && S.pitchFollow > 0 && S.pitchFollow < PITCH_CLOCK_END;
+  S.mitt = null;
+  if (!keepRecover) { S.pitchFollow = 0; S.pitchAnim = 0; }
+  // 헛스윙·파울 뒤 다음 타석이 빨리 오면 회수(batRecover)가 아직 끝나지 않았을 수 있으므로, 그때는 리셋하지 않고 pre에서도 이어서 마저 재생한다(회수 중간 자세 → 대기 자세 한 프레임 스냅 방지)
+  const keepBatRecover = !S.play && S.batSwing <= 0 && S.batRecover > 0;
+  S.batSwing = 0; if (!keepBatRecover) S.batRecover = 0; S.throwAnim = 0; S.swingToContact = 0; S.swingRate = 0;
+  S.batterLeftBox = false;
+  S.ball.visible = false; S.ball.trail = []; S.ball.vx = S.ball.vy = S.ball.vz = 0;
+  S.ball.backSpin = 0; S.ball.sideSpin = 0; S.ball.wx = S.ball.wy = S.ball.wz = 0; S.ball.qSpin = false;
+  S.zoneMark = null;
+  // 21차: ABS 투구 자국은 beginAtBat(다음 투구·다음 타석)에서 지우지 않는다 —
+  //   같은 타석의 다음 투구는 그대로 쌓이고, 타석이 끝나면 afterPlay→retirePitchMarks 가 직전 타석 잔상으로 옮긴다.
+  if (!S.pitchMarks) S.pitchMarks = [];
+  if (!S.pitchMarksPrev) S.pitchMarksPrev = [];
+  S.play = null;
+  if (S.toss) S.toss = null;
+  resetFielders(); resetPitcher();
+  syncRunnersFromBases();
+  setCameraView(false);
+  if (S.mode === "bat") {
+    S.preTimer = (S.balls === 0 && S.strikes === 0) ? 1.25 : 1.00;
+    if (S.staminaByTeam.away > 35) S.fatigueShown = false;
+    else if (!S.fatigueShown) {
+      // first cue that the opposing starter is worn down: one short callout, then the amber hint + badge carry it
+      S.fatigueShown = true;
+      showCallout("상대 투수 체력 저하!", "구속·변화구가 떨어지기 시작해요", "#fbbf24", 900);
+    }
+    if (ui.pitchBadge) {
+      const clutch = S.inning >= (hlOn() ? S.hl.innings : MAX_INNINGS) && S.runs.home <= S.runs.away;
+      const risp = S.bases[1] || S.bases[2];
+      if (clutch && S.balls === 0 && S.strikes === 0) { ui.pitchBadge.textContent = "🔥 끝내기 찬스!"; ui.pitchBadge.style.color = "#ffd166"; }
+      else if (risp && S.balls === 0 && S.strikes === 0) { ui.pitchBadge.textContent = "🔥 득점권 찬스!"; ui.pitchBadge.style.color = "#4ade80"; }
+      else if (S.staminaByTeam.away <= 35) { ui.pitchBadge.textContent = "상대 투수 체력↓"; ui.pitchBadge.style.color = "#fbbf24"; }
+      else { ui.pitchBadge.textContent = "투수 와인드업"; ui.pitchBadge.style.color = ""; }
+    }
+  } else if (isPitchCtrl()) {
+    const arsenal = (pitcherOf("home").arsenal && pitcherOf("home").arsenal.length) ? pitcherOf("home").arsenal : ["four"];
+    if (arsenal.indexOf(S.selectedPitch) < 0) S.selectedPitch = arsenal[0];
+    // 22차: 매 투구(타석) 시작 시 포수 사인 — 추천 구종 + 목표 코스(ABS 9분할 / 유인구)
+    S.catcherSign = makeCatcherSign();
+    if (typeof hidePitchResult === "function") hidePitchResult();
+    if (ui.pitchBadge) ui.pitchBadge.textContent = "코스 선택";
+  } else {
+    S.catcherSign = null;
+    S.preTimer = 1.05 + Math.random() * 0.35;
+    if (ui.pitchBadge) ui.pitchBadge.textContent = "투수 와인드업";
+  }
+  updatePitchGrid();
+  updateHUD();
+  // 31차: 투수/타자 모드 타석 등장(+직전 아웃이면 퇴장) 연출 — 클릭/탭/Space 즉시 스킵, 자동 1.4~2.2초
+  // 34차: 실제로 새 타석이 시작될 때만(같은 타석의 다음 투구 재개 sameAtBat 아님) — 매 투구 등장 연출 재실행 버그 수정
+  if (typeof walkupOnAtBat === "function" && !sameAtBat) walkupOnAtBat();
+}
+
+// ─────────────────────────────────────────────────────────────
+// Pitch selection / release
+// ─────────────────────────────────────────────────────────────
+function chooseAiPitchKey(p) {
+  // 15차: AI 투수는 그 투수의 실제 arsenal(실제 구사 구종) 안에서만 공을 던진다 — 양현종이 너클볼/포크볼을 던지는 일 0
+  const ar = (p && p.arsenal && p.arsenal.length) ? p.arsenal : ["four"];
+  if (!(p && p.pk)) {
+    // 바로 한 판·고교·MLB(기본 로스터) — 기존 분포 그대로(밸런스 무변경)
+    const fast0 = ["four", "two"];
+    const off0 = ar.filter((k) => fast0.indexOf(k) < 0);
+    let key0;
+    if (S.balls === 3) key0 = Math.random() < 0.82 ? "four" : (ar.indexOf("two") >= 0 ? "two" : ar[0]);
+    else if (S.strikes === 2) key0 = (off0.length && Math.random() < 0.55) ? off0[Math.floor(Math.random() * off0.length)] : "four";
+    else if (Math.random() < 0.56) key0 = ar.indexOf("two") >= 0 ? "two" : "four";
+    else key0 = off0.length ? off0[Math.floor(Math.random() * off0.length)] : "four";
+    if (ar.indexOf(key0) < 0) key0 = ar[0];
+    return key0;
+  }
+  const fast = ar.filter((k) => k === "four" || k === "two");
+  const off = ar.filter((k) => k !== "four" && k !== "two");
+  const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
+  const fastPick = () => {
+    if (fast.indexOf("two") >= 0 && (fast.indexOf("four") < 0 || Math.random() < 0.55)) return "two";
+    return fast.length ? pick(fast) : pick(ar);
+  };
+  let key = null;
+  if (S.balls === 3) {            // 3볼: 최대한 스트라이크 — 패스트볼 계열 우선
+    if (fast.length && Math.random() < 0.82) key = fastPick();
+    else if (off.length && Math.random() < 0.55) key = pick(off);
+  } else if (S.strikes === 2) {   // 2스트라이크: 변화구 승부
+    if (off.length && Math.random() < 0.55) key = pick(off);
+    else if (fast.length) key = fastPick();
+  } else {                        // 그 외: 패스트볼 계열 56% · 변화구 44%
+    if (fast.length && Math.random() < 0.56) key = fastPick();
+    else if (off.length) key = pick(off);
+  }
+  if (key == null || ar.indexOf(key) < 0) key = fast.length ? pick(fast) : ar[0];
+  return key;
+}
+
+// 15차: 구종별 실제 평균 구속(KBO 로스터 pk) — 있으면 그 구속, 없으면 PITCH_BOOK 기본 + velo 오프셋
+function pitchBaseKmh(p, key, def) {
+  if (p && p.pk && p.pk[key] != null) return p.pk[key];
+  return def.kmh + ((p && p.velo) || 0);
+}
+function computePitchVelocities(b, px, py, ax, ay, mps) {
+  const startX = b.x, startY = b.y, startZ = b.z;
+  const t = (startZ - PLATE_Z) / mps;
+  // solve x(t) = px with constant accel: px = x0 + vx t + 0.5 ax t^2
+  b.ax = ax; b.ay = ay;
+  b.vx = (px - startX - 0.5 * ax * t * t) / t;
+  b.vy = (py - startY - 0.5 * ay * t * t) / t;
+  b.vz = -mps;
+  return t;
+}
+
+function releaseAiPitch() {
+  const p = pitcherOf("away");
+  const key = chooseAiPitchKey(p);
+  const def = PITCH_BOOK[key];
+  const stam01 = clamp(S.staminaByTeam.away / 100, 0, 1);
+  const stamMul = 0.90 + 0.10 * stam01;
+  const _hasPk = !!(p.pk && p.pk[key] != null);
+  const kmh = Math.round(pitchBaseKmh(p, key, def) * leaguePitchMul() * stamMul + (_hasPk ? 0 : careerStarPitchKmh(p)) + (Math.random() * 4 - 2));   // 15차: KBO 구종별 실제 구속(pk) · 6차 스타 투수 보정은 pk 없을 때만
+  const mps = kmh / 3.6;
+  const _lb = leagueBrkMul();                                               // 15차: 리그 변화구/제구 배율(고교 0.82 · KBO 1.00 · MLB 1.14)
+  const _ps = (typeof careerStarPitchScalars === "function") ? careerStarPitchScalars(p) : null;   // 15차: KBO 실제 투수 제구·구위 스텟
+  const _ctlK = _lb * (_ps ? _ps.ctl : 1);
+  let inZoneProb = 0.58 * _ctlK;
+  if (S.balls === 3) inZoneProb = 0.86 * _ctlK;
+  else if (S.strikes === 2) inZoneProb = 0.50 * _ctlK;
+  inZoneProb = clamp(inZoneProb, 0.18, 0.96);
+  const throwStrike = Math.random() < inZoneProb;
+  let tx, ty;
+  const zW = ZONE.xR - ZONE.xL, zH = ZONE.yT - ZONE.yB;
+  if (throwStrike) {
+    tx = ZONE.xL + 0.05 + Math.random() * (zW - 0.10);
+    ty = ZONE.yB + 0.05 + Math.random() * (zH - 0.10);
+    if (Math.random() < 0.62) {
+      const side = Math.random() < 0.5 ? -1 : 1;
+      tx = ZONE.xL + zW * 0.5 + side * (zW * 0.28 + Math.random() * zW * 0.2);
+      tx = clamp(tx, ZONE.xL + 0.03, ZONE.xR - 0.03);
+    }
+    if (Math.random() < 0.58) {
+      if (Math.random() < 0.5) ty = ZONE.yB + 0.06 + Math.random() * 0.16; // low zone
+      else ty = ZONE.yT - 0.06 - Math.random() * 0.16;                    // high zone
+    }
+  } else {
+    const side = Math.random();
+    if (side < 0.45) { tx = (Math.random() < 0.5 ? -1 : 1) * (ZONE.xR + 0.04 + Math.random() * 0.17); ty = ZONE.yB + 0.1 + Math.random() * (zH - 0.2); }
+    else if (side < 0.8) { tx = ZONE.xL + 0.05 + Math.random() * (zW - 0.1); ty = ZONE.yB - (0.05 + Math.random() * 0.16); }
+    else { tx = ZONE.xL + 0.05 + Math.random() * (zW - 0.1); ty = ZONE.yT + 0.06 + Math.random() * 0.18; }
+  }
+  const scatterBoost = 1 + (1 - stam01) * 1.6;
+  tx += (Math.random() - 0.5) * 0.05 * scatterBoost / _ctlK; ty += (Math.random() - 0.5) * 0.045 * scatterBoost / _ctlK;
+  const b = S.ball;
+  const rp = pitcherReleasePoint();
+  b.x = rp.x; b.y = rp.y; b.z = rp.z; b.trail = []; b.visible = true; b.bounces = 0;
+  const brk = (0.85 + Math.random() * 0.3) * (0.72 + 0.28 * stam01) * _lb * (_ps ? _ps.brk : 1);
+  b.backSpin = 0; b.sideSpin = 0; b.qSpin = false;   // 새 투구는 기존 투구 스핀 회전(rotation)으로
+  computePitchVelocities(b, tx, ty, def.ax * brk, def.ay * brk, mps);
+  S.phase = "pitch";
+  S.pitchInfo = { key: key, def: def, kmh: kmh, mps: mps, px: tx, py: ty, ax: b.ax, ay: b.ay, by: "ai", grade: "good", crossed: false };
+  S.pitchFollow = 0;
+  mittBegin(b, S.pitchInfo, -0.04, 0.84);
+  S.pitchCount.away++;
+  S.staminaByTeam.away = Math.max(ARM_STAM_FLOOR, S.staminaByTeam.away - (hlOn() ? HL_STAM_PER_PITCH : REG_STAM.pitchAi));   // 9이닝 정규 경기: 1구당 1.3% · 하이라이트(스킵 포함): 1구당 0.93% 동일 공식 · 완투 하한 40%
+  S.swingResult = null; S.userSwung = false; S.pendingContact = null; S.whiffPending = false; S.swingToContact = 0; S.swingRate = 0; S.swingAim = null;
+  if (hlBatOn()) S.hl.bat.pitches++;
+  if (ui.pitchBadge) ui.pitchBadge.innerHTML = `<b style="color:${def.col}">${def.name}</b> ${kmh}km/h` + (S.staminaByTeam.away / 100 < 0.36 ? ` <span style="color:#fbbf24;font-size:9.5px">체력↓</span>` : "");
+  playSound("whoosh");
+  updateHUD();
+}
+
+function startGauge() {
+  if (S.phase !== "aim" || !isPitchCtrl()) return;
+  // 체력이 떨어지면 게이지가 빨라지고(0.84s→0.60s) PERFECT/GREAT/GOOD 구간이 좁아진다(100%→74%)
+  const stam01 = clamp(S.staminaByTeam.home / 100, 0, 1);
+  S.gaugeWf = clamp((0.74 + 0.26 * stam01) * careerStatMul("ctl"), 0.55, 1.12);   // 5차: 커리어 제구(판정 창)
+  S.gaugeDur = 0.60 + 0.24 * stam01;
+  S.phase = "gauge"; S.gaugeT = 0; S.gaugeGrade = null;
+  if (ui.gaugeWrap && ui.gaugeWrap.style && ui.gaugeWrap.style.setProperty) {
+    ui.gaugeWrap.style.setProperty("--gw-perfect", (14 * S.gaugeWf).toFixed(1) + "%");
+    ui.gaugeWrap.style.setProperty("--gw-great", (34 * S.gaugeWf).toFixed(1) + "%");
+    ui.gaugeWrap.style.setProperty("--gw-good", (60 * S.gaugeWf).toFixed(1) + "%");
+  }
+  playSound("ui");
+  updateHUD();
+}
+function gradeFromPos(pos) {
+  const wf = S.gaugeWf || 1;
+  const d = Math.abs(pos - 0.5);
+  if (d <= 0.07 * wf) return "perfect";
+  if (d <= 0.17 * wf) return "great";
+  if (d <= 0.30 * wf) return "good";
+  return "miss";
+}
+function resolveGaugeTap() {
+  if (S.phase !== "gauge") return;
+  const pos = clamp(S.gaugeT / S.gaugeDur, 0, 1.08);
+  finishGauge(gradeFromPos(pos), pos);
+}
+function finishGauge(grade, pos) {
+  S.gaugeGrade = grade;
+  const col = grade === "perfect" ? "#ffd166" : grade === "great" ? "#4ade80" : grade === "good" ? "#38bdf8" : "#ff6b6b";
+  const txt = grade === "perfect" ? "PERFECT!" : grade === "great" ? "GREAT!" : grade === "good" ? "GOOD" : "MISS!";
+  const sub = grade === "perfect" ? "완벽한 제구 · 최고 구속!" : grade === "great" ? "날카로운 제구" : grade === "good" ? "무난한 제구" : (pos < 0.24 ? "너무 빠름 · 제구가 흔들려요" : "너무 늦음 · 실투성 공");
+  // 22차: EARLY/LATE 큰 오차는 HANGER!(실투 주의) 경고 배지 — 공이 가운데로 몰릴 수 있다
+  if (grade === "miss") showCallout("HANGER!", "실투 주의 · " + (pos < 0.24 ? "EARLY 너무 빠름" : "LATE 너무 늦음"), "#ff6b6b", 950);
+  else showCallout(txt, sub, col, 950);
+  // 22차: 탭 순간 즉시 플래시(실투 경고 포함) — 릴리스 때 한 번 더 갱신된다
+  S.pitchFx = { t0: S.t, dur: grade === "miss" ? 0.86 : 0.55, grade: grade, hanger: grade === "miss", x: S.aim.x, y: S.aim.y, key: S.selectedPitch };
+  if (grade === "perfect") playSound("nice"); else playSound("ui");
+  S.phase = "windup"; S.windupDur = 0.88; S.windupT = S.windupDur; S.pitchAnim = 0; S.pitchFollow = 0;
+  updateHUD();
+}
+
+function releaseUserPitch() {
+  const p = pitcherOf("home");
+  const _arU = (p && p.arsenal && p.arsenal.length) ? p.arsenal : ["four"];   // 29차: 보유 구종(arsenal) 밖 선택은 보유 구종으로 자동 보정
+  const key = (_arU.indexOf(S.selectedPitch) >= 0) ? S.selectedPitch : _arU[0];
+  const def = PITCH_BOOK[key];
+  const grade = S.gaugeGrade || "good";
+  const stam01 = clamp(S.staminaByTeam.home / 100, 0, 1);
+  const stamMul = 0.91 + 0.09 * stam01;
+  const _velMul = careerStatMul("vel"), _ctlMul = careerStatMul("ctl"), _brkMul = careerStatMul("brk"), _staMul = careerStatMul("sta");   // 5차: 커리어 투수 스텟(바로 한 판은 모두 1.000)
+  const gradeVeloAdd = grade === "perfect" ? 2 : grade === "great" ? 1 : grade === "good" ? 0 : -2;   // 22차: PERFECT +2km/h · GREAT +1 · 실투 −2
+  const gradeBreak = (grade === "perfect" ? 1.15 : grade === "great" ? 1.06 : grade === "good" ? 0.95 : 0.72) * (0.76 + 0.24 * stam01);
+  const gradeScatter = (grade === "perfect" ? 0.022 : grade === "great" ? 0.05 : grade === "good" ? 0.11 : 0.29) + (1 - stam01) * 0.09;
+  const kmh = Math.round(pitchBaseKmh(p, key, def) * leaguePitchMul() * stamMul * _velMul + (Math.random() * 2 - 1)) + gradeVeloAdd;   // 15차: KBO 구종별 실제 구속(pk) 반영 · 22차 등급 보정
+  const mps = kmh / 3.6;
+  const sc = (gradeScatter + (1 - stam01) * 0.05) / _ctlMul;
+  let tx = S.aim.x + gauss() * sc;
+  let ty = S.aim.y + gauss() * sc * 0.8;
+  // 22차: 실투(HANGER) — 공이 가운데(존 중앙 높이)로 몰리는 현실적 리스크
+  if (grade === "miss") {
+    tx = lerp(tx, gauss() * 0.03, 0.42);
+    ty = lerp(ty, 0.92 + gauss() * 0.04, 0.42);
+  }
+  tx = clamp(tx, -0.78, 0.78); ty = clamp(ty, 0.04, 1.92);
+  const brk = gradeBreak * (0.75 + 0.25 * stam01) * _brkMul;
+  const b = S.ball;
+  const rp = pitcherReleasePoint();
+  b.x = rp.x; b.y = rp.y; b.z = rp.z; b.trail = []; b.visible = true; b.bounces = 0;
+  b.backSpin = 0; b.sideSpin = 0; b.qSpin = false;   // 새 투구는 기존 투구 스핀 회전(rotation)으로
+  computePitchVelocities(b, tx, ty, def.ax * brk, def.ay * brk, mps);
+  S.phase = "pitch";
+  // 22차: 포수 사인 판정(추천 구종 일치 + 목표 코스 근접도 — 17cm 반경 안이면 코스 완벽)
+  const sg = S.catcherSign;
+  let sign = null;
+  if (sg) {
+    const pitchHit = key === sg.pitch;
+    const dist = Math.hypot((tx - sg.x) / 0.17, (ty - sg.y) / 0.17);
+    const courseHit = dist <= 1.0;
+    sign = { pitch: pitchHit, course: courseHit, dist: Math.round(dist * 100) / 100, both: pitchHit && courseHit };
+  }
+  S.pitchInfo = { key: key, def: def, kmh: kmh, mps: mps, px: tx, py: ty, ax: b.ax, ay: b.ay, by: "user", grade: grade, crossed: false, sign: sign, hanger: grade === "miss", aimX: S.aim.x, aimY: S.aim.y };
+  S.pitchFollow = 0;
+  mittBegin(b, S.pitchInfo, clamp(S.aim.x, -0.52, 0.52), clamp(S.aim.y, 0.34, 1.58));
+  S.pitchCount.home++;
+  S.staminaByTeam.home = Math.max(ARM_STAM_FLOOR, S.staminaByTeam.home - (grade === "perfect" ? REG_STAM.pitchUserPerfect : REG_STAM.pitchUserOther) / _staMul);   // 5차: 커리어 체력(소모↓) · 9이닝 정규 경기 기준 1구당 1.15~1.45% · 완투 하한 40%
+  S.aiExecuted = false; S.swingAim = null;
+  S.aiPlan = decideAiBatter(S.pitchInfo);
+  // 22차: 릴리스 순간 플래시 갱신 + PERFECT 사운드(시원한 스냅)
+  S.pitchFx = { t0: S.t, dur: grade === "perfect" ? 0.60 : (grade === "miss" ? 0.80 : 0.45), grade: grade, hanger: grade === "miss", x: tx, y: ty, key: key };
+  if (ui.pitchBadge) ui.pitchBadge.innerHTML = `<b style="color:${def.col}">${def.name}</b> ${kmh}km/h` + (stam01 < 0.36 ? ` <span style="color:#fbbf24;font-size:9.5px">체력↓</span>` : "");
+  if (grade === "perfect") { playSound("snap"); buzz([10, 16]); } else { playSound("whoosh"); buzz(12); }
+  // 22차: 사인 일치 + 코스 완벽 보너스 → 커리어(제구 ▲) XP
+  if (isRttsP() && sign && typeof careerXpEvent === "function") {
+    if (sign.both) careerXpEvent("pitch_sign");
+    else if (sign.course) careerXpEvent("pitch_course");
+  }
+  updateHUD();
+}
+
+// AI 타자 성향: 상대 팀 타순마다 고정된 유형(초구 공략·신중·적극·컨택·장타)이 있어
+// 투수 모드 상단 배지에 표시되고, 초구/유인구 승부 확률에 반영됩니다.
+const AI_APPROACHES = [
+  { key: "first",   name: "초구 공략형", col: "#ff9d7a", aggro: 0.95, chase: 0.55 },
+  { key: "patient", name: "신중한 유형", col: "#7dd3fc", aggro: 0.30, chase: 0.35 },
+  { key: "free",    name: "적극 공격형", col: "#fbbf24", aggro: 0.75, chase: 0.85 },
+  { key: "contact", name: "컨택형",     col: "#86efac", aggro: 0.50, chase: 0.45 },
+  { key: "power",   name: "장타형",     col: "#f472b6", aggro: 0.65, chase: 0.60 }
+];
+function approachForBatter(bat) {
+  // 타순별 스카우팅 성향(상대 팀 라인업 1~9번 순 — 5가지 유형이 고루 섞이게 배정)
+  const ORDER = ["first", "contact", "power", "free", "patient", "contact", "power", "first", "patient"];
+  const bt = battingTeam();
+  const lu = (TEAMS[bt] && TEAMS[bt].lineup) || [];
+  const idx = bat ? lu.indexOf(bat) : -1;
+  if (idx >= 0) {
+    const want = ORDER[idx % ORDER.length];
+    for (let i = 0; i < AI_APPROACHES.length; i++) if (AI_APPROACHES[i].key === want) return AI_APPROACHES[i];
+  }
+  let h = 0;
+  const nm = (bat && bat.name) ? bat.name : "";
+  for (let i = 0; i < nm.length; i++) h = (h * 31 + nm.charCodeAt(i)) % 997;
+  return AI_APPROACHES[(h + ((bat && bat.num) || 0)) % AI_APPROACHES.length];
+}
+
+// AI batter decision, evaluated at release from the exact plate-crossing point
+function decideAiBatter(info) {
+  const px = info.px, py = info.py;
+  const inZ = inZone(px, py);
+  const dxOut = Math.max(ZONE.xL - px, px - ZONE.xR, 0);
+  const dyOut = Math.max(ZONE.yB - py, py - ZONE.yT, 0);
+  const borderDist = Math.hypot(dxOut, dyOut);
+  const insideEdge = inZ ? Math.min(px - ZONE.xL, ZONE.xR - px, py - ZONE.yB, ZONE.yT - py) : 0;
+  // 타자 성향(초구 공략형/신중한 유형/적극 공격형/컨택형/장타형)을 볼카운트 성향에 곱한다
+  const app = S.aiApproach || (S.aiApproach = approachForBatter(currentBatter()));
+  const first = S.balls === 0 && S.strikes === 0;
+  let swingProb;
+  if (inZ) {
+    swingProb = 0.60;
+    if (first) swingProb = lerp(0.30, 0.72, app.aggro);          // 초구: 공략형은 먼저 방망이, 신중한 타자는 지켜본다
+    else if (S.strikes === 2) swingProb = 0.88;
+    else if (S.balls >= 3) swingProb = 0.70;
+    else if (S.balls === 2 && S.strikes === 0) swingProb = 0.72;   // 2-0 유리한 카운트
+    else if (S.balls === 2 && S.strikes === 1) swingProb = 0.66;
+    else if (S.balls === 1 && S.strikes === 2) swingProb = 0.82;
+    if (insideEdge < 0.045) swingProb -= 0.08;
+  } else {
+    swingProb = S.balls >= 3 ? 0.05 : 0.13;
+    if (S.balls < 3) {
+      if (S.strikes === 2) swingProb = borderDist < 0.12 ? 0.36 : 0.14;   // 2스트라이크: 존 밖 경계 유인구에 배트가 나간다
+      else if (borderDist < 0.06) swingProb += 0.08;
+      if (info.grade === "miss" && borderDist < 0.22) swingProb += 0.10;  // 실투성 공
+      swingProb *= 0.55 + app.chase * 0.9;                               // 호전성: 유인구를 따라 나가는 정도
+      if (first) swingProb *= 0.55;                                       // 초구가 존을 벗어나면 대개 지켜본다
+    }
+  }
+  if (info.sign && info.sign.both) swingProb *= 1.04;   // 22차: 사인 일치 + 코스 완벽 — 배트가 조금 더 따라 나온다
+  if (Math.random() > clamp(swingProb, 0.02, 0.95)) return { swing: false, inZ: inZ, borderDist: borderDist };
+
+  let contactProb = 0.76;
+  if (app.key === "contact") contactProb *= 1.06;
+  else if (app.key === "power") contactProb *= 0.95;
+  else if (app.key === "free") contactProb *= 0.98;
+  if (info.grade === "perfect") contactProb *= 0.80;
+  else if (info.grade === "great") contactProb *= 0.90;
+  else if (info.grade === "miss") contactProb *= 1.32;
+  const fast = (info.key === "four" || info.key === "two");
+  contactProb *= fast ? 1.05 : 0.92;
+  if (inZ) { if (insideEdge < 0.05) contactProb *= 0.88; }
+  else contactProb *= borderDist < 0.08 ? 0.70 : 0.50;
+  if (S.strikes === 2) contactProb *= 0.95;
+  if (info.kmh >= 148) contactProb *= 0.96;
+  // 6차: 커리어 KBO — 상대 스타 타자 스텟을 소폭 반영 (바로 한 판은 _sb=null → 0)
+  const _sb = (S.careerOn && S.career && S.career.league === "kbo" && typeof careerStarBatScalars === "function") ? careerStarBatScalars(currentBatter()) : null;
+  if (_sb) contactProb *= _sb.contact;
+  const _lc = leagueContactMul();   // 15차: 리그별 상대 타자 컨택(고교 0.85 · KBO 1.00 · MLB 1.12)
+  contactProb *= _lc;
+  // 22차: 포수 사인 일치 + 코스 완벽 → 헛스윙/약한 타구 유도 소폭 보정(컨택 확률 ↓)
+  if (info.sign) {
+    if (info.sign.both) contactProb *= 0.89;
+    else if (info.sign.pitch || info.sign.course) contactProb *= 0.95;
+  }
+  contactProb = clamp(contactProb, 0.12, 0.93);
+  if (Math.random() > contactProb) return { swing: true, contact: false, inZ: inZ, foul: false };
+
+  let q;
+  if (info.grade === "miss") q = 0.76 + Math.random() * 0.24;
+  else if (info.grade === "good") q = 0.34 + Math.random() * 0.44;
+  else if (info.grade === "great") q = 0.15 + Math.random() * 0.45;
+  else q = 0.04 + Math.random() * 0.36;
+  if (inZ) {
+    const cx = (ZONE.xL + ZONE.xR) / 2, cy = (ZONE.yB + ZONE.yT) / 2;
+    const cd = Math.hypot((px - cx) / ((ZONE.xR - ZONE.xL) / 2), (py - cy) / ((ZONE.yT - ZONE.yB) / 2));
+    q += 0.14 * (1 - Math.min(1, cd));
+    if (fast) q += 0.04;
+    if (app.key === "power") q += 0.05;
+    if (_sb) q += _sb.pow;
+    q += (_lc - 1) * 0.45;   // 15차: 리그별 상대 타자 컨택(MLB +0.054 · 고교 −0.0675)
+  }
+  if (info.sign && info.sign.both) q *= 0.84;   // 22차: 사인·코스 일치 시 약한 타구 유도(타구 질 ↓)
+  q = clamp(q, 0, 1);
+  if (!inZ) return { swing: true, contact: true, foul: true, q: q, inZ: false };
+  if (q < 0.4 && Math.random() < 0.32) return { swing: true, contact: true, foul: true, q: q, inZ: true };
+  if (Math.random() < 0.06) return { swing: true, contact: true, foul: true, q: q, inZ: true };
+  return { swing: true, contact: true, foul: false, q: q, inZ: true };
+}
+
+// ─────────────────────────────────────────────────────────────
+// Zone helpers
+// ─────────────────────────────────────────────────────────────
+function inZone(px, py) {
+  return px >= ZONE.xL && px <= ZONE.xR && py >= ZONE.yB && py <= ZONE.yT;
+}
+function zoneCell(px, py) {
+  if (!inZone(px, py)) return -1;
+  const w = (ZONE.xR - ZONE.xL) / 3, h = (ZONE.yT - ZONE.yB) / 3;
+  const col = px < ZONE.xL + w ? 0 : (px < ZONE.xL + 2 * w ? 1 : 2);
+  const row = py > ZONE.yB + 2 * h ? 0 : (py > ZONE.yB + h ? 1 : 2);
+  return row * 3 + col;
+}
+// 8차 후속: 투구 예측 교차점(플레이트 평면 X/Y)은 투구가 떠난 순간 한 번만 확정해 S.pitchInfo.crossX/crossY 에 고정한다.
+//   (속도·가속도가 일정한 투구 궤적이라 첫 계산값이 곧 실제 교차점 — 매 프레임 재예측하던 값의 미세한 흔들림을 없앰)
+function predictCross() {
+  const b = S.ball, info = S.pitchInfo;
+  if (info && info.crossX != null) {
+    return { px: info.crossX, py: info.crossY, t: (b.z - PLATE_Z) / Math.max(0.1, -b.vz) };
+  }
+  const t = (b.z - PLATE_Z) / Math.max(0.1, -b.vz);
+  // works for both signs of t: extrapolates forward before the plate AND back-extrapolates to the plate plane for late swings
+  const px = b.x + b.vx * t + 0.5 * b.ax * t * t, py = b.y + b.vy * t + 0.5 * b.ay * t * t;
+  if (info && S.phase === "pitch") { info.crossX = px; info.crossY = py; }
+  return { px: px, py: py, t: t };
+}
+// 29차: ABS 판정용 정확한 플레이트 통과점 — 프레임 스텝이 플레이트를 지나친 뒤(최대 0.6m)라도
+//   일정 가속도 궤적을 그 시간만큼 되돌려 계산한다(커브·포크처럼 낙차가 큰 구종도 조준점을 정확히 통과).
+function pitchCrossPointAt(b) {
+  const back = (PLATE_Z - b.z) / ((b.vz < -0.1) ? b.vz : -0.1);   // 음수 = 지금 위치에서 플레이트까지 되돌아가는 시간
+  return { x: b.x + b.vx * back + 0.5 * b.ax * back * back, y: b.y + b.vy * back + 0.5 * b.ay * back * back };
+}
+// shared timing windows — the visual ring and the swing judgment read the exact same numbers
+function swingWindows(guessHit, inZ) {
+  let wPerf = 0.045, wGreat = 0.075, wGood = 0.115, wContact = inZ ? 0.175 : 0.125;
+  if (guessHit) { wContact += 0.025; wGood += 0.012; }
+  // 7차: 커리어 하이라이트 내 타석에서만 선구안(eye)이 타이밍 창을 소폭 보정 (기준 60 = ×1.00 · 바로 한 판 ×1.000)
+  if (hlBatOn()) {
+    const em = hlStatMul("eye");
+    wPerf *= em; wGreat *= em; wGood *= em; wContact *= em;
+  }
+  return { wPerf: wPerf, wGreat: wGreat, wGood: wGood, wContact: wContact };
+}
+
+// ─────────────────────────────────────────────────────────────
+// User input handlers
+// ─────────────────────────────────────────────────────────────
+function onFieldTap(x, y) {
+  if (S.paused) return;
+  if (S.phase === "over" || S.phase === "break" || S.phase === "dead") return;
+  if (S.mode === "bat") {
+    if (S.phase === "pitch") judgeUserSwing();
+  } else if (isPitchCtrl()) {
+    // 23차: aim 단계에서는 화면 탭으로 조준점을 옮기지 않는다 — 캔버스 드래그(setAimByDrag)의 상대 이동으로만 조준
+    //   (탭 한 번에 조준점이 손가락 쪽으로 튀거나 존·포수 사인·궤적을 가리던 문제 제거 · 게이지 탭 판정은 그대로)
+    if (S.phase === "gauge") resolveGaugeTap();
+  }
+}
+function onActionBtn() {
+  if (S.paused) return;
+  if (S.phase === "over" || S.phase === "break" || S.phase === "dead") return;
+  if (S.mode === "bat") {
+    if (S.phase === "pitch") judgeUserSwing();
+  } else if (isPitchCtrl()) {
+    if (S.phase === "aim") startGauge();
+    else if (S.phase === "gauge") resolveGaugeTap();
+  }
+}
+
+function judgeUserSwing() {
+  if (S.mode !== "bat" || S.phase !== "pitch" || S.userSwung) return;
+  if (!S.pitchInfo) return;
+  const b = S.ball;
+  const tRem = (b.z - PLATE_Z) / Math.abs(b.vz);
+  if (tRem < -0.22) return; // way past the mitt — the pitch is already resolved
+  S.userSwung = true;
+  S.batSwing = 1;
+  S.batRecover = 0;
+  // swing clock: reach the flush-contact keyframe (raw 0.458 → swProg 0.42) exactly when the bat meets the ball
+  const contactDelay = Math.max(0, tRem - 0.012);
+  S.swingToContact = contactDelay > 0.012 ? contactDelay : 0;
+  // 경쾌한 스윙 템포: 컨택 전 속도를 [1.9, 3.6]/s로 제한해 컨택까지 0.13~0.24초(실제 야구 스윙 템포)로 빠르게 휘두른다.
+  // (임팩트 순간 startBattedBall이 배트를 컨택 키프레임 0.542로 스냅하고 판정은 tRem으로 따로 하므로 컨택 정확도와 무관)
+  S.swingRate = S.swingToContact > 0 ? clamp(0.458 / S.swingToContact, 1.9, 3.6) : 3.6;
+  // remember where this pitch will be when the barrel reaches the contact keyframe, so the swing is aimed at that ball
+  S.swingAim = {
+    x: b.x + b.vx * contactDelay + 0.5 * b.ax * contactDelay * contactDelay,
+    y: b.y + b.vy * contactDelay + 0.5 * b.ay * contactDelay * contactDelay,
+    z: b.z + b.vz * contactDelay
+  };
+  playSound("whoosh");
+  buzz(10);
+  const cr = predictCross();
+  const px = cr.px, py = cr.py;
+  const inZ = inZone(px, py);
+  const guessHit = isGuessHit(px, py);
+  const type = "normal";
+  const wins = swingWindows(guessHit, inZ);
+  const wPerf = wins.wPerf, wGreat = wins.wGreat, wGood = wins.wGood, wContact = wins.wContact;
+  const a = Math.abs(tRem);
+  let grade, quality;
+  if (a <= wPerf) { grade = "PERFECT"; quality = 1.0; }
+  else if (a <= wGreat) { grade = "GREAT"; quality = 0.86; }
+  else if (a <= wGood) { grade = "GOOD"; quality = 0.62; }
+  else if (a <= wContact) { grade = tRem > 0 ? "EARLY" : "LATE"; quality = 0.32; }
+  else { grade = "MISS"; quality = 0; }
+  S.swingResult = { grade: grade, quality: quality, tErr: tRem, inZ: inZ, px: px, py: py, guessHit: guessHit, type: type };
+  if (S.st) { S.st.swings++; S.st.grades[grade] = (S.st.grades[grade] || 0) + 1; if (inZ) S.st.swingIn++; else S.st.swingOut++; }
+
+  if (grade === "MISS") {
+    S.whiffPending = true;
+    if (typeof careerXpEvent === "function") careerXpEvent(inZ ? "swing_miss" : "chase_ball");
+    showCallout("헛스윙!", tRem > 0 ? "EARLY · 너무 빨랐어요" : "LATE · 너무 늦었어요", "#ff6b6b", 800);
+    if (S.pitchInfo && S.pitchInfo.crossed) after(0.04, resolveWhiffIfPending);
+    return;
+  }
+  if (!inZ) {
+    const dxOut = Math.max(ZONE.xL - px, px - ZONE.xR, 0);
+    const dyOut = Math.max(ZONE.yB - py, py - ZONE.yT, 0);
+    const outDist = Math.hypot(dxOut, dyOut);
+    const _zoneEye = hlBatOn() ? hlStatMul("eye") : 1;   // 7차→8차: 커리어 하이라이트 타석 — 선구안 존 경계 보정(커브)
+    if (outDist > 0.08 * _zoneEye) {
+      S.whiffPending = true;
+      if (typeof careerXpEvent === "function") careerXpEvent("chase_ball");
+      showCallout("헛스윙!", "존에서 너무 먼 볼", "#ff6b6b", 800);
+      if (S.pitchInfo && S.pitchInfo.crossed) after(0.04, resolveWhiffIfPending);
+      return;
+    }
+    // borderline pitch just outside the corner → foul
+    showCallout(grade, guessHit ? "게스 적중!" : "보더라인 · 파울", gradeColor(grade), 800);
+    if (typeof careerXpEvent === "function") careerXpEvent("foul_cut");
+    const params = makeBattedBall({ q: 0.25, type: type, inZone: false, guessHit: false, tErr: tRem, px: px, py: py, forceFoul: true });
+    params.foulContact = true; params.cx = px; params.cy = py;
+    scheduleContact(tRem, params);
+    return;
+  }
+  // 7차: 커리어 하이라이트 내 타석 — 컨택(con)이 스위트스팟 여유(q 가산·약타구 파울 확률)에 소폭 반영
+  const _conShift = hlConQShift();
+  const q = clamp(quality + (guessHit ? 0.06 : 0) + _conShift, 0, 1.05);
+  let forceFoul = false;
+  if (q < 0.4 && Math.random() < 0.42 / (1 + _conShift * 2.2)) forceFoul = true;
+  // 20차: 실시간 스텟 XP — 파울 커트 / 정타(PERFECT·GREAT·GOOD) 이벤트
+  if (typeof careerXpEvent === "function") careerXpEvent(forceFoul ? "foul_cut" : (grade === "PERFECT" ? "perfect_contact" : (grade === "GREAT" ? "great_contact" : "good_contact")));
+  showCallout(grade + (guessHit ? " · 적중!" : ""), guessHit ? "게스 적중 보너스!" : "타이밍 타격", gradeColor(grade), 800);
+  if (grade === "PERFECT") buzz([20, 20, 30]);
+  const params = makeBattedBall({ q: q, type: type, inZone: true, guessHit: guessHit, tErr: tRem, px: px, py: py, forceFoul: forceFoul });
+  params.cx = px; params.cy = py;
+  S.points += grade === "PERFECT" ? 40 : (grade === "GREAT" ? 25 : 12);
+  scheduleContact(tRem, params);
+}
+
+function scheduleContact(tRem, params) {
+  S.pendingContact = params;
+  S.whiffPending = false;
+  const delay = Math.max(0, tRem - 0.012);
+  if (delay <= 0.002) { launchPendingContact(); return; }
+  after(delay, () => { if (S.phase === "pitch" && S.pendingContact === params) launchPendingContact(); });
+}
+function launchPendingContact() {
+  if (S.phase !== "pitch" || !S.pendingContact) return;
+  const p = S.pendingContact; S.pendingContact = null;
+  startBattedBall(p);
+}
+function resolveWhiffIfPending() {
+  if (S.phase !== "pitch" || !S.whiffPending || S.pendingContact) return;
+  S.whiffPending = false;
+  const sr = S.swingResult;
+  resolveStrike("헛스윙!", sr ? (sr.tErr > 0 ? "EARLY · 타이밍이 빨랐어요" : "LATE · 타이밍이 늦었어요") : null);
+}
+
+function makeBattedBall(opts) {
+  const q = opts.q, type = opts.type, inZ = opts.inZone, guessHit = opts.guessHit, tErr = opts.tErr || 0, px = opts.px || 0;
+  const pyv = opts.py != null ? opts.py : 0.9;
+  const pbias = clamp((pyv - 0.9) * 14, -7, 7);
+  let exit, launch;
+  const barrel = inZ && (type === "ai" ? q >= 0.90 : q >= 0.84);
+  const _hlDisp = (hlBatOn() && type !== "ai") ? hlConSpread() : 1;   // 8차 후속: 커리어 하이라이트 타석 — con 낮으면 발사각·방향 분산 확대(정타여도 야수 정면·뜬공 아웃 증가) · 바로 한 판 = 1.000
+  // 13차: 커리어 하이라이트 타석 — con 낮을 때의 발사각 보정은 ± 분산(평균 0)으로만 쓴다. 예전엔 +14~18° 일방 상승이라
+  //   맞히는 공 대부분이 뜬공·팝업이 됐다. 저스텟 난이도는 타이밍 창(eye)·출구속도(pow)·분산(disp)이 그대로 유지한다. 바로 한 판 = 0
+  const _hlLift = ((hlBatOn() && type !== "ai") ? hlConLift() * (Math.random() * 2 - 1) : 0);
+  if (!inZ) {
+    exit = 16 + Math.random() * 11;
+    launch = -8 + Math.random() * 56;
+  } else if (barrel) {
+    // 배럴 정타: q(배럴 품질)와 발사각이 모두 좋을 때만 담장을 넘긴다 — 약한 배럴·낮은 발사각은 워닝트랙/펜스 직격/2루타로!
+    // (기존엔 PERFECT ~39%·GREAT ~22%가 홈런이라 너무 잦았음 → 400타구 소크에서 전체 홈런 ~50% 감소: PERFECT ~28%, GREAT ~6%)
+    // (2026-12-26 유진님 "홈런 잘 안나오게": 실제 측정은 PERFECT 33%·게스 적중 69%·GREAT+게스 29%로 여전히 잦았음 → 출구속도를 낮은 쪽으로 더 쏠리게(기본 31.6→29.8·지수 1.65→3.0·폭 7.0→9.0·bq 보정 2.6→2.2) 조정.
+    //  400타구 소크 HR: PERFECT 33→11% · PERFECT+게스 69→31% · GREAT 4→1.5% · GREAT+게스 29→12.5% (전체 ≈1/3~1/2), 최고 구속(177km/h·쭉 뻗은 정타)은 그대로 — 홈런은 평균 166km/h·발사각 23~25° 정타만)
+    const bq = clamp((q - 0.84) / 0.21, 0, 1);
+    exit = 29.8 + Math.pow(Math.random(), 3.0) * 9.0 * (0.62 + 0.38 * bq) + bq * 2.2;
+    launch = 15.3 + 4.5837 + (Math.pow(Math.random(), 1.4) - 0.4167) * _hlDisp * 11.0 + pbias * 0.8 + (bq - 0.5) * 2.4 + _hlLift;
+  } else {
+    // GOOD/EARLY/LATE: line drives, grounders and flares — mostly 40–80m in play, not automatic popups
+    // 비배럴 타구는 담장을 넘지 않도록 상한을 살짝 낮춰(구 q=0.8 exit 58.8→56.0) 배럴 정타만 홈런이 되게 한다
+    const qc = clamp(q, 0, 1);
+    exit = 27.0 + Math.pow(qc, 0.9) * 11.2;
+    launch = -1.0 + qc * 17.5 + (Math.random() - 0.5) * 17.0 * _hlDisp + pbias + _hlLift;
+  }
+  if (type === "power") {
+    if (barrel) { launch += 1.5; exit *= 1.03; }
+    else { exit *= 1.08; launch += 4.5; }
+  } else if (type === "contact") {
+    exit *= 0.94; launch -= 4.5;
+  } else if (type === "ai") {
+    exit *= 0.99 * leaguePowerMul();   // 4차: 리그별 AI 타자 파워(고교 ×0.90 · MLB ×1.06 · 바로 한 판 ×1.00)
+  }
+  if (guessHit) { exit *= 1.03; launch += 1.2; }
+  exit *= 1.54;
+  if (hlBatOn() && type !== "ai") exit *= hlStatMul("pow");   // 7차→8차: 커리어 하이라이트 타석 — 파워(pow) 커브가 출구속도에 반영(45 ×0.76 · 75 ×1.00 · 90 ×1.09)
+  launch = clamp(launch, -18, 62);
+  let spray;
+  if (!inZ) {
+    const sign = px >= 0 ? 1 : -1;
+    spray = sign * (48 + Math.random() * 20);
+  } else if (opts.forceFoul) {
+    const sign = Math.random() < 0.5 ? -1 : 1;
+    spray = sign * (47 + Math.random() * 16);
+  } else {
+    const sprayBase = clamp(-tErr * 110 + (px / ZONE.xR) * -10, -30, 30);
+    spray = clamp(sprayBase + (Math.random() - 0.5) * (34 - clamp(q, 0, 1) * 8) * _hlDisp, -42, 42);
+  }
+  if (S.mode === "rtts" && inZ && !opts.forceFoul && !opts.foulContact) {
+    const rb = rttsBiasHit(exit, launch, spray, q, barrel);
+    exit = rb.exit; launch = rb.launch; spray = rb.spray;
+  }
+  return { exit: exit, launch: launch, spray: spray, foulContact: !inZ || !!opts.forceFoul, barrel: inZ && barrel };
+}
+
+function leadPoint(baseIdx) {
+  const from = BASE_POS[baseIdx];
+  const to = baseIdx === 3 ? HOME_POS : BASE_POS[baseIdx + 1];
+  const dx = to.x - from.x, dz = to.z - from.z; const d = Math.hypot(dx, dz) || 1;
+  const L = 2.1;
+  return { x: from.x + dx / d * L, z: from.z + dz / d * L };
+}
+
+// 낮은 라인드라이브(원바운드 포함): 내야 다이빙 스톱 대신 자세를 낮추고 기다렸다가 포구→송구.
+// 진짜 땅볼(launch < 4)의 옆으로 벗어난 다이빙 스톱은 그대로 허용한다.
+function isLowLineDrive(play) { return !!play && play.launch >= 4 && play.launch <= 15; }
+
+// 15차: 타구 비행 정밀 시뮬 — updatePlay의 공중 물리(공기저항 0.75^dt + 스핀 항력 SPIN_KD + 마그누스 SPIN_KM + 중력 1.65g)를
+//   그대로 복제한다(기존 predictHR은 스핀을 무시해 워닝트랙 뜬공·플라이 아웃을 홈런으로 오판 → 엉뚱한 빠던이 나왔다).
+function simulateBattedFlight(start, simDt) {
+  const dt = simDt || (1 / 60);
+  const sb = { x: start.x, y: start.y, z: start.z, vx: start.vx, vy: start.vy, vz: start.vz,
+    backSpin: start.backSpin || 0, sideSpin: start.sideSpin || 0, wx: 0, wy: 0, wz: 0 };
+  let crossed = false, crossH = -99, crossX = 0, crossZ = 0, landDist = 0;
+  for (let i = 0; i < 600; i++) {
+    const airDrag = Math.pow(0.75, dt) * Math.exp(-SPIN_KD * Math.abs(sb.backSpin || 0) * dt);
+    sb.vx *= airDrag; sb.vz *= airDrag; sb.vy += GRAV * 1.65 * dt; stepSpinAir(sb, dt);
+    sb.x += sb.vx * dt; sb.y += sb.vy * dt; sb.z += sb.vz * dt;
+    const d = Math.hypot(sb.x, sb.z);
+    if (!crossed && d >= FENCE_DIST - 0.55 && sb.z > 0 && Math.abs(Math.atan2(sb.x, sb.z)) <= Math.PI / 4 + 0.01) {
+      crossed = true; crossH = sb.y; crossX = sb.x; crossZ = sb.z;
+    }
+    if (sb.y <= 0.14) { landDist = d; break; }
+    if (d > landDist) landDist = d;
+  }
+  return { hr: crossed && crossH > fenceHeightAt(crossX, crossZ), crossH: crossH, landDist: landDist };
+}
+// 진짜 홈런 = 실제 물리로 담장(FENCE_H)을 넘고, 비거리(projDist)가 담장 + 1.5m 이상 — 워닝트랙·플라이 아웃 오판 0
+function predictHR(b) {
+  const r = simulateBattedFlight(b, 1 / 60);
+  return !!(r.hr && r.landDist >= FENCE_DIST + 1.5);
+}
+// 15차: 빠던이 걸린 타구가 실제로는 담장 맞고/땅에 떨어지거나 잡히면 즉시 취소(플라이 아웃·워닝트랙 빠던 0 보장)
+function cancelBatFlip(play) {
+  if (!play || !play.batFlip || play.hr) return;
+  play.batFlip = false; play.batFlipT = 0;
+  if (S.play === play && S.phase === "play") {
+    S.batterLeftBox = true;
+    const br = S.runners.find((r) => r.isBatter);
+    if (br && br.delay > 0) br.delay = 0;
+  }
+}
+
+// Early hit read off the bat: simulate the same air physics as updatePlay (drag 0.75^dt, GRAV*1.65) to the
+// landing point or the fence, then ask whether the defense can realistically get there before the ball
+// comes down. Used to send runners right at contact on clear hits (line drives / gap shots / off the wall),
+// while ambiguous fly balls stay in "lead" so routine fly-outs keep their tag-up / retouch rules.
+function predictHitRead(b) {
+  let x = b.x, y = b.y, z = b.z, vx = b.vx, vy = b.vy, vz = b.vz;
+  const dt = 0.06, drag = Math.pow(0.75, dt);
+  let landT = 0, isWall = false, isHR = false;
+  for (let i = 0; i < 85; i++) {
+    vx *= drag; vz *= drag; vy += GRAV * 1.65 * dt;
+    x += vx * dt; y += vy * dt; z += vz * dt;
+    landT += dt;
+    const d = Math.hypot(x, z);
+    if (d >= FENCE_DIST - 0.55 && z > 0 && Math.abs(Math.atan2(x, z)) <= Math.PI / 4 + 0.01) {
+      if (y > fenceHeightAt(x, z)) isHR = true; else isWall = true;
+      break;
+    }
+    if (y <= 0.14) { y = 0.14; break; }
+  }
+  const isFair = Math.abs(x) <= z + 0.05 && z > 0.25;
+  const landDist = Math.hypot(x, z);
+  // fielder arrival time matches the real chaser model: chase starts at play.t 0.52 (updateFieldersAI),
+  // then a 6.2 accel ramp / brake costs ~0.16s on top of the straight-line run over the 1.35m reach credit.
+  const playT = S.play ? S.play.t : 0;
+  const react = Math.max(0, 0.52 - playT);
+  let minEta = 1e9;
+  for (let i = 0; i < S.fielders.length && i <= 6; i++) {
+    const f = S.fielders[i];
+    const travel = Math.max(0, Math.hypot(f.x - x, f.z - z) - 1.35);
+    const eta = react + (travel > 0.01 ? 0.16 + travel / f.speed : 0);
+    if (eta < minEta) minEta = eta;
+  }
+  // an air ball is catchable in its last ~0.27s (descending through glove height within the 1.32m catch radius)
+  const reachT = landT - 0.27;
+  // clearHit: 수비가 닿지 못하는 안타성 타구 — 얕은 블룹(14~23m)도 포함하고 홈런(isHR)도 즉시 출발한다.
+  // 루틴 플라이 아웃(minEta <= reachT)은 false → 'lead' 유지(태그업·리터치 보존).
+  const clearHit = isFair && (isHR || isWall || (landT > 0.27 && minEta > reachT));
+  return { clearHit: clearHit, landX: x, landZ: z, landT: landT, landDist: landDist, isFair: isFair, isWall: isWall, isHR: isHR, minEta: minEta };
+}
+
+function startBattedBall(params) {
+  const b = S.ball;
+  const play = S.play;
+  S.pendingContact = null;
+  S.mitt = null;   // a swing that makes contact means the ball never reaches the mitt
+  // late swing: snap the contact point back to where the pitch crossed the plate (not 2m behind it in the mitt)
+  if (params.cx != null && b.z < PLATE_Z) { b.x = params.cx; b.y = params.cy; b.z = PLATE_Z; }
+  else if (b.z < 0.1) b.z = PLATE_Z;
+  // the bat meets the ball exactly where the frozen contact frame shows it (aim was predicted at swing start)
+  if (S.swingAim) S.swingAim = { x: b.x, y: b.y, z: b.z };
+  const rad = Math.PI / 180;
+  const lr = params.launch * rad, sr = params.spray * rad;
+  const v = params.exit;
+  b.vx = Math.sin(sr) * Math.cos(lr) * v;
+  b.vz = Math.cos(sr) * Math.cos(lr) * v;
+  b.vy = Math.sin(lr) * v;
+  b.ax = 0; b.ay = GRAV;
+  b.bounces = 0; b.trail = []; b.visible = true;
+  // 타구 스핀(결정론적·추가 난수 0): 발사각→백스핀(+)·탑스핀(−), 스프레이→사이드스핀(좌·우로 휘는 슬라이스/훅)
+  b.backSpin = clamp((params.launch - 6) * 85 + (params.exit - 30) * 22, -2200, 2200) * Math.PI / 30;
+  b.sideSpin = clamp(params.spray * 9, -420, 420) * Math.PI / 30;
+  b.wx = b.wy = b.wz = 0; b.qSpin = true;
+  S.phase = "play";
+  const bt = battingTeam();
+  const willHR = !params.foulContact && predictHR(b);
+  const hitRead = params.foulContact ? null : predictHitRead(b);
+  S.play = {
+    kind: "hit", t: 0, stage: "air", stageT: 0,
+    foulContact: !!params.foulContact, foul: false, caught: false, hr: false, ended: false,
+    outsBefore: S.outs, runsAtStart: S.runs[bt],
+    exit: params.exit, launch: params.launch, spray: params.spray,
+    willHR: willHR, batFlip: willHR, batFlipT: 0,
+    maxDist: Math.hypot(b.x, b.z), bouncePos: null,
+    swingGrade: S.swingResult ? S.swingResult.grade : (S.aiPlan ? "ai" : null),
+    swingType: S.swingResult ? S.swingResult.type : "ai",
+    barrel: !!params.barrel,
+    chaserIdx: -1, holder: -1, throwTarget: -1, throwTimer: 0, windupDur: 0.34,
+    reaction: 0.24,
+    throwFromInfield: false, runnersCommitted: false, catchDist: 0, hrDist: 0, hrRBI: 0
+  };
+  if (params.foulContact) {
+    // no runners move on a foul; just play out the ball and call it foul
+  } else {
+    buildPlayRunners(params.launch >= 19.5 && params.exit < 41, willHR, hitRead);
+  }
+  if (S.st) { S.st.batted++; if (S.mode === "pitch") S.st.battedByAI++; if (params.foulContact) S.st.foulContact++; if (params.barrel) S.st.barrel++; }
+  // shot feedback
+  const kmh = Math.round(params.exit * 3.6 * 0.8);
+  if (S.st && !params.foulContact && kmh > (S.st.maxExitKmh || 0)) S.st.maxExitKmh = kmh;
+  if (S.pitchInfo) S.pitchInfo.crossed = true; // contact made → every pitch timing/guess ring hides immediately
+  // (keep the pre-contact swing samples so the ribbon shows the whole loaded arc through contact & extension)
+  // contact tier drives hit-stop, audio, haptics, flash & camera punch
+  const g0 = S.swingResult ? S.swingResult.grade : null;
+  const tier = params.foulContact ? "foul" : ((params.barrel || g0 === "PERFECT") ? "barrel" : ((g0 === "GREAT" || params.exit >= 33) ? "great" : "good"));
+  if (tier === "barrel" || tier === "great") playSound("crack"); else playSound("hit");
+  // tiered haptic thump right at contact (Android Chrome navigator.vibrate; harmless no-op elsewhere)
+  buzz(tier === "barrel" ? [55, 25, 95] : (tier === "great" ? [38, 18, 25] : (tier === "good" ? 26 : 15)));
+  // punchier, differentiated freeze-frame: PERFECT/barrel 0.095s · GREAT/solid 0.055s · GOOD 0.025s · foul 0.015s
+  hitStop = tier === "barrel" ? 0.095 : (tier === "great" ? 0.055 : (tier === "good" ? 0.025 : 0.015));
+  S.shake = clamp(params.exit * (tier === "barrel" ? 0.30 : (tier === "great" ? 0.22 : 0.14)), 1.8, 13.5);
+  // 32차: 타격 임팩트 스파크/불꽃/화이트 플래시 제거 (유진님 "스파크 같은거 없애") — 파티클·스파크 선·컴택트 플래시 모두 0
+  // (hitStop·S.shake·사운드·진동·공 궤적 트레일은 그대로 유지)
+  // bat at the flush-contact keyframe (swProg 0.42) on impact, then follow through
+  S.batSwing = 0.542; S.batRecover = 0; S.swingToContact = 0; S.swingRate = 0;
+  onBattedBallFx(params, kmh);
+  // in pitching mode the play is seen from the batting broadcast angle (cut)
+  if (S.mode === "pitch") {
+    snapPlayCamera();
+  }
+  if (S.mode === "rtts") {
+    S.play.rttsTouched = false; S.play.rttsNear = false; S.play.rttsErr = false; S.play.rttsUserThrow = false;
+    S.play.rttsMine = false; S.play.rttsMineChecked = false;
+    S.play.rttsDpCounted = false; S.play.rttsTagDest = 0; S.rttsPending = 0;
+    S.play.rttsPivot = null; S.play.rttsAssist = null;
+    const cu = (S.rttsPos !== "P") ? S.rttsChanceUsed : null;
+    if (cu && cu.kind === "pivot") {
+      S.play.rttsPivot = { feeder: cu.feeder != null ? cu.feeder : 1, phase: "feed", received: false, done: false };
+      rttsShowToast("2루 커버! 1루 선입력 가능", "cyan");
+      showCallout("병살 피벗!", "2루 커버 → 1루 송구!", "#38bdf8", 780);
+    } else if (cu && cu.kind === "assist") {
+      S.play.rttsAssist = { dest: cu.dest || 4 };
+      rttsShowToast("태그업 대비! " + baseName(cu.dest || 4) + " 송구", "cyan");
+    }
+  }
+  updateHUD();
+}
+
+function buildPlayRunners(isFly, willHR, hitRead) {
+  const off = battingTeam();
+  const list = [];
+  const on = [S.bases[0], S.bases[1], S.bases[2]];
+  const forced = [on[0], on[0] && on[1], on[0] && on[1] && on[2]];
+  if (S.play) {
+    S.play.forcedAtPlay = forced;
+    S.play.bonus = -1;
+    S.play.depthMax = 0;
+  }
+  for (let b = 1; b <= 3; b++) {
+    if (!on[b - 1]) continue;
+    const p = BASE_POS[b];
+    const r = { team: off, isBatter: false, cur: b, orig: b, dest: b, state: "hold", x: p.x, z: p.z, speed: 10.3 * leagueRunMul(), delay: 0, outT: 0, scoreT: 0 };
+    if (isFly) {
+      const lp = leadPoint(b); r.state = "lead"; r.x = lp.x; r.z = lp.z;
+    } else if (forced[b - 1]) {
+      r.state = "run"; r.dest = b + 1;
+    } else {
+      const lp = leadPoint(b); r.state = "lead"; r.x = lp.x; r.z = lp.z;
+    }
+    list.push(r);
+  }
+  const br = { team: off, isBatter: true, cur: 0, orig: 0, dest: 1, state: "run", x: BATTER_BOX.x, z: BATTER_BOX.z, speed: 9.3 * leagueRunMul(), delay: willHR ? 1.65 : 0.06, outT: 0, scoreT: 0 };
+  list.push(br);
+  S.runners = list;
+  S.batterLeftBox = !willHR;
+  // clear hit read (line drive / gap / wall / shallow bloop / home run): everyone breaks off the bat — no waiting for the bounce.
+  // Ambiguous fly balls (clearHit false) stay in "lead" so routine fly-outs keep their tag-up rules.
+  if (hitRead && hitRead.clearHit && S.play) {
+    commitClearHit(hitRead);
+  }
+}
+
+// Assign destinations along the basepath chain (3B → 2B → 1B → batter), never colliding.
+// bonus = how many extra bases non-forced runners may try; forced runners always take at least 1.
+function goOnHit(bx, bz) {
+  const play = S.play; if (!play || play.foulContact) return;
+  const depth = Math.hypot(bx, bz);
+  if (depth > play.depthMax) play.depthMax = depth;
+  const d = play.depthMax;
+  // 보너스 기준을 타자 2루타·갭·3루타 기준과 일치시킨다(기존 d>=60/84는 타자 d>=56/갭44·80과 어긋나
+  // 44~60m 깨끗한 안타·갭 타구에서 비포스 주자가 서 있었다).
+  const isGap = Math.abs(play.spray || 0) >= 10 && d >= 44;
+  let bonus;
+  if (d >= 80) bonus = 2;
+  else if (d >= 56 || isGap) bonus = 1;
+  else bonus = 0;
+  const forced = play.forcedAtPlay || [false, false, false];
+  let prevDest = 5, minDest = 9;
+  for (let b = 3; b >= 1; b--) {
+    const r = S.runners.find((x) => !x.isBatter && x.orig === b && x.state !== "out" && x.state !== "score");
+    if (!r) continue;
+    const adv = Math.max(forced[b - 1] ? 1 : 0, bonus);
+    let dest = Math.min(4, b + adv);
+    dest = Math.min(dest, prevDest - 1);
+    dest = Math.max(b, dest);
+    r.dest = dest;
+    if (dest > r.cur && (r.state === "lead" || r.state === "hold")) r.state = "run";
+    prevDest = dest;
+    if (dest < minDest) minDest = dest;
+  }
+  let bDest = 1;
+  // 공기저항(0.75^dt) 때문에 잘 맞은 타구도 50~60m에서 죽으므로, 기존 74m/92m 기준은 2루타·3루타가 거의 없었다.
+  // 2루타 56m(갭 44m), 3루타 80m(담장 82m)으로 낮춰 정상적인 2루타 빈도로 맞춘다.
+  if (play.wallHit) bDest = d >= 82 ? 3 : 2;
+  else if (d >= 80) bDest = 3;
+  else if (d >= 56 || isGap) bDest = 2;
+  if (minDest < 9) bDest = Math.min(bDest, minDest - 1);
+  const br = S.runners.find((r) => r.isBatter);
+  if (br && br.state !== "out" && br.state !== "score") {
+    br.dest = Math.max(1, bDest);
+    if (br.dest > br.cur && br.state !== "run") br.state = "run";
+  }
+}
+
+// 홈런성 타구: 주자들이 담장 통과를 기다리지 않고 타격 순간 바로 홈을 향해 출발한다.
+// (펜스를 넘기 전에 3루 주자가 먼저 홈을 밟을 수 있어 콜아웃은 onRunnerScores에서 willHR로 억제하고,
+//  onHomeRun이 속도·트롯을 이어받는다.)
+function startHomeRunRunners() {
+  const play = S.play; if (!play || play.foulContact || play.hr) return;
+  for (let i = 0; i < S.runners.length; i++) {
+    const r = S.runners[i];
+    if (r.state === "out" || r.state === "score" || r.isBatter) continue;
+    r.state = "run"; r.dest = 4; r.hrTrot = true;
+  }
+  play.runnersCommitted = true;
+}
+// 공중 판독이 '명백한 안타/홈런'이면 즉시 주자 출발 (파울·루틴 플라이 아웃은 clearHit=false라 호출되지 않는다)
+function commitClearHit(read) {
+  const play = S.play; if (!play || play.foulContact) return;
+  play.runnersCommitted = true;
+  if (read.isHR || play.willHR) startHomeRunRunners();
+  else goOnHit(read.landX, read.landZ);
+}
+
+// ─────────────────────────────────────────────────────────────
+// Pitch flight update (both modes)
+// ─────────────────────────────────────────────────────────────
+// ── catcher mitt receive ──
+// Called at release with the ball's start state: predicts where the pitch arrives at the mitt plane
+// and stores the target the catcher's glove reaches for (sx, sy = where the glove was already presenting).
+function mittBegin(b, info, sx, sy) {
+  const dur = clamp((b.z - MITT_Z) / Math.max(0.5, Math.abs(b.vz)), 0.02, 1.2);
+  let mx = b.x + b.vx * dur + 0.5 * b.ax * dur * dur;
+  let my = b.y + b.vy * dur + 0.5 * b.ay * dur * dur;
+  mx = clamp(mx, -0.64, 0.64); my = clamp(my, 0.24, 1.68);
+  S.mitt = {
+    state: "fly", tx: mx, ty: my, sx: sx, sy: sy, dur: dur, t: 0, ct: 0,
+    inZone: inZone(info.px, info.py), verdict: null, vTitle: null, vSub: null, hold: false
+  };
+  return S.mitt;
+}
+function mittCatch() {
+  const m = S.mitt; if (!m || m.state !== "fly") return;
+  m.state = "caught"; m.ct = 0;
+  const b = S.ball; b.x = m.tx; b.y = m.ty; b.z = MITT_Z;
+  playSound("mittpop");
+  buzz(12);
+}
+
+// ── strikeout return toss: the catcher takes the ball out of the mitt and flips it back to the mound ──
+// Runs in the "dead" beat after a strikeout in pitch mode (the catcher is only on screen there):
+//   0 → wind*relK: right hand reaches to the mitt, takes the ball, underhand swings forward (release at relK=0.70)
+//   after release: the ball arcs to the pitcher's chest over `fly` seconds and the beat ends.
+function startCatcherToss() {
+  if (S.mode !== "pitch") return;
+  if (!RIGS.catcher || !RIGS.catcher.root.visible || !RIGS.catcher._gloveW) return;
+  // the ball leaves the leather with the hand — without this the held-mitt ball snaps back into the glove after the toss lands
+  if (S.mitt) S.mitt.hold = false;
+  S.toss = { t: 0, wind: 0.56, relK: 0.70, fly: 0.52, released: false, flyT: 0, done: false, p0: null, p1: null };
+}
+function updateToss(dt) {
+  const ts = S.toss; if (!ts || ts.done) return;
+  ts.t += dt;
+  if (!ts.released && ts.t >= ts.wind * ts.relK) {
+    const hw = RIGS.catcher && RIGS.catcher._handW;
+    ts.p0 = hw ? { x: hw.x, y: hw.y + 0.02, z: hw.z + 0.05 } : { x: 0.2, y: 0.86, z: -0.86 };
+    ts.p0Pending = true;   // refined to the release-frame posed hand in syncBallAndTrail (no 1-frame cache lag at release)
+    ts.p1 = { x: S.pitcher.x + 0.04, y: 1.28, z: S.pitcher.z - 0.34 };
+    ts.released = true; ts.flyT = 0;
+    playSound("throw");
+  }
+  if (ts.released) {
+    ts.flyT += dt;
+    if (ts.flyT >= ts.fly) {
+      ts.done = true; playSound("mitt");
+      // the toss is over once the ball reaches the pitcher's chest — release the handler so the catcher settles back to his crouch
+      if (S.toss === ts) S.toss = null;
+    }
+  }
+}
+
+function updatePitchFlight(dt) {
+  const b = S.ball, info = S.pitchInfo;
+  if (!info) return;
+  if (S.mitt) {
+    if (S.mitt.state !== "fly") return; // held in the leather — the call is on its way
+    S.mitt.t += dt;
+  }
+  b.x += (b.vx + 0.5 * b.ax * dt) * dt;
+  b.y += (b.vy + 0.5 * b.ay * dt) * dt;
+  b.vx += b.ax * dt; b.vy += b.ay * dt;
+  b.z += b.vz * dt;
+  b.trail.push({ x: b.x, y: b.y, z: b.z });
+  if (b.trail.length > 10) b.trail.shift();
+  const tRem = (b.z - PLATE_Z) / Math.abs(b.vz);
+
+  if (S.mode === "pitch" || S.mode === "rtts") {
+    const plan = S.aiPlan;
+    if (plan && !S.aiExecuted && plan.swing && !info.crossed) {
+      if (!plan.contact) {
+        if (tRem <= 0.06) { S.aiExecuted = true; S.batSwing = 1; S.swingAim = { x: b.x + b.vx * 0.16, y: b.y + b.vy * 0.16, z: b.z + b.vz * 0.16 }; playSound("whoosh"); }
+      } else if (plan.foul) {
+        if (tRem <= 0.05) {
+          S.aiExecuted = true; S.batSwing = 1; S.swingAim = { x: b.x, y: b.y, z: b.z }; playSound("whoosh");
+          const p = makeBattedBall({ q: plan.q, type: "ai", inZone: false, guessHit: false, tErr: 0, px: S.pitchInfo.px, py: S.pitchInfo.py, forceFoul: true });
+          p.foulContact = true;
+          startBattedBall(p);
+          return;
+        }
+      } else {
+        if (tRem <= 0.045) {
+          S.aiExecuted = true; S.batSwing = 1; S.swingAim = { x: b.x, y: b.y, z: b.z };
+          const p = makeBattedBall({ q: plan.q, type: "ai", inZone: true, guessHit: false, tErr: 0, px: S.pitchInfo.px, py: S.pitchInfo.py, forceFoul: false });
+          startBattedBall(p);
+          return;
+        }
+      }
+    }
+    if (b.z <= PLATE_Z && !info.crossed) {
+      info.crossed = true;
+      const _cp = pitchCrossPointAt(b);
+      const px = _cp.x, py = _cp.y, inZ = inZone(px, py);   // 29차: 서브프레임 보정 통과점
+      S.zoneMark = { x: px, y: py, strike: inZ, until: S.t + 0.95 };
+      pushPitchMark(px, py, inZ);
+      // 22차: 투구 직후 판정 — 코너 PAINT!/보더라인! · 유인구 성공! · 포수 사인/미트 배지 + 콜아웃
+      if (info.by === "user" && isPitchCtrl()) {
+        const plan0 = S.aiPlan;
+        let edgeFrac = 0;
+        if (inZ) {
+          const ex = Math.min(px - ZONE.xL, ZONE.xR - px) / (ZONE.xR - ZONE.xL);
+          const ey = Math.min(py - ZONE.yB, ZONE.yT - py) / (ZONE.yT - ZONE.yB);
+          edgeFrac = Math.min(ex, ey);
+        }
+        const corner = inZ && edgeFrac <= 0.11;
+        const paint = corner && info.grade === "perfect";
+        const border = corner && !paint;
+        const aimedOutside = info.aimX != null && !inZone(info.aimX, info.aimY);
+        const chaseOk = aimedOutside && !!plan0 && plan0.swing && (!plan0.contact || plan0.foul || (plan0.q != null && plan0.q < 0.4));
+        const sgR = info.sign || null;
+        info.paint = paint; info.border = border; info.chaseOk = chaseOk; info.edgeFrac = edgeFrac;
+        let co = null;
+        if (paint) co = ["PAINT!", "코너를 정확히 찌른 완벽한 제구!", "#ffe066"];
+        else if (sgR && sgR.both) co = ["포수 사인 일치!", "코스 완벽! · 포수 미트 정확!", "#4ade80"];
+        else if (chaseOk) co = ["유인구 성공!", "존 밖 유인구에 방망이가 나갔습니다", "#fbbf24"];
+        else if (border) co = ["보더라인!", "스트라이크 존 가장자리", "#7dd3fc"];
+        else if (sgR && sgR.course) co = ["코스 완벽!", "포수 미트 정확!", "#86efac"];
+        else if (sgR && sgR.pitch) co = ["포수 사인 일치!", "구종 일치 · 코스는 아쉬움", "#a7f3d0"];
+        if (co) showCallout(co[0], co[1], co[2], 820);
+        if (paint) S.shake = Math.max(S.shake || 0, 6);
+        // 결과 배지: 구속(km/h) + 구종 + 판정 태그
+        const tags = [];
+        if (paint) tags.push(["PAINT!", "gold"]);
+        else if (border) tags.push(["보더라인!", "cyan"]);
+        if (sgR && sgR.both) tags.push(["포수 사인 일치!", "emerald"]);
+        else if (sgR && sgR.course) tags.push(["포수 미트 정확!", "emerald"]);
+        else if (sgR && sgR.pitch) tags.push(["사인 구종 일치", "emerald"]);
+        if (chaseOk) tags.push(["유인구 성공!", "amber"]);
+        if (info.hanger) tags.push(["HANGER!", "red"]);
+        const tone = tags.length ? tags[0][1] : "info";
+        const tagsHtml = tags.length ? (" " + tags.map((t) => `<em class="${t[1]}">${t[0]}</em>`).join(" ")) : "";
+        if (typeof showPitchResult === "function") showPitchResult(`<b>${info.kmh}</b>km/h ${info.def.name}${tagsHtml}`, tone, 1450);
+      }
+      // the pitch keeps flying into the catcher's mitt — the verdict drops as the leather pops
+      const mt = S.mitt || mittBegin(b, info, -0.04, 0.84);
+      if (plan && plan.swing && !plan.contact) {
+        mt.verdict = "strike"; mt.vTitle = "헛스윙!"; mt.vSub = plan.inZ ? null : "존 밖 유인구에 방망이가 나갔어요";
+      } else if (!plan || !plan.swing) {
+        if (inZ) { mt.verdict = "strike"; mt.vTitle = "스트라이크!"; mt.vSub = "ABS 판정 · 존 안쪽"; }
+        else mt.verdict = "ball";
+      }
+      return;
+    }
+    if (S.mitt && b.z <= MITT_Z) {
+      mittCatch();
+      const mt = S.mitt, v = mt.verdict; mt.verdict = null;
+      if (S.mode === "rtts" && S.rttsSteal) { rttsStealOnCatch(mt, v); return; }
+      if (v === "strike") resolveStrike(mt.vTitle || "스트라이크!", mt.vSub || null);
+      else if (v === "ball") resolveBall();
+      return;
+    }
+    if (b.z < -3.6 && !info.crossed) {
+      info.crossed = true;
+      if (plan && plan.swing && !plan.contact) resolveStrike("헛스윙!", null);
+      else if (inZone(b.x, b.y)) { pushPitchMark(b.x, b.y, true); resolveStrike("스트라이크!", null); }
+      else { pushPitchMark(b.x, b.y, false); resolveBall(); }
+    }
+    return;
+  }
+
+  // user batting mode
+  if (S.pendingContact) {
+    // contact launch is queued by timer
+    return;
+  }
+  if (b.z <= PLATE_Z && !info.crossed) {
+    info.crossed = true;
+    const _cp = pitchCrossPointAt(b);
+    const px = _cp.x, py = _cp.y, inZ = inZone(px, py);   // 29차: 서브프레임 보정 통과점
+    S.zoneMark = { x: px, y: py, strike: inZ, until: S.t + 0.95 };
+    pushPitchMark(px, py, inZ);
+    const mt = S.mitt || mittBegin(b, info, -0.04, 0.84);
+    if (S.userSwung) {
+      // the swing missed — the pitch still runs into the leather before the call (handled at the catch)
+      if (S.whiffPending) mt.verdict = "whiff";
+    } else {
+      // short late-swing window while the ball travels into the catcher's mitt
+      after(0.095, () => {
+        if (S.phase !== "pitch" || S.userSwung || S.pendingContact || S.pitchInfo !== info) return;
+        if (inZ) resolveStrike("스트라이크!", "지켜본 공 · ABS 존 안쪽");
+        else resolveBall();
+      });
+    }
+    return;
+  }
+  if (S.mitt && b.z <= MITT_Z) {
+    mittCatch();
+    const mt = S.mitt, v = mt.verdict; mt.verdict = null;
+    if (v === "whiff") resolveWhiffIfPending();
+    return;
+  }
+  if (b.z < -3.6 && !info.crossed) {
+    info.crossed = true;
+    if (S.userSwung) resolveWhiffIfPending();
+    else if (inZone(b.x, b.y)) { pushPitchMark(b.x, b.y, true); resolveStrike("스트라이크!", null); }
+    else { pushPitchMark(b.x, b.y, false); resolveBall(); }
+  }
+}
+
+// ─────────────────────────────────────────────────────────────
+// Pitch results: ball / strike / walk
+// ─────────────────────────────────────────────────────────────
+function logEvent(ev) { if (!S.events) S.events = []; S.events.push(ev); if (S.events.length > 120) S.events.shift(); }
+// 20차: ABS 투구 통과 지점 기록(px, py = 홈플레이트 평면 통과 좌표) — 스트라이크=노랑 · 볼=초록 원 마커
+// 21차: 같은 타석의 투구는 계속 누적(다음 투구의 pre/windup/pitch 중에도 유지). 새 타석 첫 투구가 통과하면 직전 타석 잔상 제거
+function pushPitchMark(px, py, inZ) {
+  if (!S.pitchMarks) S.pitchMarks = [];
+  if (!S.pitchMarks.length) S.pitchMarksPrev = [];   // 21차: 이 타석 첫 투구 → 직전 타석 잔상 지우기
+  S.pitchMarks.push({ x: px, y: py, strike: !!inZ, t: S.t });
+  if (S.pitchMarks.length > 9) S.pitchMarks.shift();
+}
+// 21차: 타석 종료(다음 타자 등장) — 현재 타석 자국을 '직전 타석 잔상'으로 옮겨 새 타자의 첫 투구 전까지 보여 준다
+function retirePitchMarks() {
+  if (S.pitchMarks && S.pitchMarks.length) {
+    S.pitchMarksPrev = S.pitchMarks.slice(-9);
+    S.pitchMarks = [];
+  }
+}
+function resolveStrike(title, sub) {
+  if (S.phase === "dead" || S.phase === "over" || S.phase === "break") return;
+  S.phase = "dead";
+  S.ball.visible = false; S.ball.trail = [];
+  if (S.mitt) S.mitt.hold = true;   // the caught ball stays in the leather while the call shows
+  S.strikes++;
+  logEvent("strike " + title + " " + S.balls + "-" + S.strikes);
+  playSound("strike");
+  buzz(15);
+  updateHUD();
+  if (S.strikes >= 3) {
+    S.outs++; S.balls = 0; S.strikes = 0;
+    if (hlBatOn()) hlApplyBatEvent("so", 0);   // 7차: 하이라이트 내 타석 삼진 기록
+    if (isRttsP() && typeof careerXpEvent === "function") careerXpEvent("pitch_k");   // 20차: 투수 커리어 삼진 → 제구·구위↑
+    if (S.mode === "pitch") S.points += 120;
+    if (S.st) { if (S.mode === "bat") S.st.kBat++; else S.st.kPitch++; if (title.indexOf("헛스윙") >= 0) { if (S.mode === "bat") S.st.kBatSwing++; else S.st.kPitchSwing++; } else { if (S.mode === "bat") S.st.kBatLook++; else S.st.kPitchLook++; } }
+    const kToss = S.mode === "pitch";
+    // 31차: 왕큰 K/ꓘ 팝업·플래시 완전 제거 — 상단 슬림 콜아웃(삼진! / 헛스윙 삼진 · 루킹 삼진)만 깔끔하게
+    S.kFx = null;
+    showCallout("삼진!", title.indexOf("헛스윙") >= 0 ? "헛스윙 삼진" : "루킹 삼진", title.indexOf("헛스윙") >= 0 ? "#ffd166" : "#7dd3fc", 880);
+    {
+      const _whiff = title.indexOf("헛스윙") >= 0;
+      const _bn = commBatter(), _pt = commPitcher(), _pn = commPitchName();
+      commSay(_whiff
+        ? commPick([`헛스윙 삼진! ${_bn}, ${_pt}의 ${_pn}에 방망이가 헛돕니다. ${S.outs}아웃.`, `헛스윙 삼진! ${_bn}의 배트가 ${commJosa(_pn, "을", "를")} 놓쳤습니다. ${S.outs}아웃.`])
+        : commPick([`루킹 삼진! ${_bn}, ${commJosa(_pn, "을", "를")} 그대로 지켜보며 ${S.outs}아웃.`, `루킹 삼진! ${_pt}의 ${_pn} 앞에서 ${_bn} 얼어붙었습니다. ${S.outs}아웃.`]), "out");
+    }
+    updateHUD();
+    if (kToss) {
+      // short beat: catcher flips the ball back to the mound, then the next batter steps in (no abrupt dead→bat cut)
+      after(0.24, () => { if (S.phase === "dead" && !(S.toss && !S.toss.done)) startCatcherToss(); });
+      after(1.46, () => { afterPlay(); });
+    } else {
+      after(1.15, () => { afterPlay(); });
+    }
+  } else {
+    showBanner(title, (sub ? sub + " · " : "") + `S ${S.strikes}`, 820);
+    if (isRttsP() && typeof careerXpEvent === "function") careerXpEvent("pitch_strike");   // 20차: 투수 커리어 스트라이크 → 제구↑
+    {
+      const _pn2 = commPitchName(), _bn2 = commBatter(), _pt2 = commPitcher();
+      if (title.indexOf("헛스윙") >= 0) {
+        commSay(commPick([`헛스윙! ${_pt2}의 ${_pn2}에 방망이가 헛돕니다. ${commCountPhrase()}`, `헛스윙! ${_bn2}, 타이밍을 맞추지 못합니다. ${commCountPhrase()}`]), "strike");
+      } else {
+        commSay(commPick([`스트라이크! ${commJosa(_pn2, "이", "가")} 존을 꿰뚫습니다. ${commCountPhrase()}`, `스트라이크! ${_bn2}, 지켜봅니다. ${commCountPhrase()}`]), "strike");
+      }
+    }
+    after(1.40, () => { if (S.phase === "dead") beginAtBat(true); });   // 34차: 같은 타석 다음 투구 — walkup 재실행 금지
+  }
+}
+
+function resolveBall() {
+  if (S.phase === "dead" || S.phase === "over" || S.phase === "break") return;
+  S.phase = "dead";
+  S.ball.visible = false; S.ball.trail = [];
+  if (S.mitt) S.mitt.hold = true;   // the caught ball stays in the leather while the call shows
+  S.balls++;
+  logEvent("ball " + S.balls);
+  playSound("ball");
+  updateHUD();
+  if (S.balls >= 4) {
+    if (isRttsP() && typeof careerXpEvent === "function") careerXpEvent("pitch_walk");   // 20차: 투수 커리어 볼넷 → 제구 소폭↓
+    if (S.mode === "pitch") {
+      // 4볼: 포수가 미트에서 공을 꺼내 투수에게 짧게 토스한 뒤(삼진 토스 재사용) 타자가 1루로 걸어간다 —
+      // 미트 속 공이 허공에서 뚝 사라지지 않게 이어지는 마무리 템포(타자 모드는 기존 0.62s 유지)
+      showBanner("볼넷!", "4볼 출루", 1200);
+      after(0.24, () => { if (S.phase === "dead" && !(S.toss && !S.toss.done)) startCatcherToss(); });
+      after(1.20, () => { if (S.phase === "dead") startWalk(); });
+    } else {
+      showBanner("볼넷!", "4볼 출루", 780);
+      after(0.62, () => { if (S.phase === "dead") startWalk(); });
+    }
+  } else {
+    showBanner("볼!", `B ${S.balls} · S ${S.strikes}`, 720);
+    if (typeof careerXpEvent === "function") {
+      if (isRttsP()) careerXpEvent("pitch_ball");            // 투수 커리어 볼 → 제구 소폭↓
+      else if (S.mode === "bat") careerXpEvent("take_ball");   // 20차: 타자 커리어 — 볼을 침착하게 지켜봄 → 선구안↑
+    }
+    {
+      const _pi = S.pitchInfo;
+      const _where = (_pi && _pi.py > ZONE.yT) ? "높게" : ((_pi && _pi.py < ZONE.yB) ? "낮게" : "존을 벗어나");
+      commSay(commPick([`볼! ${commPitcher()}의 ${commPitchName()}, ${_where} 빠집니다. ${commCountPhrase()}`, `볼! ${commJosa(commPitchName(), "이", "가")} ${_where} 빠집니다. ${commCountPhrase()}`]), "ball");
+    }
+    after(1.31, () => { if (S.phase === "dead") beginAtBat(true); });   // 34차: 같은 타석 다음 투구 — walkup 재실행 금지
+  }
+}
+
+function startWalk() {
+  const bt = battingTeam();
+  S.balls = 0; S.strikes = 0;
+  S.phase = "play"; S.ball.visible = false;
+  logEvent("walk");
+  if (S.st) { if (S.mode === "bat") S.st.bbBat++; else S.st.bbPitch++; }
+  S.play = { kind: "walk", t: 0, stage: "walk", stageT: 0, ended: false, runsAtStart: S.runs[bt], outsBefore: S.outs };
+  const on = [S.bases[0], S.bases[1], S.bases[2]];
+  if (hlBatOn()) hlApplyBatEvent("bb", (on[0] && on[1] && on[2]) ? 1 : 0);   // 7차: 하이라이트 내 타석 볼넷 기록(만루면 밀어내기 1타점)
+  const list = [];
+  for (let b = 3; b >= 1; b--) {
+    if (!on[b - 1]) continue;
+    const p = BASE_POS[b];
+    const forced = b === 1 ? true : (b === 2 ? on[0] : (on[0] && on[1]));
+    list.push({ team: bt, isBatter: false, cur: b, orig: b, dest: forced ? b + 1 : b, state: forced ? "run" : "hold", x: p.x, z: p.z, speed: 9.4 * leagueRunMul(), delay: 0, outT: 0, scoreT: 0 });
+  }
+  list.push({ team: bt, isBatter: true, cur: 0, orig: 0, dest: 1, state: "run", x: BATTER_BOX.x, z: BATTER_BOX.z, speed: 9.4 * leagueRunMul(), delay: 0.08, outT: 0, scoreT: 0 });
+  S.runners = list;
+  S.batterLeftBox = true;
+  showBanner("볼넷!", on[0] ? "밀어내기 진루" : "1루 출루", 900);
+  showCallout("볼넷", "4볼 · 1루 출루", "#4ade80", 700);
+  commSay(on[0] && on[1] && on[2]
+    ? `볼넷! ${commBatter()}, 밀어내기 볼넷으로 1점을 밀어냅니다!`
+    : commPick([`볼넷! ${commBatter()}, ${commPitcher()}에게 4볼을 골라 1루로 걸어 나갑니다.`, `볼넷! ${commBatter()}의 선구안, 볼넷으로 출루합니다.`]), "hit");
+  playSound("ball");
+  setCameraView(false);
+  updateHUD();
+}
+function endWalkPlay() {
+  const play = S.play; if (!play || play.ended) return;
+  play.ended = true; S.phase = "dead";
+  const bt = battingTeam();
+  const nb = [false, false, false];
+  for (const r of S.runners) {
+    if (r.state === "out" || r.state === "score") continue;
+    if (r.cur >= 1 && r.cur <= 3) nb[r.cur - 1] = true;
+  }
+  S.bases = nb;
+  const sc = S.runs[bt] - play.runsAtStart;
+  if (sc > 0) showBanner("밀어내기 득점!", `${sc}타점 볼넷`, 1050);
+  S.points += 60 + sc * 80;
+  updateHUD();
+  after(1.0, () => { afterPlay(); });
+}

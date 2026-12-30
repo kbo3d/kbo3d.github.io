@@ -1,0 +1,1139 @@
+# 3D 프로야구 — ARCHITECTURE.md (16차 모듈 분리 기준)
+
+> 기준 커밋: `3d35e17`(v0.15) → 16차 모듈 분리 커밋. **기능 0% 변경 · 순수 구조 분리·정리.**
+> 원본 모놀리식 백업: `/workspace/backups/baseball-3d_before_16th_refactor.html` · git 태그 **`v0.15-monolith-backup`** (`git checkout v0.15-monolith-backup -- index.html` 로 즉시 원복 가능).
+
+## 1. 한눈에 보는 구조
+
+빌드 도구 없이 **정적 호스팅(Vercel / GitHub Pages)에서 그대로 동작**한다.
+모든 JS는 **일반 `<script src>` + 전역 스코프 공유** 방식(ES module 아님 → `file://`·구형 웹뷰에서도 안전, 로드 순서 = 의존성 순서).
+각 파일은 자기 독립적으로 `"use strict";`를 선언한다.
+
+```
+baseball-3d/
+├── index.html                      27.2 KB  HTML 뼈대 + 오류 가드 + <script> 로드 순서 + boot() 1줄
+├── ARCHITECTURE.md                 이 문서
+├── assets/
+│   └── styles.css                 149.4 KB  전체 CSS (원본 <style> 8블록 → ①~⑧ 섹션 주석으로 구분)
+├── vendor/
+│   └── three.min.js               589.3 KB  Three.js r128 (window.THREE)
+├── data/                           순수 데이터 (의존성 없음 · 가장 먼저 로드)
+│   ├── patch-notes.js               6.3 KB  PATCH_NOTES(v0.1~v0.15) + #pn-list 렌더
+│   ├── teams-world.js              13.0 KB  TEAMS · 고교 104개교 · KBO 10 · MLB 30 · 팔레트 · 투수 이름 풀
+│   ├── kbo-rosters.js              21.1 KB  KBO_KITS + KBO_ROSTERS (10구단 140명 실제 2026 로스터)
+│   ├── kbo-full-roster.js          51.7 KB  KBO_FULL_ROSTER (10구단 전체 선수단 1,037명) — 18차
+│   └── kbo-stadiums.js             15 KB    KBO_STADIUMS (10개 홈구장 프리셋) · KBO_CLUB_STADIUM · kboStadiumById/OfClub — 19차
+│   └── signature-forms.js          18 KB    시그니처 타격폼 6종·투구폼 5종 델타(SIG_*) · KBO 실명 자동 매칭 · sigBatterFormFor/sigPitcherFormFor — 33차
+├── engine/                         게임 엔진 (로드 순서 = 아래 표 순서)
+│   ├── app-shell.js                12.5 KB  DOM 참조(canvas/$/ui) · WebAudio · 뷰포트/카메라 공유 상태 · 기본 상수/수식
+│   ├── gameplay-sim.js             83.1 KB  시뮬 핵심: 상태 S · 투구 · 타격 · 물리 · 판정 · 볼넷
+│   ├── fielding-play.js           109.2 KB  볼 인 플레이: 수비 AI · 송구/컷오프 · 포구/태그 · 주루 · 플레이 판정
+│   ├── game-loop.js                12.1 KB  이닝/경기 종료 + 메인 tick(dt)
+│   ├── core-scene.js               82.0 KB  Three.js 씬 · 절차 텍스처 · 챔피언스 필드 구장 · 파티클
+│   ├── rigs.js                     31.7 KB  선수 모델(휴먼 리그) · 유니폼/등번호 · 머티리얼 공유 캐시/인스턴싱 풀
+│   ├── poses-anim.js              134.6 KB  타자(마크 3) · 투수 · 포수 · 야수 · 주자 포즈/IK/애니메이션
+│   ├── objects-camera.js           28.9 KB  엔진 오브젝트(공/궤적/존/조준선/링) · 방송 카메라 · RIGS 풀
+│   ├── scene-sync.js               84.3 KB  매 프레임 씬 동기화 + 2D FX 오버레이(타이밍 링·ABS 판정)
+│   ├── quality-boot.js             24.1 KB  그래픽 품질·FPS·자동 하향 · 엔진 부팅(setupScene/initEngine) · 입력 배선 · boot()
+│   ├── rtts-defense.js             85.8 KB  RTTS 고정 포지션 직접 수비(이동·다이빙·포구·송구·수비 카메라 드래그)
+│   ├── rtts-chance-highlight.js    63.4 KB  RTTS 찬스 전용 흐름(시뮬 스킵·도루 저지·기상) + 커리어 하이라이트 경기
+│   ├── career-sim.js               32.0 KB  커리어 팀 오브젝트 · 투수 이름 순환 · 시즌/순위 시뮬 · 연봉/계약 · 커뮤니티
+│   └── test-hooks.js               11.4 KB  검증용 window.__BB 훅 (전 모듈 로드 후 실행)
+└── ui/                             화면/UI (DOM 조작 · 문자열 템플릿)
+    ├── hud-comm.js                 18.6 KB  인게임 HUD · 배너/콜아웃 · KBO 문자 중계 · 추측 패드 · 구종 버튼
+    ├── career-core.js              60.6 KB  커리어 상태/저장 · 스탯/성장/시즌 평가 · 오퍼/계약 · 결과 카드
+    ├── career-hub.js               42.9 KB  커리어 허브 5탭(홈·훈련·순위/일정·병역·커뮤니티) 렌더 + 병역/훈련 규칙
+    ├── title-ui.js                 24.5 KB  타이틀 화면 · 메뉴 · 설정/패치노트 모달 · 선수 설정 · 커리어 현황
+    └── rot-button.js                5.0 KB  핸드폰 전용 화면 회전 버튼 · 자동 회전 토스트
+```
+
+전체 합계: **약 1,753 KB** (16차 이전 모놀리식 `index.html` 1,782 KB → 분리 후 `index.html` **27.2 KB** + 24개 파일).
+
+## 2. 로드 순서 & 의존성 (index.html 하단 `<script>` 순서 고정)
+
+| # | 파일 | 역할 | 의존(런타임) |
+|---|------|------|------|
+| 1 | `vendor/three.min.js` | Three.js r128 → `window.THREE` | — |
+| 2 | `data/patch-notes.js` | 패치노트 데이터 + `#pn-list` 렌더 | `#pn-list` DOM |
+| 3 | `data/teams-world.js` | 팀·클럽·팔레트·투수 풀 | — |
+| 4 | `data/kbo-rosters.js` | KBO 키트·140명 로스터 (+ 로드 직후 `lineupObj` 후처리) | — |
+| 4b | `data/kbo-full-roster.js` | KBO 10구단 전체 선수단 1,037명 경량 배열 (18차) | — |
+| 4c | `data/kbo-stadiums.js` | `KBO_STADIUMS` 10개 홈구장 프리셋 · `KBO_CLUB_STADIUM` 구단→홈구장 · `kboStadiumById/OfClub` (19차) | — |
+| 4d | `data/signature-forms.js` | KBO 시그니처 타격폼 6종·투구폼 5종 경량 델타 + 선수 자동 매칭 `SIG_BATTER_FORMS/SIG_PITCHER_FORMS/sigBatterFormFor/sigPitcherFormFor` (33차) | — |
+| 5 | `engine/app-shell.js` | `canvas`·`$`·`ui`·사운드·`cam`·`W/H/DPR`·`GRAV`·`clamp/lerp/gauss` | — |
+| 6 | `ui/hud-comm.js` | HUD·중계·구종 버튼 | app-shell (`ui`,`$`) |
+| 7 | `engine/gameplay-sim.js` | `S`, 투구·타격·물리·판정 | teams-world, app-shell |
+| 8 | `engine/fielding-play.js` | 수비 AI·송구·플레이 판정 | gameplay-sim |
+| 9 | `engine/game-loop.js` | `finishHalf/finishGame/tick` | gameplay-sim, fielding-play, core-scene(`updateScoreboard3D`), hud-comm |
+| 10 | `engine/core-scene.js` | 씬·텍스처·구장·파티클 (`T3`, `renderer/scene/camera3`, `mulberry32`) | three, app-shell |
+| 11 | `engine/rigs.js` | `makeRig`, `bakeRigs`, 머티리얼 풀 | core-scene (`T3`, `toTexture`), app-shell |
+| 12 | `engine/poses-anim.js` | IK·포즈·애니메이션 | rigs, core-scene (`T3`), app-shell |
+| 13 | `engine/objects-camera.js` | `ENG`, 카메라, `RIGS`, `createRigs` | core-scene, rigs, poses-anim |
+| 14 | `engine/scene-sync.js` | `syncEngine`, `drawFxOverlay` | objects-camera, poses-anim, gameplay-sim |
+| 15 | `engine/quality-boot.js` | `QUALITY_CFG`, `perf`, `initEngine`, `initInput`, `boot`, `render` | 전 엔진 모듈 |
+| 16 | `engine/rtts-defense.js` | RTTS 수비 본체 | gameplay-sim, fielding-play, objects-camera, scene-sync |
+| 17 | `engine/rtts-chance-highlight.js` | RTTS 찬스 시뮬 + 하이라이트 경기(`hl*`) | rtts-defense, gameplay-sim, fielding-play |
+| 18 | `ui/career-core.js` | 커리어 상태·성장·오퍼·결과 카드 | teams-world, gameplay-sim(`S`) |
+| 19 | `ui/career-hub.js` | 허브 5탭 + 병역/훈련 규칙 | career-core, career-sim |
+| 20 | `engine/career-sim.js` | 팀 오브젝트·시즌/순위·연봉·커뮤니티 | teams-world, kbo-rosters, career-core |
+| 21 | `ui/title-ui.js` | 타이틀 메뉴·모달·현황 | career-core, career-hub, career-sim, game-loop, patch-notes |
+| 22 | `engine/test-hooks.js` | `window.__BB` (+`.rtts`/`.hl`/`.career`) | 전 모듈 |
+| 23 | `ui/rot-button.js` | 회전 버튼·토스트 (+`__BB.rot`) | test-hooks(`window.__BB`) |
+| — | `index.html` 마지막 인라인 `<script>` | `try { boot(); } catch …` 1회 호출 | 전 모듈 |
+
+**순서를 지켜야 하는 이유**
+- 데이터 파일은 다른 파일의 최상위 초기화식(`let setupClub = CAREER_DEFAULT_CLUB.hs`, `TEAMS_BASE`, `KBO_ROSTERS` 후처리 등)이 로드 시점에 참조하므로 항상 맨 앞.
+- `test-hooks.js`는 로드 즉시 모든 함수 참조를 잡으므로 **전 모듈 뒤**, `rot-button.js`는 `window.__BB`가 있어야 하므로 그 다음.
+- `boot()`는 모든 `<script>`가 끝난 뒤 index.html 인라인 스크립트에서 호출된다.
+- `quality-boot.js`(엔진 부팅/입력) 이후의 RTTS·커리어·타이틀 모듈은 `boot()` 시점에만 호출되므로 뒤에 와도 안전.
+
+## 3. "이 기능은 어느 파일?" — 수정 위치 표
+
+| 하고 싶은 것 | 고칠 파일 | 주요 함수 / 데이터 / 위치 |
+|---|---|---|
+| 타이틀 화면 문구·메뉴·설정 패널 | `ui/title-ui.js` (+ `index.html`의 `#panel-*` 마크업) | `initTitleUI`, `refreshTitleUI`, `openTitlePanel`, `renderCareerStatus` |
+| 패치노트 항목 추가/수정 | `data/patch-notes.js` (맨 앞에 새 항목 + 이전 `latest:false`) (+ `index.html`의 버튼 `v0.15` 텍스트) | `PATCH_NOTES` |
+| KBO 선수·등번호·스텟·구종 수정 | `data/kbo-rosters.js` | `KBO_ROSTERS[clubId].lineup / pitchers`, `KBO_KITS` |
+| 고교 104개교 / KBO·MLB 구단 / 팀 컬러·팔레트 | `data/teams-world.js` | `CAREER_HS_TEAMS`, `CAREER_KBO_CLUBS`, `CAREER_MLB_CLUBS`, `CAREER_HS_PALETTE`, `TEAMS/TEAMS_BASE`, `PITCHER_POOL_*` |
+| 투구 속도·구종 구속·arc(구종 책) | `engine/gameplay-sim.js` | `PITCH_BOOK`, `PITCH_ORDER`, `PITCH_RELEASE_A`, `computePitchVelocities`, `pitchBaseKmh` |
+| AI 투수 구종 선택 / AI 타자 성향 | `engine/gameplay-sim.js` | `chooseAiPitchKey`, `releaseAiPitch`, `AI_APPROACHES`, `decideAiBatter` |
+| 스윙 판정(타이밍·존·파울·헛스윙) | `engine/gameplay-sim.js` | `judgeUserSwing`, `swingWindows`, `predictCross`, `inZone`, `zoneCell`, `gradeFromPos` |
+| 타구 물리(발사각·회전·비거리·홈런) | `engine/gameplay-sim.js` | `makeBattedBall`, `simulateBattedFlight`, `predictHR`, `startBattedBall`, `stepSpinAir` |
+| 타자 폼(마크 3)·스윙/회수/배트플립 | `engine/poses-anim.js` | `STANCE`, `SWING_HC_K/BD_K/HL_K/HR_K`, `batterPoseAt`, `poseBatter`, `_finRootPose` |
+| 투수 폼·투구 모션 | `engine/poses-anim.js` | `PITCH_ARM_R/L`, `PITCH_HIP_*`, `PITCH_FOOT_*`, `pitcherArm`, `posePitcher` |
+| 포수·야수·주자 자세/달리기/다이빙 | `engine/poses-anim.js` | `poseCrouch`, `evalRunPose`, `poseFielder`, `ik2`, `poseArm`, `poseLeg` |
+| 선수 몸(리그 메시)·유니폼·등번호 | `engine/rigs.js` | `makeRig`, `initSharedGeo/Mats`, `dressRig`, `bakeRigs`, `RIG_POOL` |
+| 구장(챔피언스 필드)·담장·관중석·조명·스코어보드 | `engine/core-scene.js` | `buildField`, `buildStadiumKIA`, `buildStadiumGeneral`, `buildFieldAndStadium`, `setStadium`, `setQuickStadium`, `buildSkyAndLights`, `paintFieldTexture`, `paintScoreboard`, `updateScoreboard3D` |
+| KBO 10개 홈구장 프리셋 데이터/규격/색 | `data/kbo-stadiums.js` | `KBO_STADIUMS` (dim·fenceH·colors·seats·boards·render), `KBO_CLUB_STADIUM` |
+| 구장별 펜스 높이 물리(몬스터월 포함) | `engine/app-shell.js` | `stadiumFenceH` · `stadiumFenceHeightFn` · `fenceHeightAt(x,z)` · `setStadiumPhysics(preset)` |
+| 커리어 홈구장 자동 적용·허브 구장명 배지 | `engine/career-sim.js` (`careerApplyTeamsForMatch`→`applyMatchStadium`) · `ui/career-hub.js` (`careerNextCardHtml` `.hbn-stad`) · `engine/core-scene.js` (`careerStadiumIdFor`) | `careerNextStadiumInfo(c)` |
+| 구장 드롭다운(바로 한 판·설정 모달) | `index.html` (`#quick-stadium`, `#set-stadium`, `#ts-kicker-stad`) · `ui/title-ui.js` | `fillStadiumSelects`, `syncStadiumUI`, `onStadiumSelectChange` |
+| 파티클·타격 스파크·슬라이딩 먼지 | `engine/core-scene.js` | `spawnParticles`, `spawnHitSparks`, `spawnSlideDust`, `spawnWallDust`, `updateParticles` |
+| 카메라 구도·추적·흔들림 | `engine/objects-camera.js` | `computeCameraGoal`, `updateCamera`, `applyCameraNow`, `debugCam`, `snapPlayCamera` |
+| 공·궤적 리본·존 오버레이·링·배트플립 오브젝트 | `engine/objects-camera.js` | `buildBallAndFx`, `buildZoneGroup`, `ENG` |
+| 매 프레임 캐릭터/공/오버레이 동기화 | `engine/scene-sync.js` | `syncEngine` → `syncFielders/syncPitcher/syncCatcherAndUmp/syncBatter/syncRunners/syncBallAndTrail/syncParticles/syncOverlays/syncSparks` |
+| 2D FX 오버레이(타이밍 링·ABS 판정·조준선) | `engine/scene-sync.js` | `drawFxOverlay`, `resetFxCanvas` |
+| 그래픽 품질·FPS·60fps 자동 하향·일시정지 | `engine/quality-boot.js` | `QUALITY_CFG`, `applyQuality`, `applyDynDpr`, `initPerfUI`, `setPaused` |
+| 화면 크기/리사이즈·엔진 초기화·입력 배선·boot | `engine/quality-boot.js` | `resize`, `setupScene`, `initEngine`, `initInput`, `boot`, `render` |
+| 수비 AI(내야/외야 추격)·컷오프·송구 | `engine/fielding-play.js` | `updateFieldersAI`, `computeGroundChaser`, `assignOutfieldCutoff`, `beginThrow`, `releaseThrow`, `resolveThrowArrival`, `onCatch` |
+| 주루·슬라이딩·태그업·홈런·파울 처리 | `engine/fielding-play.js` | `updateRunners`, `goOnHit`, `startHomeRunRunners`, `onHomeRun`, `resolveFoulBallInPlay` |
+| 플레이 결과 판정(아웃/세이프/실책) | `engine/fielding-play.js` | `updatePlay`, `endPlay`, `hardResolvePlay`, `onRunnerScores` |
+| 하프 이닝/경기 종료·승패·스코어 | `engine/game-loop.js` | `simHalfRuns`, `finishHalf`, `afterPlay`, `finishGame`, `tick` |
+| 인게임 HUD(점수판·카운트·베이스·배지) | `ui/hud-comm.js` | `updateHUD`, `updateLiveHUD`, `liveBases`, `updateGuessPad`, `buildPitchGrid` |
+| 배너·판정 콜아웃 | `ui/hud-comm.js` | `showBanner`, `showCallout`, `gradeColor` |
+| KBO 문자 중계 티커/로그 | `ui/hud-comm.js` | `commSay`, `renderCommLog`, `setCommOpen`, `placeCommWrap` |
+| RTTS 수비 이동·다이빙·포구·송구 버튼·베이스 커버 | `engine/rtts-defense.js` | `rttsTick`, `rttsBindInput`, `rttsTryField`, `rttsOnAirCatch`, `rttsOnGroundPick`, `rttsHoldBall`, `rttsStartThrow`, `rttsThrowInput`, `rttsPivotReceive` |
+| RTTS 수비 카메라·드래그 회전 | `engine/rtts-defense.js` | `rttsComputeCameraGoal`, `rttsCamDragStart/Move/End/Tick` |
+| RTTS 찬스 확률·시뮬 스킵·도루 저지·다이빙 기상 | `engine/rtts-chance-highlight.js` | `RTTS_CHANCE_P`, `rttsSimStep`, `rttsTryChance`, `rttsRollChance`, `rttsSteal*`, `rttsBeginGetup` |
+| 커리어 하이라이트 경기(내 타석/수비만 직접) | `engine/rtts-chance-highlight.js` (+ `ui/career-hub.js`의 `hl-badge`) | `HL_INNINGS`, `hlNewState`, `hlSimStep`, `hlFinishHalf`, `hlEnterBatting`, `hlAtBatPlan` |
+| 커리어 스탯·OVR·성장/시즌 평가·오퍼/계약·결과 카드 | `ui/career-core.js` | `CAREER_*` 상수, `newCareer`, `careerSanitize`, `careerOvr`, `careerScoreSeason`, `careerApplySeasonGrowth`, `careerMakeOffers`, `careerApplyGame`, `showCareerResult` |
+| 커리어 허브 5탭 UI | `ui/career-hub.js` | `openCareerHub`, `careerHubSetTab`, `renderCareerHub`, `careerHub*Html`, `careerSetTraining` |
+| 병역·집중 훈련 규칙 | `ui/career-hub.js` | `CAREER_MIL`, `CAREER_TRAINING`, `careerMil`, `careerMilAct`, `careerMilSeasonCheck`, `careerTrainingBonus` |
+| 커리어 팀 오브젝트(KBO 실제 로스터/고교 컬러/MLB)·선발 로테이션 | `engine/career-sim.js` | `careerTeamObject`, `careerApplyTeamsForMatch`, `careerClubStrength`, `careerClubRankHint` |
+| 커리어 리그 시즌·순위 시뮬·연봉/계약 조건·커뮤니티 글 | `engine/career-sim.js` | `careerBuildSeason`, `careerSimLeagueRound`, `careerStandingsView`, `careerTermsFor`, `careerCommAdd`, `careerCommOpinion` |
+| 스타일(색·레이아웃·반응형·모달) | `assets/styles.css` | ①base ②hub6 ③hl7 ④hl8 ⑤rot10 ⑥slim11 ⑦patch14 ⑧hud15 섹션 |
+| 화면 마크업(버튼·패널·모달 DOM) | `index.html` | `<body>` 안 마크업 (`#title-screen`, `#patch-notes-modal`, `#career-hub`, HUD…) |
+| 검증용 훅(테스트에서 쓰는 API) | `engine/test-hooks.js` | `window.__BB`, `__BB.rtts`, `__BB.hl`, `__BB.career`, `__BB.rot` |
+
+## 4. 패치할 때 지킬 규칙
+
+1. **전역 스코프 공유**: 모든 최상위 `const/let/function`은 다른 파일에서 그대로 보인다. **같은 이름을 다시 `const/let`으로 선언하면 SyntaxError**(그래서 파일마다 헤더 주석에 소유 모듈을 명확히 적는다). 새 전역 이름은 기존 870개 이름과 겹치지 않게.
+2. **`"use strict";` 유지**: 각 파일 첫 문장. 원본 IIFE의 strict 의미를 그대로 보존한다.
+3. **새 파일 추가 시**: `index.html` 하단 `<script src="...">` 목록의 올바른 위치(의존성 순서)에 추가하고 이 문서 표를 갱신.
+4. **로드 시점에 실행되는 코드 주의**: 최상위 초기화식(`const X = f()`)은 반드시 **자기보다 먼저 로드된** 파일의 것만 참조할 수 있다(함수 호이스팅은 파일 내부에서만 유효). 실행은 `boot()` 이후 런타임에만 하는 것이 원칙.
+5. **DOM/이벤트 리스너 등록 순서**: 파일 로드 순서 = 원본에서 등록하던 순서와 동일하게 유지(`app-shell`의 사운드 unlock → `quality-boot`의 resize → `rot-button`의 resize/orientationchange).
+6. **데이터만 바꿀 때는 `data/`만, 모양만 바꿀 때는 `assets/styles.css`(+ `index.html` 마크업)만** 건드리면 된다.
+7. **검증 없이 배포 금지**: 아래 5장 절차(문법 체크 → 로컬 Playwright → 라이브 Vercel 200/오류 0)를 통과한 뒤 커밋.
+
+## 5. 16차에서 정리한 데드코드 (0회 참조 확인 후 제거)
+
+JS 15건 (전 파일 grep + AST 참조 분석으로 0회 참조 확인):
+
+| 이름 | 원래 위치 | 비고 |
+|---|---|---|
+| `snapCam` | app-shell | 미사용 1줄 함수 |
+| `dist2D` | app-shell | 미사용 헬퍼 |
+| `buildGuessPad` | hud-comm | 미사용(정적 마크업으로 대체된 잔재) |
+| `lastActionLabel` | hud-comm | 미사용 변수 |
+| `paintCrowd` | core-scene | 미사용(→ `paintCrowdDense` 사용 중) |
+| `paintPitcherRubber` | core-scene | `return null` 스텁 |
+| `skyMats` | core-scene | 미사용 객체 |
+| `makeArcBowl` | core-scene | 미사용 지오메트리 헬퍼 |
+| `CATCHER_GEAR_MAT` | rigs | 미사용 상수 |
+| `GLOVE_TEX` | rigs | 선언만 되고 미사용(→ 선언 목록에서 제거) |
+| `recEase` | poses-anim | 구 타자 회수 곡선(마크 3 이전 잔재) |
+| `mixBatterPose` | poses-anim | 구 회수 블렌더(마크 3 이전 잔재) |
+| `BAT_RDY_POSE` | poses-anim | 미사용 |
+| `REC_HC_K` / `REC_BD_K` / `REC_HL_K` / `REC_HR_K` | poses-anim | 구 회수 키프레임 4종 + 관련 주석 |
+| `getNumTex` | objects-camera | 미사용 |
+| `camSnapFromEngine` | objects-camera | 미사용 변수(→ `let camCat = ""`) |
+| `CAREER_AGE_START` | career-hub | 미사용 상수 |
+| `careerNextOpponentId` | career-sim | 미사용 |
+
+CSS 2건 (HTML/JS 어디에도 등장하지 않는 셀렉터): `.dock-top`(1줄) · `.co-txt` 계열 규칙 14줄 (현재 마크업은 `.co-top/.co-name` 사용).
+그 외 `/*__PART3_END__*/` 같은 임시 마커 주석 제거.
+
+> 원칙: **1%라도 동작 영향이 의심되면 보존.** 위 목록 외의 코드·주석은 손대지 않았다.
+
+## 6. 검증 방법 (16차 기준)
+
+- **문법**: 각 `.js` 23개 파일을 `esprima.parseScript` 로 전수 파싱 → ALL OK.
+- **로컬 스모크/회귀**: `python3 /workspace/tmp/refactor16/verify16.py local` (25개 리소스 200 · 4xx 0 · pageerrors 0 · consoleErrors 0 · 타이틀 · 패치노트 15개 · 바로 한 판 타격 · KBO 140명/양현종 구종 한정 · RTTS 이동/포구/송구/드래그 · 허브 5탭 · 스크린샷 `title_1280.png` / `ingame_bat_844.png`).
+- **15차 회귀 91체크**: `/workspace/tmp/task15/verify15.py` (PORT만 바꾼 사본) → 91 OK / 0 FAIL.
+- **커리어 UI e2e**: `/workspace/tmp/career-hub/e2e_ui.py` → 9 OK ALL PASS.
+- **하이라이트 경기 e2e**: `/workspace/tmp/career-highlight/e2e_highlight.py` → 12 OK / 1 FAIL(원본 모놀리식에서도 동일하게 나오는 기존 테스트 기대치 문제 — 8차 `HL_SIM_DELAY=0.07` 변경 이후 `sims>=20` 기준이 낡음. 분리 회귀 아님).
+- **라이브**: `python3 /workspace/tmp/refactor16/verify16.py live` → `https://kbo-baseball-3d.vercel.app/` 기준 동일 체크(25개 파일 HTTP 200 · 404 0 · pageerrors 0).
+
+## 7. 백업 / 원복
+
+- 파일 백업: `/workspace/backups/baseball-3d_before_16th_refactor.html` (1,824,107 B, 18,137줄)
+- git 태그: `v0.15-monolith-backup` → `3d35e17`
+- 원복: `git -C repos/baseball-3d checkout v0.15-monolith-backup -- index.html` 후 Vercel 재배포(새 폴더 `assets/ data/ engine/ ui/ vendor/` 는 삭제해도 무방).
+
+---
+
+## 8. 18차 — KBO 1,037명·144경기·상위 5팀 가을야구·커리어 허브 대개편 (+ 조작감 긴급 수정)
+
+### 새 파일 / 로드 순서
+- **`data/kbo-full-roster.js`** (약 52KB) — `index.html` 에서 `data/kbo-rosters.js` 바로 뒤에 로드.
+  - `KBO_FULL_ROSTER[clubId]` = `[name, num(""=미정), pos, group("1"|"Y"|"M"|"A"), bt]` 압축 배열(총 1,037명: 1군 588 · 육성 229 · 군보류 135 · 활성 85).
+  - `KBO_FULL_ROSTER_META[clubId] = {total,"1",Y,M,A,core}` · `KBO_FULL_GROUP_LABEL` · `KBO_FULL_GROUP_ORDER` · `KBO_FULL_POS_LABEL` · `KBO_FULL_CORE_ALIAS`(KT 힐리어드·데이비스 대니얼).
+  - 생성 스크립트: `/workspace/tmp/task18/gen_full_roster.py` (원본 `/workspace/tmp/kbo-full-rosters-2026.json`).
+- **핵심 140명 `KBO_ROSTERS`(9+5 ±10구단)는 손대지 않음** — 상세 스텟·공식 구종·양현종 arsenal 그대로. `careerKboRosterList(clubId)` 가 동명이인(예: KIA 김선빈 #3/#125, SSG 김민준 #40/번호 미정)을 **등번호로** 핵심 140명과 구분한다.
+
+### `engine/career-sim.js` (18차 추가 블록: `KBO_SEASON_GAMES` 이후)
+- `KBO_SEASON_GAMES=144` · `KBO_PLAYOFF_TEAMS=5` · `KBO_KEY_TOTAL_CAP=12` · `KBO_RIVALS` · `KBO_PS_STAGES`(wc best2 max2 · junpo best3 · po best3 · ks best4 max7).
+- 일정: `careerKboRoundRounds(year)` 결정론적 9라운드×16블록=144라운드(라운드당 5경기, 상대 9팀×16경기). `careerMarkKboKeyGames` → 개막전(0) · 라이벌전 · 연전 주요 경기 · 5강 막판 승부처 = 8~12경기(현재 12).
+- 진행: `careerKboSimOtherGames` (같은 라운드 다른 4경기) · `careerKboSimOurRound` · `careerKboSimToNextKey(c)` (다음 핵심 경기까지 자동 시뮬 요약 반환) · `careerKboToNextKey(c)` · `careerKboGameNo(c)` (가을야구 = 144+stageIdx*12+gameNo).
+- 로스터: `careerKboRosterList` · `careerKboRosterCounts` · `careerKboFullTotal` · `careerKboCoreNumbers` · `careerKboBullpenExtra` (팀 객체 불펜에 비핵심 1군 투수 최대 4명 추가 — 선발 로테이션·구종 로직 불변).
+- 가을야구: `careerStartPostseason` → `careerPostseasonNext`(1위는 WC·준PO·PO 자동 시뮬 후 KS) · `careerPsStagePair/EntryStage/SimSeries` · `careerNextGameInfo(c)` · `careerForm5(c)` · `careerKboPitcherPreview` (상대 선발 = 핵심 SP1~3 + 공식 구종).
+- 세이브 마이그레이션: `careerEnsureSeason` 이 `st.v !== 18 || schedule.length !== 144` 면 옛 `games:5` 세이브의 결과를 144 일정으로 재매핑(양현종 등 코어 데이터 불변).
+
+### `ui/career-core.js`
+- `CAREER_LEAGUES.kbo.games = 144`. `newCareer` 신규 필드: `skills:{kneelThrowUnlocked}`, `kneelThrowProg`, `kneelTrainSessions`, `popularity`, `chemistry`, `rings[]`, `postHistory[]`, `postStats`, `postseason`, `interviews{}` (전부 `careerSanitize` 로 보정·마이그레이션).
+- `careerApplyGame`: KBO 는 `c.games>=144` 에서 `careerKboRegularEnd` → 1~5위 `careerStartPostseason`(out.verdict="postseason") / 6~10위 즉시 `careerCompleteSeasonBlock` 결산. 가을야구 경기는 `careerApplyPostseasonGame` (draw = 재경기 · 시리즈 승/탈락 · KS 우승 `careerPostseasonChampion`: `c.rings.push`, 배지, 인기+8/케미+4, 커뮤니티 3건). 반지 가산 `careerRingBonus = min(2, rings.length)` → KBO OVR 심사(+🏆반지).
+- 인터뷰: `careerMakeInterview` (KBO 핵심 경기·가을야구만, 고교/MLB 전 경기) → 3지선다 `팀 퍼스트(+2/+6)` · `패기·자신감(승 +6/+2, 패 +2/+3)` · `유쾌한 한마디(+4/+4)` → `careerInterviewAnswer` 가 popularity/chemistry/커뮤니티 반영.
+- 특수 훈련: `careerKneelState/EarnSession/Train` — `kneelThrowProg` 0→100 (1회 +10%, 집중 훈련 `fld` 면 +13%, 직접 경기 +1슬롯 · 가을야구 +2슬롯, 상한 9) → 100% 에서 `kneelThrowUnlocked=true` & `skills.kneelThrowUnlocked=true`.
+- 결과 카드: `showCareerResult` 에 `o.postseason → showPostseasonResultCard`, 정규시즌 종료 "가을야구 진출" 분기, `renderCareerInterview` (`#cr-interview` DOM).
+
+### `ui/career-hub.js`
+- `careerNextCardHtml` (다음 경기 히어로: 구단 컬러 · 상대 선발/구종 · 순위/전적 · 핵심/가을야구 배지 · 최근 5경기 폼 · 인기/케미 · 선수단 링크 · 뉴스 티커) · `careerSpecialTrainHtml`(앉아서 송구 진행도) · `careerPostseasonCardHtml`(WC→KS 4칸 브래킷) · 순위표 7열(승·무·패·승률·GB)+커트라인 · 144경기 일정 윈도.
+- 선수단 모달 `openRosterModal/renderRosterModal/closeRosterModal` (`#roster-modal`: 10구단 · 1군/육성/군보류/활성 필터 · ⭐핵심 배지) — 허브 탭은 5개 그대로.
+- `careerHubPlayMain` (핵심 경기 시작/자동 시뮬/가을야구/결산 분기) · `careerAdvanceAfterResultCard` · `careerPostseasonSettle` · `showSimSummaryModal` (`#sim-modal`).
+
+### `ui/title-ui.js`
+- `#hub-play-btn` → `careerHubPlayMain`, `#cr-next-btn` → 가을야구 종료 시 `careerPostseasonSettle`, 그 외 `careerAdvanceAfterResultCard`. `#hub-roster-btn`·`#rm-close-btn`·`#sm-ok-btn` 바인딩.
+- `updateCareerHUD`: 가을야구 중 `#cb-prog` 시리즈 상황 + `#ps-badge`(인게임 상단 시리즈 배지). `startCareerGame` 가을야구 배너.
+
+### 수비 조작감 긴급 수정 (18차)
+- `engine/rtts-defense.js`: `rttsAssistTarget` → **항상 null** (손 떼면 0.000m 정지, 유령 자동 끌어당김 제거; 병살 피벗 보조 `rttsPivotAssist` 만 유지). 일반 포구 반경 **1.05m**(파울 0.95m, 땅볼 1.05m) vs 다이빙 2.35m(공중)/2.2m(땅볼) — ≈×2.2. `rttsBeginKneelThrow` + `rttsStartThrow({kneelThrow})` (무릎 자세 `throw_seated` · 기상 생략 · 윈드업 0.30/0.36s · 송구계수 1.06) — 해금 시 다이빙/기상 중 빠른 송구 버튼으로 즉시 발동, 미해금 시 기존 기상→송구.
+- `engine/fielding-play.js`: `onCatch` 에 `play._catchFrom/_catchS` 저장, `holdBallAtFielder/placeHeldBall` 이 `play.kneelThrow` 도 dive-stop 무릎 경로로 처리.
+- `engine/scene-sync.js`: 포구 후 0.12초 동안 `_catchFrom → 글러브 포켓` 활주(공이 가까이서 뚝 사라지지 않음).
+- `engine/gameplay-sim.js` `moveFielders`: AI 수비수 **공중(air) 추격**은 낙구점 2.4m 안쪽부터 감속(`d=2.4m 100% → 0.35m 30% → <0.25m 정지`, accel 11.5). 유저 조이스틱(`_rttsMove`)은 이 분기를 타지 않음(풀 반응성).
+- `engine/rtts-chance-highlight.js`: `rttsKneelThrowSkill` 이 `c.skills.kneelThrowUnlocked` 도 인정 · `rttsDiveRecoverTick` 은 `play.kneelThrow` 중 기상 재시작 금지.
+
+### 데이터 / HTML / CSS
+- `data/patch-notes.js`: v0.17(18차) · v0.16(17차) 추가, v0.15 `latest:false`. `index.html`: `kbo-full-roster.js` 스크립트 · `#hub-roster-btn` · `#hub-ring-chip` · `#ps-badge` · `#cr-interview` · `#roster-modal` · `#sim-modal` · 패치노트 버전 v0.17.
+- `assets/styles.css` 끝 `⑨ hub18` 섹션(구단 컬러 `--club` · 히어로 카드 `.hb-next/.hbn-*` · 7열 `.hb-tr` · `.hb-post/.ps-*` · 특수 훈련 `.hb-special/.hbs-*` · 인터뷰 `.cr-interview/.ci-*` · 모달 `.roster-modal/.rm-*`/`.sim-modal/.sm-*` · `#hub-pane-stand:has(.hb-post)` 행 템플릿).
+
+### 검증
+- `python3 /workspace/tmp/task18/verify18.py` (156 체크: 데이터·144경기·가을야구 전 시드·인터뷰·특수 훈련·조작감 실측·실제 KBO 경기 e2e·허브 3뷰포트 스크린샷 `tmp/task18/shots/`).
+- 회귀: `tmp/refactor16/verify16.py local` (패치노트 개수 15→17 항목만 의도적으로 변경), `tmp/task17/verify17.py`, `tmp/task17/verify17_fly.py`.
+- 백업: `/workspace/backups/baseball-3d_before_18th/` · git tag `v0.16-before-18th`.
+
+---
+
+## 9. 19차 — KBO 전 홈구장 9곳 실제 사진 기반 전환 (10프리셋)
+
+### 새 파일 / 로드 순서
+- **`data/kbo-stadiums.js`** (약 15KB) — `index.html` 에서 `data/kbo-full-roster.js` 바로 뒤(데이터 블록 마지막)에 로드.
+  - `KBO_STADIUMS` 10개 프리셋: `gwangju-kia`(기본·기존 구현) + `jamsil-lg` / `jamsil-doosan`(같은 잠실 물리 구장, 팀 스킨 분리) / `daegu-samsung` / `suwon-kt` / `incheon-ssg` / `busan-sajik` / `daejeon-hanwha` / `changwon-nc` / `gocheok-kiwoom`.
+  - 각 프리셋 필드: `id, clubId, team, name, shortName, city, cityEn, skinKey, skinOf, capacity, opened, homeDugout, dim{lf,lcf,cf,rcf,rf,fenceH}, fenceH(게임 물리 m), wordmark, wallWord, colors{fence,fencePad,seat,grass,dirt,roof,bannerAccent,scoreboardBg}, shape, turf, landmarks[], scoreboard, seatDetail, seats{infield,outfield:[[hex,weight]...]}, boards[{live,angle,dist,w,ratio|h,yc,text,sub,bg,fg}], render{octagon,monster{a1,a2,h},dome,be,outfield,splitGap,roof,bg,towers,towerColor,poleColor}`.
+  - `KBO_STADIUM_BY_ID` · `KBO_CLUB_STADIUM`(KBO 10구단 id → 홈구장 id) · `KBO_STADIUM_DEFAULT="gwangju-kia"` · `kboStadiumById(id)` · `kboStadiumOfClub(clubId)`.
+- 생성 근거: `/workspace/tmp/kbo-stadiums-specs.json`(규격·색·랜드마크·사진 크레딧) + `/workspace/tmp/kbo-stadiums-photos/`(Wikimedia Commons 19장 — 제작 시 전부 직접 확인).
+
+### `engine/core-scene.js` (19차 추가/변경)
+- **구장 전환 구조**: `stadiumRoot`(현재 구장 전용 `T3.Group`) · `stadiumTexPool`(빌드 중 `toTexture` 생성분 추적) · `currentStadiumId` · `quickStadiumId`(localStorage `baseball3d_v26_stadium`, 기본 `gwangju-kia`).
+  - `buildFieldAndStadium(id)`: 기존 `stadiumRoot` 제거 → `stadiumDisposeRoot()`(메시 순회로 geometry/material/texture dispose + 풀 텍스처 dispose + `fenceDeform`/`fenceShake`/scoreboard 캐시 리셋) → `setStadiumPhysics(preset)` → `buildField(preset)` + (`gwangju-kia` 는 `buildStadiumKIA()`, 나머지는 `buildStadiumGeneral(preset)`) → 정적 행렬 고정·`shadowSide=DoubleSide`·`updateScoreboard3D()`.
+  - `gwangju-kia` 는 **기존 `buildStadiumKIA()` 원문 그대로**(worldGroup.add 만 stadiumRoot 로 임시 치환) + 기존 페인터(`paintFieldTexture`/`paintCrowdDense`/`paintWallTexture`/`paintRibbonBoard`/`paintBackstopWall`/`paintFoulWall`/`paintScoreboard` KIA 분기) 100% 보존 → 렌더 픽셀 동일(3뷰 완전 일치, 드로우콜 188/237/210).
+  - `setStadium(id, opts)` · `setQuickStadium(id)` · `applyMatchStadium()` · `careerStadiumIdFor(c)` · `currentStadiumInfo()`.
+- **범용 빌더 `buildStadiumGeneral(preset)`** (helper `stadiumArcStations` / `stadiumStripInto` / `mergeBuilder` 쿼드 병합):
+  1. 외야 펜스: 구장 높이·색 `paintWallTexturePreset` (대구는 팔각형 직선 현 7점, 물리 원호 92m 유지). 캡·뒤판·파울폴(대전 오렌지 `#fc4e00`)·대전 몬스터월(우익수 24°~45° 구간 2.4→8.0m 미디어 글라스 `paintMonsterWall`).
+  2. 백스톱 패딩 벽 `paintBackstopWallPreset`, 배터스 아이(고척·대구·대전 없음).
+  3. 전광판: 실시간 1장(`scoreboardCanvas` 비율별 H, `paintScoreboardGeneral`) + 정적 배너/보조(`paintSideBoard`) / 잠실 LG·두산 스킨 배너·고척 좌우 2면(공유 텍스처) / 프레임·기둥 `mergeBuilder` 1메시.
+  4. 외야 스탠드 링(2단 + 지붕, 대전은 중앙 개방 `splitGap`).
+  5. 내야 그랜드스탠드(챔피언스 필드와 같은 2단 16°/32° 곡면·동일 스테이션 좌표 — `foulStandsSurf` 좌표 불변) + `paintCrowdSeats(preset, zone)` + `paintRibbonBoardPreset` + 지붕(흰 캐노피/잠실 짙은 지붕/사직 없음/돔 없음).
+  6. 파울 구역 패딩 벽·코너·파울폴 기단(좌표 동일, `paintFoulWallPreset`).
+  7. 조명타워: 기둥·헤드·램프 병합 1메시씩 + 스프라이트 2/기 + 빔(고척 0기).
+  8. 배경: `paintSkyline(kind)` 도시/산 실루엣(고척은 `paintDomeInterior` 돔 셸 `SphereGeometry(129, BackSide, scale.y .55)` 로 대체).
+- **필드 팔레트**: `paintFieldTexture(preset)` · `paintDirtTile(preset)` · `paintHomeDirt(preset)` · 내야 잔디색 — KIA 는 기존 하드코딩 값 그대로.
+- **물리 연동**: `fenceHeightAt(x,z)` 사용 — `gameplay-sim.js`(`simulateBattedFlight`·`predictHitRead`), `fielding-play.js`(HR/담장 반동 2곳), `rtts-chance-highlight.js`(`rttsShotAir`·`rttsShotNoSpinHr`)의 `FENCE_H` 비교를 교체. `FENCE_DIST=92` 원호와 `clampToStadium`·AI 추격은 그대로.
+- **`engine/app-shell.js`**: `stadiumFenceH`(기본 `FENCE_H` 3.2) · `stadiumFenceHeightFn`(대전 몬스터월 각도 함수) · `fenceHeightAt(x,z)` · `setStadiumPhysics(preset)`.
+- **`engine/quality-boot.js`**: `setupScene()` 의 `buildField(); buildStadium();` → `buildFieldAndStadium(currentStadiumId);`.
+- **`engine/career-sim.js`**: `careerApplyTeamsForMatch()` 끝에 `applyMatchStadium()` (커리어 KBO = 내 구단 홈구장 / 그 외·바로 한 판 = 선택 구장), `careerNextStadiumInfo(c)` 추가.
+- **`ui/career-hub.js`**: `careerNextCardHtml` 상단 `.hbn-stad` 구장명 배지(넓은 화면 정식 구장명 / 640px 이하 폰 세로는 인기·케미·선수단 줄에 짧은 구장명 `st-short`).
+- **`ui/title-ui.js`**: `stadiumOptionsHtml/fillStadiumSelects/syncStadiumUI/onStadiumSelectChange` — `#quick-stadium`(바로 한 판 패널)·`#set-stadium`(설정 모달) 변경 → `setQuickStadium` 즉시 전환·타이틀 배경/`#ts-kicker-stad` 갱신.
+- **`index.html`**: `data/kbo-stadiums.js` 스크립트 · `#quick-stadium`·`#quick-stadium-meta` · `#set-stadium` · `#ts-kicker-stad` · 패치노트 버튼 v0.18.
+- **`data/patch-notes.js`**: v0.18 추가(v0.17 latest false). **`assets/styles.css`**: 끝 19차 섹션(`.hbn-stad`·`.stadium-select`·≤640px 규칙).
+- **`engine/test-hooks.js`**: `__BB.stadium` (`list/preset/current/set/setQuick/applyMatch/fenceHeightAt/info`) · `__BB.career.nextStadium()`.
+
+### 검증 (19차)
+- `python3 /workspace/tmp/task19/verify19.py` → **72 OK / 0 FAIL** (리소스 27 · 데이터 10프리셋 · KIA 픽셀 동일·드로우콜 188/237/210 · 10곳 전환 드로우콜 타자 167~194 / 수비 189~216 · 누수 0 · 펜스 높이 물리 & 1,309타구×10구장 홈런 밸런스 32.7~37.7% · 커리어 자동 적용·허브 배지 3뷰포트 · 패치노트 v0.18 · 스크린샷 `tmp/task19/shots/`).
+- 회귀: `tmp/task19/verify18_adapted.py`(패치노트 개수 17→18·v0.17→v0.18 3줄만 19차 적응) → **156 OK / 0 FAIL** · `tmp/task17/verify17_fly.py` → 0 FAIL · `tmp/task17/verify17.py` → 0 FAIL.
+- 백업: `/workspace/backups/baseball-3d_before_19th/` · git tag `v0.17-before-19th` (82cd9e3).
+
+---
+
+## 10. 20차 — RTTS 손맛 풀패치 + 자동 시뮬 라이브 티커 (v0.19)
+
+새 파일 없음(기존 모듈 확장). 로드 순서·파일 목록 변화 0.
+
+### 1) 자동 시뮬 "다다다닥" 라이브 티커
+- **`engine/career-sim.js`**
+  - `careerKboSimOne(c)` — 우리 경기 1경기 + 같은 라운드 다른 4경기 시뮬 후 `{no, oppId/oppShort/oppColor, myShort/myColor, result, score, key, keyTag, rank, w, d, l, pct, games, total, season: careerSeasonSummary(c)}` 반환.
+  - `careerKboSimFinalize(c, acc)` — 종료 처리(순위·dSeason·정규시즌 종료 `careerKboRegularEnd`·가을야구 진출·결산) 공용 함수. `careerKboSimToNextKey(c)` 는 `careerKboSimOne` 루프 + `careerKboSimFinalize` 로 리팩터(동작 동일).
+- **`ui/career-hub.js`** — `LIVE_SIM_STEP_MS=110` · `liveSim` 상태 · `liveSimOpen/liveSimRenderStep/liveSimStepOnce/liveSimPump/liveSimFinish/liveSimSkip/liveSimClose/careerLiveSimRun/liveSimState`.
+  - `careerHubPlayMain()`·`careerAdvanceAfterResultCard()` 의 자동 시뮬 분기가 `careerKboSimToNextKey` 즉시 호출 대신 `careerLiveSimRun()`(라이브 티커)으로 진입. `showSimSummaryModal`(기존 모달)은 그대로 유지.
+  - 티커 DOM `#live-sim-modal` (`#ls-count`, `#ls-title`, `#ls-score`, `#ls-res`, `#ls-prog-fill`, `#ls-prog-text`, `#ls-log`, `#ls-stand`, `#ls-bat`, `#ls-pit`, `#ls-summary`, `#ls-skip-btn`, `#ls-ok-btn`). `⚡ 즉시 끝내기`=`liveSimSkip()`, `확인`=`liveSimClose()`(허브 갱신).
+- **`ui/career-core.js`** — `careerSeasonSummary(c)` (AVG/OPS/HR/RBI/H·AB · ERA/W-L/SO/IP 텍스트 포함).
+- **`ui/title-ui.js`** — `#ls-skip-btn`/`#ls-ok-btn` 바인딩. **`engine/test-hooks.js`** — `__BB.hub20` (`liveState/liveRun/liveSkip/liveClose/simOne`).
+
+### 2) 더쇼 스타일 정밀 송구 (슬로우 모션 + 조준 + ON/OFF)
+- **`engine/gameplay-sim.js` S** — `timeScale`(평시 1) · `preciseThrow`(기본 true) · `rttsAim`.
+- **`engine/game-loop.js` `tick(dt)`** — 맨 앞에서 `rttsAimTick(rawDt)`(실시간) → `S.timeScale` 을 dt 에 곱해 슬로우 모션.
+- **`engine/rtts-defense.js`** — `PRECISE_THROW_LS_KEY="baseball3d_v26_precise_throw"` · `preciseThrowLoad/Set/SyncUI` · `rttsAimBegin/rttsAimTick/rttsAimCommit/rttsAimCancel/rttsAimVec/rttsAimAccuracy/rttsAimPointer/rttsAimCenter/rttsAimRmax`.
+  - ON: `rttsThrowInput` 가 `hold/caught` 에서 바로 던지지 않고 `rttsAimBegin`(0.27× · 1.05초 실시간) → 조이스틱/방향키/마우스로 조준 → 재탭·타임아웃 시 `rttsAimCommit` → `rttsStartThrow({aimAcc, aimGrade})`. 등급 `perfect(≤0.20)=×1.10 레이저 / good(≤0.55) / ok(≤0.85)=×0.95 / miss(>0.85)=악송구`.
+  - `rttsStartThrow` — `play.throwAcc/throwGrade/throwMiss`. 병살 피벗(`pvThrow`)·앉아서 송구(`rttsBeginKneelThrow`)·도루 저지는 기존 즉시 송구 유지.
+  - `rttsBindInput` — `#rtts-precise-toggle`(인게임 소형 토글) · 캔버스 `pointermove` 조준.
+- **`engine/fielding-play.js` `releaseThrow`** — RTTS 분기에서 `throwGrade` 반영(perfect ×1.10 · ok ×0.95 · miss 는 목표 옆 1.9~3.2m 벗어난 `throwMiss` 로 비행). `resolveThrowArrival` — `play.throwMiss` 면 악송구(주자 세이프 + `S.rttsStats.errors++` + `careerXpEvent("throw_error")`), perfect 아웃이면 "레이저 송구!" + `laser_throw`.
+- **`engine/scene-sync.js` `drawFxOverlay`** — 조준 레티클(골드 존·안쪽 링·바깥 링·카운트다운 호·조준점) + 안내 텍스트. 베이스가 화면 밖이면 `rttsAimCenter` 로 클램프.
+- **`index.html`** — `#panel-settings` 에 `#set-precise-throw` 행, `.rtts-bar` 에 `#rtts-precise-toggle`. **`ui/title-ui.js`** — 설정 토글 바인딩 + `syncSettingsUI` 에서 `preciseThrowSyncUI()`.
+
+### 3) ABS 이전 투구 지점 원 마커
+- **`engine/gameplay-sim.js`** — `S.pitchMarks` · `pushPitchMark(px,py,inZ)` (최대 9개). `updatePitchFlight` 의 통과 지점 4곳(투수/타자 모드 각각 plate 통과·폴백)에서 기록. `beginAtBat`/`startMode` 에서 초기화.
+- **`engine/scene-sync.js` `drawFxOverlay`** — 스트라이크존 위 투구 통과 지점에 원 마커: 스트라이크 `#ffd43b` · 볼 `#40c057`, 최근 공은 밝은 링 + 번호. `phase` pre/windup/pitch/aim/gauge/dead 에서 표시.
+
+### 4) 실시간 스텟 XP 성장 (커리어 전용)
+- **`ui/career-core.js`** — `CAREER_XP_LABEL` · `CAREER_XP_EVENTS`(29종: 타격·수비·주루·투수) · `careerXpGrant/Event/ShowToast/ToastHtml` · `careerXpLog` · `x` 세이브 `c.xp{}`(0~99 게이지, 100 도달 시 스텟 ±1 · 상한 99/하한 30 · `careerSanitize` 마이그레이션).
+- 이벤트 훅(커리어 `S.careerOn && S.career` 일 때만 동작 — '바로 한 판' 0):
+  - `gameplay-sim.js` `judgeUserSwing`(chase_ball·swing_miss·foul_cut·perfect/great/good_contact) · `resolveBall`(take_ball / pitch_ball / pitch_walk) · `resolveStrike`(pitch_strike·pitch_k)
+  - `rtts-chance-highlight.js` `hlApplyBatEvent`(walk·strikeout·hr·double·triple·single·sac_fly·out_contact)
+  - `rtts-defense.js` `rttsStat`(po→catch_out · dp→dp_play · great→dive_great · ofAssist→of_assist · stealsCaught→steal_caught) · `rttsRegisterError`(error_drop)
+  - `fielding-play.js` `resolveThrowArrival`(laser_throw·good_throw·throw_error) · `onHomeRun`(pitch_homerun)
+- **`index.html`** `#xp-toasts` · **`assets/styles.css`** `.xp-toasts/.xp-toast/.xp-it`. **`test-hooks.js`** `__BB.xp20`.
+
+### 5) 외야 뜬공 숄더뷰 카메라 · SS/2B/3B 뒤 텍사스(블룹) 뜬공
+- **`engine/rtts-defense.js` `rttsComputeCameraGoal` `ofFly` 분기** — 추격: 선수 뒤 4.4m·높이 2.9m·어깨 0.30rad(17°)·시선 지면 1.05m → 도달/포구: 뒤 8.2m·높이 5.2m·어깨 0.50rad(29°)·FOV 56° (기존 6.6→10m/4.6→6.5m/0.46). 포구 후(caught·after)도 뒤 8.2m·5.2m·어깨 0.50 유지.
+- **`engine/rtts-chance-highlight.js`** — `rttsRollChance`: SS/2B/3B 찬스의 19% `kind:"texas"`(1B 제외). `rttsChanceAccept` texas 블록(낙하 z≤44 · 내야수 뒤 1.0~16.5m · 옆 10.5m 이내 · chaser=me). `rttsChanceBall` texas 타구(SS/2B exit 32~35.5 · 3B 28~32, launch 34~46, spray ang±8, tries 160).
+
+### 6) 패치노트 · CSS · 검증
+- `data/patch-notes.js` v0.19 추가(v0.18 latest false) · `index.html` 버튼/부제 v0.19 · `assets/styles.css` 끝 20차 섹션(`.live-sim-modal/.ls-*` · `.xp-*` · `.rtts-precise-chip` · `@media (max-height:500px)`).
+- 검증: `python3 /workspace/tmp/task20/verify20.py` **75 OK / 0 FAIL** (티커 연속 ticking·스킵·3뷰포트 겹침 0 · 정밀 송구 perfect/miss/timeout/off · ABS 마커 픽셀 색 · XP 29종/상승/상한/하한/저장/바로 한 판 0 · 텍사스 비율 17.8~19.9%·포구 · 숄더뷰 카메라 · 얼굴 정면 0). 회귀: `tmp/task20/verify19_adapted.py` 72 OK(패치노트 v0.19 적응·첫 구장 재빌드 여유) · `tmp/task20/verify18_adapted20.py` 159 OK(패치노트·티커 흐름 적응) · `tmp/task17/verify17_fly.py` 0 FAIL.
+
+---
+
+## 11. 21차 — ABS 투구 자국 유지 + 더쇼 스타일 정밀 송구 퀄리티 업그레이드 (v0.20)
+
+새 파일 없음(기존 모듈 확장). 로드 순서·파일 목록 변화 0.
+
+### 1) ABS 투구 자국 원 유지 (원인 수정 + 잔상·가독성)
+- **원인**: 20차의 `beginAtBat()` 끝 `S.pitchMarks = []` 가 **매 투구 뒤 다음 투구 시작(beginAtBat)** 마다 실행돼 직전 투구 자국이 사라졌고, `drawFxOverlay` 의 `marksOn` 단계 제한(`pre/windup/pitch/aim/gauge/dead` 뿐 — `play/break` 숨김)과 판정 라벨(`S.zoneMark`, 청록/초록)이 마커 색 위에 덧그려져 가독성이 떨어졌다.
+- **`engine/gameplay-sim.js`**
+  - `S.pitchMarks`(현재 타석 자국) + **`S.pitchMarksPrev`**(직전 타석 잔상) 추가. `startMode` 에서 둘 다 초기화.
+  - `beginAtBat()` 의 `S.pitchMarks = []` **제거** — 같은 타석의 다음 투구에서도 자국이 그대로 누적된다.
+  - `retirePitchMarks()` 신규 — 타석 종료(다음 타자 등장) 때 현재 자국을 `S.pitchMarksPrev` 로 옮긴다. 호출: `game-loop.js` `afterPlay()` 맨 앞(삼진·볼넷·타구 인플레이·이닝 종료 모두 이 경로) + `beginHalf()` 안전 호출(idempotent).
+  - `pushPitchMark(px,py,inZ)` — 새 타석의 **첫 투구**가 통과하면 `S.pitchMarksPrev = []`(잔상 제거) 후 현재 자국 1개 시작.
+- **`engine/scene-sync.js` `drawFxOverlay`**
+  - `marksOn`: `!titleActive && (S.mode==="bat"||S.mode==="pitch") && (cur||prev) && phase ∈ {pre,windup,pitch,aim,gauge,dead,play,break}` → 투구 중·스윙 직후(play)·판정 직후(dead)·다음 투구 대기(pre/windup)·이닝 교대(break)까지 항상 표시(over/rttsSim/타이틀/RTTS 숨김).
+  - 현재 타석 마커: 어두운 외곽선 + 채움(0.40/최근 0.66) + 테두리(1구~ = `#ffd43b` 노랑 스트라이크 / `#40c057` 초록 볼, 최근 공 = 밝은 하이라이트 테두리 + 글로우 + 바깥 흰 이중 링) + **번호 1,2,3…**(흰 테두리 + 짙은 남색 글씨, 최근 공은 더 크게). 화면 크기 스케일 `ms = clamp(min(W,H)/720, 0.72, 1.14)`.
+  - 직전 타석 잔상: 같은 색 점선 원(alpha 0.50)·옅은 채움(0.20), 번호 없음.
+  - `S.zoneMark` ABS 판정 라벨: 마커 **뒤(아래 레이어)**에 그리고 색을 마커와 통일(노랑 STRIKE / 초록 BALL) + 바깥으로 퍼지는 링(14→28px) + 라벨을 마커 위 18px 로 올려 번호·원을 가리지 않는다.
+- **`engine/test-hooks.js`** — `__BB.abs21` (`marks/prev/retire/push`).
+
+### 2) 더쇼 스타일 정밀 송구 퀄리티 업그레이드
+- **`engine/gameplay-sim.js` S** — `aimCamK`(조준 카메라 FOV 줌 0→1) · `preciseFx`(확정 플래시/링 수축/배지) · `preciseImpact`(베이스 포구·악송구 임팩트) 추가, `startMode` 초기화.
+- **`engine/game-loop.js` `tick(dt)`** — `rttsAimTick(dt)` 뒤(실시간 rawDt) `aimCamK` 복귀 감쇠(×4.5/s) · `preciseFx.t`(0.66s) · `preciseImpact.t`(0.80/0.95s) 진행·소멸.
+- **`engine/rtts-defense.js`**
+  - `rttsAimGradeOf(r)` — perfect ≤0.20 / good ≤0.55 / ok ≤0.85 / miss >0.85 (`rttsAimAccuracy` 가 사용).
+  - `rttsAimBegin` — 시작 시 이전 `preciseFx/Impact` 정리, 시작 토스트 생략(작은 화면 레티클 겹침 방지).
+  - `rttsAimTick(rawDt)` — `S.aimCamK` 를 실시간 0.22초 램프(1.8° 줌). 조이스틱·방향키/WASD·마우스(pointermove)·타임아웃·재탭 그대로.
+  - `rttsAimCommit()` — 조준 중심·R 캡처 후 `S.preciseFx = { t:0, dur:0.66, grade, hit, base, cx, cy, R, clamped, rawX, rawY }` 생성, 확정 사운드(perfect=`nice` / miss=`boo`), 기존 `rttsStartThrow({ aimAcc, aimGrade })`.
+  - `rttsAimCenter` — 상단 HUD(`.top-ui/.top-extra/.rtts-bar` 하단, `aimSafeTop()` 0.3s 캐시) + 위·아래 안내 pill(20px) + 바깥 시간 호(1.27R) + 방향 화살표(32px) 여백 예약: `mL/R = 1.27R+32`, `mT = max(1.27R+44, topSafe+1.27R+36)`, `mB = 1.27R+38`.
+  - `rttsAimCommit`/`rttsAimCancel`/`rttsThrowInput` — 병살 피벗(`pvThrow`)·앉아서 송구(`rttsBeginKneelThrow`)·도루 저지(`rttsStealThrowInput`)는 기존 즉시 송구 분기 유지(정밀 송구 분기보다 앞).
+- **`engine/objects-camera.js` `applyCameraNow`** — `camera3.fov = clamp(cam.fov + fovKick − 1.8·aimCamK, 4, 120)` (조준 중 1.8° 미세 포커스 줌).
+- **`engine/scene-sync.js`**
+  - `syncBallAndTrail` — RTTS 송구 트레일 등급별 색·굵기: perfect `[1.0,0.88,0.46]` 밝은 골드/화이트(0.118 · a0 ×1.12), good `[0.84,0.96,1.0]`, ok/기본 흰색 0.085, miss `[1.0,0.30,0.24]` 레드 0.102. `play.rttsThrowErr`(악송구) 뒤에는 공을 수신자 글러브에 붙이지 않고(`_afterHeld` 제외) 실제 낙하·굴림 위치에 둔다.
+  - `drawFxOverlay` 신규 연출 — ① 시네마틱 다크 비네트(`aimVignetteCanvas()` W×H 캐시 radial gradient, 조준 중 `0.35+0.65·aimCamK` → 확정 후 페이드아웃) ② `preciseImpact` 링 펄스+스파크 8방향+배지(perfect `레이저 포구! 아웃!` / good `정확한 포구! 아웃!` / miss `WILD! 높게 뜸·원바운드`) ③ 레티클: 어두운 스코프 원판 → 회전 점선 링 2겹(1.16R 시계·1.08R 반시계) → 정밀 눈금 24개(4개마다 주눈금) → 바깥/안쪽(GOOD 0.55R)/골드 존(0.20R, 골드-에메랄드 글로우·펄스) → 바깥 시간 호(1.27R, 줄어듦, 촉박 시 레드 펄스, 끝 점) → 베이스 화면 밖이면 가장자리 방향 화살표 → 조준점(야구공 코어·흰 점·십자 조준선·락온 링, PERFECT 시 네 모서리 브래킷) → 위 pill(등급 `PERFECT/GOOD/OK/MISS` + 안내, 동적 색) · 아래 pill(조작 안내, 470px 미만 또는 높이 500px 미만은 축약) ④ `preciseFx`: 확정 0~22% 플래시 → 링 수축(R·1.55→R·0.18) → 배지 `LASER!/GOOD!/OK!/WILD!` 팝·페이드.
+  - `aimColAt(r)` 연속 색상 스톱(골드 → 옐로우/화이트 → 앰버 → 레드), `fxPillText`/`fxRoundRect` 헬퍼.
+- **`engine/fielding-play.js`**
+  - `releaseThrow` miss 분기 — 두 궤적: `kind:"high"`(2.65~3.5m 높이 오버스로우, 베이스 옆 1.9~3.2m) / `kind:"low"`(베이스 50~66% 지점·옆으로 원바운드, 지면 0.12m 겨냥). perfect ×1.10 · ok ×0.95 그대로.
+  - `resolveThrowArrival` throwMiss 분기 — low: 공이 튀어 오름(vy 2.6)+먼지 / high: 떨어진 자리에서 낙하; 토스트 `악송구! 높게 떴습니다/원바운드로 벗어났습니다`; `S.preciseImpact` miss(grade/kind) 생성; 실책·주자 세이프·`throw_error` XP 그대로.
+  - 정상 도착 시 `S.preciseImpact = { grade: play.throwGrade, out, x:b.x, y:1.30, z:b.z }`(등급 있을 때만).
+  - `updatePlay` `stage==="after" && rttsThrowErr && !missSettled` — 악송구 공 바운드·감속·굴러 멈춤(시각 전용, 판정 불변).
+- **`engine/test-hooks.js`** — `__BB.precise21` (`fx/impact/aimCamK/aimCenter/gradeOf/colAt/Rmax/throwInfo`).
+
+### 3) 패치노트 · 검증
+- `data/patch-notes.js` v0.20 추가(v0.19 latest false) · `index.html` 버튼/부제 v0.20 · `ARCHITECTURE.md` 11장(이 문서).
+- 검증: `python3 /workspace/tmp/task21/verify21.py` **78 OK / 0 FAIL** — 실제 투구 시퀀스(6구: 다음 투구 대기·판정 후·타석 종료 잔상·새 타자 첫 투구 제거) · 마커 픽셀 색/번호/이중 링/잔상/단계별 표시/판정 라벨 · 정밀 송구 aim(×0.27·1.05s·FOV Δ1.80°·비네트 alpha 196·시간 호 축소·등급 색 4단계·pill·플래시/링/LASER! 배지) · 결과(PERFECT 40.1 vs OFF 33.3m/s·트레일 G/R 0.88/B/R 0.46 · MISS 6시드 high/low·트레일 0.30/0.24·실책 · GOOD · 타임아웃 63프레임 · OFF · 앉아서/피벗/도루 즉시 송구) · 토글/패치노트 모달 · 3뷰포트 레이아웃(390×844·844×390·1280×720 겹침/잘림 0). 회귀: `tmp/task17/verify17_fly.py` **0 FAIL** · esprima 23파일 ALL OK · pageerrors 0 · consoleErrors 0.
+- 백업: `/workspace/backups/baseball-3d_before_21st/` · git tag `v0.19-before-21st`.
+
+---
+
+## 12. 22차 — 투수 플레이 재미·손맛·연출 대폭 업그레이드 + 정밀 송구 카메라 회전 + 라이브 크래시 수정 (v0.21)
+
+새 파일 없음(기존 모듈 확장). 로드 순서·파일 목록 변화 0.
+
+### 0) 라이브 크래시 긴급 수정 (`ReferenceError: play is not defined`)
+- **`engine/rtts-chance-highlight.js` `rttsDiveRecoverTick`** — 다이빙이 끝나고 기상으로 넘어가는 분기에서 `!(play && play.kneelThrow)` 로 써 스코프에 없는 `play` 를 참조하던 것을 **`!(S.play && S.play.kneelThrow)`** 로 수정. RTTS 다이빙→기상 중 게임이 튕기던 원인.
+- 전 `.js` 24파일을 Python esprima AST 스코프 검사(`/workspace/tmp/task22/scope_check.py`)로 전수 확인 → 선언 없는 식별자 0건(수정 전 유일하게 `play` 2건만 검출).
+
+### 1) 포수 사인(미트 리드) 시스템
+- **`engine/gameplay-sim.js`** — `PITCH_MOVE_ICON`(구종별 무브먼트 아이콘) · `PITCH_FX_COL`(구종별 연출 색) · `SIGN_CELL_NAMES`/`SIGN_CHASE_NAMES` · **`makeCatcherSign()`**: 투수의 실제 `arsenal` 안에서 카운트·타자 성향에 맞춘 추천 구종 + 목표 코스(ABS 9분할 셀 0~8 또는 존 밖 유인구 5곳). `S.catcherSign = { pitch, x, y, cell, chase, chaseIdx, name }`. `beginAtBat()` 에서 `isPitchCtrl()` 이면 매 투구(타석)마다 새 사인 생성.
+- **`releaseUserPitch()`** — 사인 판정 `sign = { pitch(구종 일치), course(17cm 반경 안), dist, both }` 을 `S.pitchInfo.sign` 에 저장. 사인 일치+코스 완벽 → 헛스윙/약한 타구 유도 소폭 보정(`decideAiBatter`: `sign.both` 컨택률 ×0.89·타구질 ×0.84, 하나만 ×0.95) · RTTS 투수 커리어 XP `pitch_sign`(+제구 5)/`pitch_course`(+제구 3).
+- **`engine/scene-sync.js` `drawFxOverlay`** — 조준/게이지/윈드업 중 ABS 존 위에 은은한 펄스 **다이아몬드 + 미트 아이콘 타겟 마크**(`포수 사인` 라벨, 일반 코스 `#7cffcb` / 유인구 `#ffb454`, 월드 0.055m ≈ 화면 비례 크기).
+- **`ui/hud-comm.js`** — 구종 버튼에 `<em class="pb-rec">사인</em>` 배지(`.pitch-btn.rec`)로 추천 구종 표시(무시 가능, 100% 자유).
+- **`ui/career-core.js`** — `CAREER_XP_EVENTS` 에 `pitch_sign`(+5 제구) · `pitch_course`(+3 제구) 추가, `pitch_k` 를 `[["ctl", 8], ["brk", 10]]`(제구▲▲·구위▲▲)로 상향.
+
+### 2) 구종별 궤적(무브먼트) 미리보기
+- **`engine/gameplay-sim.js`** — **`pitchPreviewParams(key)`** (실제 구속·브레이크 계수 `0.95×(0.76+0.24·stamina)`·`careerStatMul("brk")` 로 `ax,ay,T`, **`breakX/breakY = 0.125·a·T²`** = 비행 중간 지점 직선 대비 휨) · **`pitchPreviewPoint(pr, aimX, aimY, s)`** (릴리스 `PITCH_PREVIEW {x0:0.30, y0:1.93, z0:MOUND_Z-0.55}` → `S.aim` 곡선).
+- **`engine/scene-sync.js`** — `drawFxOverlay` 에서 **점선 + 화살촉 곡선 화살표** (`PITCH_FX_COL`, 시작점 링, 구종명·횡/종 변화량 cm pill) 렌더 · `syncOverlays` 의 3D `aimDots` 도 같은 물리식·구종 색으로 갱신. 유인구 조준은 기존처럼 볼 존 바깥까지 자유롭게 허용(`setAimFromScreen` 클램프 -0.62~0.62 / 0.10~1.70).
+
+### 3) 손맛 릴리스 미터 대폭 업그레이드
+- **`index.html` · `assets/styles.css`** — 미터를 3색 강조 바(레드 `EARLY/LATE` 실투 존 · 앰버 GREAT · 옐로우 GOOD · **골드-에메랄드 PERFECT** + 발광 마커 · 중앙 틱 · `◀ EARLY / PERFECT / LATE ▶` 헤더)로 개편. 짧은 가로 화면(`max-height:480px`)에서는 게이지 구간에 구종 버튼을 숨겨(`#dock-pitch.gauge-on`) 존과 미터 공간을 확보.
+- **`engine/gameplay-sim.js`** — `finishGauge`: 큰 오차(EARLY/LATE `miss`)는 **`HANGER! 실투 주의`** 콜아웃 + `S.pitchFx { t0,dur,grade,hanger,x,y,key }`. `releaseUserPitch`: **등급 구속 보정** PERFECT +2km/h · GREAT +1 · GOOD 0 · 실투 −2 (기존 1.035 배율 대체) · **실투는 공이 가운데로 몰리는 리스크**(`tx→gauss×0.03`, `ty→0.92+gauss×0.04` 로 42% 수렴) · PERFECT 릴리스 스냅 사운드(`playSound("snap")`, `app-shell.js` 신규) + 4·16ms 바이브.
+- **`engine/scene-sync.js`** — `pitchFx` 플래시/링/배지(PERFECT 골드 pill · HANGER 레드 pill) · **구종별 볼 트레일 색**(`PITCH_TRAIL_RGB`: 포심 화이트-골드 · 투심 그린 · 슬라이더 시안 · 커브 블루 · 체인지업 에메랄드 · 포크 앰버), PERFECT 는 더 밝고 굵게(0.094 vs 0.064, 밝기 ×1.16).
+
+### 4) 타석 볼배합 정보 & 삼진·결과 연출
+- **`engine/gameplay-sim.js` `updatePitchFlight` 통과 지점** — 투수(user) 투구일 때 코너 판정(`edgeFrac ≤ 0.11`): PERFECT 코너 = **`PAINT!`** · 그 외 코너 = **`보더라인!`**, 존 밖 조준 후 타자 스윙(헛스윙·파울·약타구) = **`유인구 성공!`** 콜아웃 + 결과 태그.
+- **`ui/hud-comm.js`** — **`showPitchResult(html, tone, ms)` / `hidePitchResult()`**: `#pitch-result` 배지를 하단 도크 바로 위에 팝업(구속 km/h + 구종 + `PAINT!` · `보더라인!` · `포수 사인 일치!` · `포수 미트 정확!` · `유인구 성공!` · `HANGER!` 태그). `index.html` `#pitch-result` · `app-shell.js` `ui.pitchResult`.
+- **`engine/gameplay-sim.js` `resolveStrike` (3스트라이크)** — 투수 플레이(`isPitchCtrl()`)에서 `S.kFx { t0, dur:1.20, whiff, kind:"K"|"ꓘ" }` + `S.shake 16` + `ENG.fovKick −3.6` + 바이브. `drawFxOverlay` 가 **큰 K(헛스윙 골드)/ꓘ(루킹 블루) 팝 배지 + 슬램 링 + 화면 플래시 + `헛스윙 삼진!`/`루킹 삼진!` 태그** 렌더. 커리어 XP `pitch_k` 팝업(제구▲▲·구위▲▲).
+- **ABS 자국** — 21차 `S.pitchMarks`/`pitchMarksPrev` 가 투수 모드에서도 그대로 누적(무변경), 3구 연속 투구 후 노랑/초록 자국·번호 픽셀 검증.
+
+### 5) 투수 시점 카메라 · 구종 버튼 UX
+- **`engine/objects-camera.js` `pitchCamGoal(pr)`** (공용) — 마운드 뒤 센터에서 ABS 존을 **화면 42% 높이**(짧은 가로 39%)에 크게 담고(뷰포트 비율별 `fov0`: 세로 8.4° / 가로·데스크톱 6.9°), 투구 중 `pr 0→1` 로 부드럽게 푸시인(거리 45.6→39.4/40.6m, fov→7.6/9.4°). 투수 머리가 존 아래(56% 높이)에 오도록 카메라 높이를 fov·거리에서 역산. `computeCameraGoal`(pitch 모드)과 `rttsComputeCameraGoal`(RTTS 투수) 모두 이 함수 사용.
+- **`ui/hud-comm.js` `buildPitchGrid/updatePitchGrid`** — 구종명 + 무브먼트 아이콘(`↑↘→⤵↓⇊`, `PITCH_FX_COL` 색) + 예상 구속 + 추천 `사인` 배지. 15차 KBO 실제 투수 `arsenal` 한정 규칙 유지(양현종 #54: four/slider/change/curve 외 버튼 숨김·추천 0·비보유 구종 선택 시 자동 보정).
+- **`engine/test-hooks.js`** — `__BB.pitch22` (`sign/makeSign/preview/previewAll/info/result/resultDom/kFx/pitchFx/gradeOf/cam/camGoal/btnInfo/setSituation/hideResult`).
+
+### 6) 정밀 송구 카메라 자동 회전 (유진님 추가 요구)
+- **`engine/rtts-defense.js` `rttsAimCamGoal(hx, hz, tx, tz, out)`** — 내 선수 등 뒤 3/4 어깨너머(뒤 5.0~5.4m, 높이 3.05~3.5m, 옆 11~14°)에서 **카메라→타겟 베이스(레티클 기준 y=1.0) 수평 방향을 시선 축**으로 잡아 베이스가 항상 가로 정중앙에 오게 하고, 세로는 상단 HUD·안내 pill 여백(`aimSafeTop` + `rttsAimRmax`)을 피한 화면 46% 높이에 베이스를 둔다.
+- **`rttsComputeCameraGoal`** — `S.rttsAim` 이면 선택한 베이스(`basePos(am.base)`)로, `stage windup/throw` 이고 `holder === 내 선수` 면 실제 송구 목적지(`throwDestPos`, 컷오프 포함)로 같은 시선을 유지(비행 중 추적). `rttsCamDragAllowed` 는 조준 중 수동 드래그를 막는다.
+- **`engine/objects-camera.js` `updateCamera`** — `S.rttsAim` 중 `followSpd = 18/s`, **`engine/game-loop.js` `tick`** 은 조준 중 카메라에 실시간 `_rawDt` 를 넘겨 슬로우 모션(×0.27)과 무관하게 **실시간 0.08~0.10초 만에 수렴**. 검증에서 SS→1B / CF→Home / 2B→1B 모두 베이스가 화면 (0.5, 0.453), `clamped=false`(왼쪽 구석 화살표 없음), 레티클 Δ0px, yawErr <0.3°.
+- **`engine/test-hooks.js`** — `__BB.precise22` (`aimCam/yawErr/goalFor`).
+
+### 7) 패치노트·문서·검증
+- `data/patch-notes.js` v0.21 추가(v0.20 `latest:false`) · `index.html` 버튼/부제 v0.21 · `ARCHITECTURE.md` 12장(이 문서).
+- 검증: `python3 /workspace/tmp/task22/verify22.py` → **100 OK / 0 FAIL** — 사인 표시·배지·일치/불일치/코스 완벽/보너스 통계/XP · 궤적 6구종 변화 벡터 실측(슬라이더 횡 +13cm, 커브 낙차 −25cm, 포심 +1cm) 및 점선 픽셀 · 미터 PERFECT(+2km/h·PAINT!)·GOOD·GREAT(보더라인!)·MISS(HANGER 몰림) 및 구종별 트레일 색 · 유인구 성공! · 3구 ABS 자국 누적(노랑/초록 픽셀) · K/ꓘ 팝 배지 픽셀 + 커리어 XP(제구▲▲·구위▲▲ / 사인 제구▲) · 양현종 arsenal 4종 한정 · 정밀 송구 카메라 회전 3종+모바일 2뷰포트 · 다이빙→기상 pageerrors 0(정적·동적) · 3뷰포트 겹침/잘림 0.
+- 스크린샷 `/workspace/tmp/task22/shots/`: `pitch_aim_1280.png` · `pitch_meter_1280.png` · `pitch_abs_3marks_1280.png` · `pitch_strikeout_1280.png` · `pitch_mobile_land.png` · `pitch_meter_land.png` · `pitch_aim_port.png` · `precise_ss_to_1b_1280.png` · `precise_cf_to_home_1280.png` · `precise_2b_to_1b_1280.png` · `precise_ss_to_1b_land.png` · `precise_cf_to_home_port.png`.
+- 회귀: `tmp/task17/verify17_fly.py` **0 FAIL** · esprima 24파일 ALL OK · AST 스코프 unresolved 0 · pageerrors 0 · consoleErrors 0.
+- 백업: `/workspace/backups/baseball-3d_before_22nd/` · git tag `v0.20-before-22nd` (7319fce).
+
+---
+
+## 13. 23차 — 투구 조준 화면 드래그(스크린 터치패드) 방식 전환 (v0.22)
+
+새 파일 없음(기존 모듈 확장). 로드 순서·파일 목록 변화 0. 유진님 원문: **"손 가는대로 하지 말고 손으로 스크린? 하면 되게 바꿔줘 투구"**
+
+### 1) 상대 드래그(터치패드) 조준 — `engine/objects-camera.js`
+- **`AIM_DRAG`** 상태(`pid, active, lastX, lastY, startX, startY, moved, totalPx, lastTickT`) · **`AIM_DRAG_GAIN = 1.0`**(끌어온 화면 픽셀 = 조준점의 화면 이동 픽셀, 1:1 터치패드).
+- **`aimScreenScale()`** — 현재 조준점 위치에서 ABS 존 평면(`PLATE_Z`)의 월드 1m당 화면 픽셀(x·y 각각)을 `projectToScreen` 미분(±0.02m)으로 구한다. 카메라·뷰포트가 달라도(세로 390×844·데스크톱 1280×720 ≈ 126~131 px/m · 가로 844×390 ≈ 71 px/m) 손가락을 1:1로 따라오는 동일한 감각.
+- **`setAimByDrag(dxPx, dyPx)`** — aim 단계·비일시정지일 때만 이동량(Δx, Δy)만큼 `S.aim.x/y` 를 옮기고 기존 클램프(−0.62~0.62 · 0.10~1.70) 유지 · 70ms 간격 틱 사운드 · `S.aimDragT` 기록. **누른 좌표로 조준점을 옮기는 `setAimFromScreen` 은 더 이상 입력 경로에서 호출하지 않는다**(테스트 훅 호환용으로만 존치).
+
+### 2) 포인터 배선 — `engine/quality-boot.js` `initInput()`
+- `aimDragStart/aimDragMove/aimDragEnd`: 캔버스 `pointerdown` → aim 단계면 드래그 시작만(탭 점프 0 · `setPointerCapture` · 두 번째 손가락 무시 · 마우스는 왼쪽 버튼만) → `pointermove` 는 증분 Δ만 `setAimByDrag` 로 전달 → `pointerup/pointercancel/lostpointercapture` 에서 종료(위치 유지).
+- aim 단계의 기존 `pointermove → onFieldTap(x,y)`(탭 좌표 점프) 제거. 구종 버튼·`[투구!]`·HUD·일시정지 등 DOM UI 는 캔버스가 아니라 기존 버튼 핸들러로만 동작. 게이지 단계 캔버스 탭(`resolveGaugeTap`)·타격 모드 탭(`judgeUserSwing`)은 기존 `onFieldTap` 그대로.
+- **`engine/gameplay-sim.js` `onFieldTap()`** — 투수 aim 단계 분기 제거(캔버스 탭으로 aim 을 바꾸지 않음).
+
+### 3) 실시간 연동·하이라이트·안내 힌트 — `engine/gameplay-sim.js` · `engine/scene-sync.js`
+- **`aimSignState()`** — 조준 중 실시간 포수 사인 일치 상태 `{ has, pitchOk(선택 구종==사인 구종), courseNear(17cm 반경 dist<=1.0), both, dist }` (결과 판정 `releaseUserPitch` 와 같은 기준).
+- `drawFxOverlay`: 22차 **구종별 궤적 미리보기 곡선·cm 라벨**과 3D **`aimDots`** 는 매 프레임 `S.aim` 을 읽으므로 드래그 즉시 따라온다. 조준점이 사인 코스 안 + 사인 구종이면 **레티클·사인 타겟 마크가 골드 → 에메랄드(#4ade80)** 로 밝아지고 사인 마크에 펄스 링이 퍼지며, 레티클/에메랄드 안내 필이 **`◈ 포수 사인 일치! · [투구]`** 로 바뀐다.
+- **안내 힌트 필** — aim 단계에서 레티클 아래(드래그 중엔 α 0.34 로 더 은은) **`화면을 드래그해 코스 조준 · [투구]`**. 미리보기 라벨 사각형(`_pvLbl`)과 겹치면 레티클 위로, 높이 500 미만(가로 폰)은 상단 HUD 아래·존 위 고정 위치(H×0.24)로 배치해 세로·가로 모두 텍스트 겹침 0.
+- **`ui/hud-comm.js`** — aim 단계 힌트 문구 `N구째 · 화면을 드래그해 코스 조준 (◈ 포수 사인 추천) → [투구]!` · `index.html` `#pitch-hint` 초기 문구 교체.
+
+### 4) 테스트 훅 · 패치노트 · 검증
+- **`engine/test-hooks.js`** — `__BB.pitch23` (`drag/scale/dragBy/live/aimScreen/endDrag`).
+- `data/patch-notes.js` v0.22 추가(v0.21 `latest:false`) · `index.html` 버튼/부제 v0.22 · `ARCHITECTURE.md` 13장(이 문서).
+- 검증: `python3 /workspace/tmp/task23/verify23.py` → **71 OK / 0 FAIL** — 데스크톱·세로·가로(실제 CDP touch)에서 단순 탭 점프 0 · 빈 공간 드래그 1:1 상대 이동(Δpx = 손가락 이동 px) · 손 뗀 뒤 유지 · 존 중앙→유인구 바깥 한 번의 스와이프(데스크톱 81px · 세로 78px · 가로 44px, 오차 0.000pt) · 미리보기 곡선/3D aimDots/레티클/안내 필 실시간 추적 · 사인 일치 골드↔에메랄드 왕복 · UI 버튼 가드 · 게이지 탭 → 투구 결과 배지 · 타격 탭 스윙 · RTTS 투수 aim 드래그 · pageerrors 0.
+- 스크린샷 `/workspace/tmp/task23/shots/`: `pitch_drag_before.png`(변경 전 탭 방식) · `pitch_drag_after.png` · `pitch_drag_mobile_port.png` · `pitch_drag_mobile_land.png` · `pitch_drag_before_{desk,port,land}.png`.
+- 백업: `/workspace/backups/baseball-3d_before_23rd/` · git tag `v0.21-before-23rd` (0a376ad).
+
+---
+
+## 14. 24차 — 커리어 리그별 수비 난이도 단계화 (고교 쉬움 → KBO 보통 → MLB 어려움, v0.23)
+
+새 파일 없음(기존 모듈 확장). 로드 순서·파일 목록 변화 0.
+유진님 원문: **"친구의 평으로는 수비가 어렵다는 평이 있음"** · **"커리어 모드에서 그 리그 올라갈수록 어렵게 하자 고등학교는 좀 쉽게!"**
+추가 요구: **"다이빙이 좀 더 효율적이면 좋겠어 더 어렵잖아"** · **"유격수 같은 데서 플라잉 아웃이 너무 쉬운걸 많이 주진 않았으면 좋겠어 좀 가끔 조금 멀리 있어서 거기까지 뛰어 가야지 잡을 수 있는 어려운 플라잉 아웃만 줬으면해"**
+정정: **"일어나는 시간은 나쁘지 않은 것 같은데"** → 다이빙 기상 시간은 기존 0.96초(fld 연동 0.85~1.10초) 그대로 유지.
+
+### 1) 단일 헬퍼 `rttsDefenseTuning()` — `engine/rtts-defense.js`
+- **`RTTS_DEF_TUNE`** 표 하나가 포구 반경 · 정밀 송구 시간/존 · 조준 속도/시작 반경을 전부 결정한다(매직넘버 분산 0).
+
+| 리그 | 일반 | 파울 | 다이빙 공중 | 다이빙 땅볼 | 조준 시간 | PERFECT / GOOD / OK | 조준 속도 |
+|---|---|---|---|---|---|---|---|
+| `hs` 고교 · 쉬움 | 1.55m | 1.40m | **2.85m** | **2.70m** | **1.65s** | **0.30 / 0.68 / 0.96** | 1.05 |
+| `kbo` KBO · 보통 | 1.20m | 1.10m | **2.60m** | **2.45m** | **1.25s** | **0.24 / 0.60 / 0.88** | 1.28 |
+| `mlb` MLB · 어려움 | 1.00m | 0.92m | **2.40m** | **2.25m** | **0.95s** | **0.18 / 0.52 / 0.82** | 1.50 |
+
+- **`rttsDefenseLeagueKey()`** — `S.careerOn && S.career.league` 이면 그 리그, 아니면 **`kbo`(보통) = '바로 한 판' 기본값**. `rttsDefenseTuning(leagueKey)` 는 명시 리그 키도 받는다(허브 UI가 `c.league` 로 호출). `rttsDefenseTierText()` → `"고교 · 쉬움" / "KBO · 보통" / "MLB · 어려움"`.
+- **`rttsTryField`** — 공중: `diving ? diveAirR : (파울 ? foulCatchR : catchR)` · 땅볼: `diving ? diveGroundR : catchR` (모두 `× careerStatMul("fld")`). 18차 현실화 반경을 리그별로 단계화.
+- **중요 보존** — `rttsAssistTarget()` 은 `return null` 100% 유지(손 떼면 0.000m 정지). 난이도는 오직 **포구 반경 + 정밀 송구 여유**로만 조절한다.
+
+### 2) 정밀 송구 — 리그별 시간·존·감도
+- `rttsAimBegin`: `dur = T.aimDur`, 시작 반경 `T.startR0~T.startR1`(0.72~0.94, 골드 존 바깥). `PRECISE_THROW_DUR/SPEED` 상수 제거(튜닝으로 일원화), 슬로우 모션 `PRECISE_THROW_TS = 0.27` 유지.
+- `rttsAimGradeOf(r)`: `r ≤ T.perfect ? perfect : r ≤ T.good ? good : r ≤ T.ok ? ok : miss`.
+- `rttsAimAccuracy`: `acc = clamp(1 − (r − 0.6·T.perfect)/(1.15 − 0.6·T.perfect), 0.05, 1)`.
+- `rttsAimTick`: 조준 이동 `spd = T.aimSpeed` (고교 완화 1.05 → MLB 1.50).
+
+### 3) 레티클 존 렌더링 — `engine/scene-sync.js` `drawFxOverlay`
+- **`aimColStops()` / `aimColAt(r)`** — 색 경계가 `T.perfect / T.good / T.ok` 에 비례해 이동(고교 골드 넓고 OK 레드 구간 좁음 · MLB 골드 좁고 OK 바깥 레드 구간 넓음).
+- 레티클 링: 골드 존 `zP`(후광 1.5×zP · 내부 링 1.225×zP) · GOOD 링 `zG` · **OK 링 `zO`**(악송구 시작 한계선, 벗어나면 레드 펄스) · 바깥 최대 한계 `1.0`. 픽셀 실측: hs 골드 0.30·GOOD 0.67·OK 0.95 / kbo 0.23·0.60·0.88 / mlb 0.17·0.52·0.82 (R=74.3px, 오차 ≤0.01).
+
+### 4) 다이빙 효율 상향 — `engine/rtts-defense.js`
+- **`rttsDiveAutoDir(ent)`** — 무입력·약입력(`u.mag ≤ 0.25`)이면 공중은 **낙구 예측점(`rttsPredictPoint`)**, 땅볼은 예측 요격점 방향으로 자동 돌진(0.45m 이내면 공 실제 방향, 0.25m 이내면 선수 yaw). 강한 조이스틱 입력(>0.25)은 입력 방향 그대로(자동 방향 덮어씀).
+- **`RTTS_DIVE_DUR = 0.66` · `RTTS_DIVE_LUNGE_OF = 13.4` · `RTTS_DIVE_LUNGE_IF = 14.0`** (기존 9.2 / 9.6 → ×1.45). 같은 슬라이드 구간에서 다이빙 이동 거리 실측 **약 2.2m → 3.18m**.
+- 다이빙 포구 반경을 일반 대비 **+1.17~1.40m** 로 확대(위 표) → 같은 시점 달리기 대비 1.2~1.8m 더 먼 타구까지 도달. 실측: CF 깊은 뜬공에서 달리기만(무입력) 2.5m·4.0m 모두 못 잡음 → 무입력 다이빙은 4.0m 포구 성공(hs·kbo·mlb 모두), 6.0m 는 실패.
+- **기상 시간 변경 없음** — `RTTS_GETUP_BASE = 0.96 / MIN 0.85 / MAX 1.10` 그대로. 다이빙 포구 직후 선입력 송구는 `S.rttsPending=1` 로 버퍼 → 기상 종료(`rttsFinishGetup`) 후 `windup` 자동 시작(실측 기상 0.94초 샘플 → 0.95초 후 windup).
+
+### 5) 내야(SS/2B/3B) 쉬운 뜬공 축소 · 원거리/텍사스 뜬공 강화 — `engine/rtts-chance-highlight.js`
+- `rttsRollChance()` 내야 분기: `chasePos = pos !== "1B"` 인 SS·2B·3B 는 **텍사스 19% → 42%** (`r < 0.42`) · **팝플라이 17% → 4%** · 병살/피벗 13%(r 0.42~0.55, SS·2B 피벗 7% · DP 6%) · 땅볼 r<0.68 · 하드 r<0.82 · 라이너 r<0.96. 1루수는 기존 분포 그대로(팝 17% · 땅볼 54% · 병살 33%).
+- `rttsChanceAccept` texas 분기: **`d0 = hypot(sh.x − me.x, sh.z − me.z)` 가 4.6~11.5m** 일 때만 채택(출발 위치에서 실제로 달리거나 다이빙해야 닿는 거리). 기존 `dz 1.0~16.5` · `|dx| ≤ 10.5` · `ac.d ≤ 12.5` · `ac.d+0.5 ≤ second` 유지.
+- `rttsChanceBall` texas: **`c.exit /= leaguePowerMul()`** 보정 — 리그 파워 배율과 무관하게 모든 리그에서 낙하 4.6~11.5m(평균 ~8.5m) 유지. 채움 시도 160→280.
+- 실측: SS 뜬공 찬스 20회 표본 hs 0/20 근거리(원거리 20/20) · kbo 1/20(19/20) · mlb 2/20(18/20), null 0. 텍사스 낙하 전부 4.6~11.5m.
+
+### 6) UI 표시 — 커리어 허브 헤더 · 홈 매치업 · RTTS 인게임 칩
+- **`index.html`** — `rtts-bar` 안에 `.rtts-chips`(정밀 송구 토글 + `#rtts-def-chip`) · `hub-chips` 맨 앞 `#hub-def-chip` · 타이틀 버튼/패치노트 부제 `v0.23`.
+- **`assets/styles.css`** — `.rtts-chips` / `.rtts-def-chip` / `.hub-chip.hub-def-chip` / `.hbn-def-row·.hbn-def` 추가, `.hub-chips` 에 `flex-wrap: wrap; max-width: 100%`(세로 390·360px에서 칩 추가로 허브 밖으로 넘치던 것 방지).
+- **`engine/rtts-defense.js` `syncRttsDefChip()`** — `updateRttsHUD` 에서 호출, `"🧤 수비 난이도 " + rttsDefenseTierText()`.
+- **`ui/career-hub.js`** — `careerHubTopHtml` 이 `#hub-def-chip` 갱신(`rttsDefenseTierText(c.league)`), `careerNextCardHtml` 이 홈 매치업 카드에 `.hbn-def-row`(`#hbn-def-chip`) 렌더.
+
+### 7) 테스트 훅 · 패치노트 · 문서 · 검증
+- **`engine/test-hooks.js`** — `__BB.defense24` (`tuning/tuningFor/leagueKey/tierText/radii/gradeOf/Rmax/colStops/assist/chip/hubChip`).
+- `data/patch-notes.js` v0.23 추가(v0.22 `latest:false`, 7개 항목 — 다이빙 효율 상향·내야 쉬운 뜬공 축소 포함) · `index.html` 버튼/부제 v0.23 · `ARCHITECTURE.md` 14장(이 문서).
+- 검증: `python3 /workspace/tmp/task24/verify24.py` → **88 OK / 0 FAIL** — hs/kbo/mlb/quick 튜닝·단조(hs>kbo>mlb)·quick==kbo · 실제 포구 반경 경계 실측(5종 × 4모드) · 조준 시간 1.65/1.25/0.95초 실측·자동 확정·등급(r=0.25 hs PERFECT / kbo·mlb GOOD · r=0.90 hs OK / kbo·mlb MISS) · 레티클 링 픽셀 반경 일치 + hs vs mlb 교차 렌더 차이 · 무입력 다이빙 자동 방향·돌진 3.18m·4.0m 포구·6.0m 실패·강입력 방향 유지 · 유령 관성 0.000m · 기상 0.96초 유지·선입력 송구 연결 · 내야 찬스 분포(팝 4.1% · 텍사스 42%)·20회 표본 · 3뷰포트 겹침 0·pageerrors 0.
+- 스크린샷 `/workspace/tmp/task24/shots/`: `def_hs_aim_1280.png`(고교 골드 존 넓음·PERFECT) · `def_mlb_aim_1280.png`(MLB 좁음·GOOD) · `def_hs_hub_1280.png`(허브 헤더+홈 매치업 칩) · `def_kbo_rtts_land.png` · `def_hs_rtts_port.png`.
+- 회귀: `tmp/task17/verify17_fly.py` **0 FAIL** · `tmp/task23/verify23.py` 67 OK / 3 FAIL(v0.22 버전 문자열 단언만 — v0.23 범프로 인한 예상된 것) · esprima 24파일 ALL OK.
+- 백업: `/workspace/backups/baseball-3d_before_24th/` · git tag `v0.22-before-24th` (45204d9).
+
+---
+
+## 15. 25차 — 커리어 허브 집중 훈련 버튼 직접 실행 시스템 (v0.24)
+
+새 파일 없음(기존 모듈 확장). 로드 순서·파일 목록 변화 0.
+유진님 원문: **"시즌 결산때마다 집중 훈련 되는건 좀 너무 빈도가 작지않아?"**
+선택 카드 답변: **"커리어 허브에서 훈련 버튼으로 직접 실행 (횟수/쿨타임 제한)"**
+
+### 1) 훈련 포인트(훈련 기회) 시스템 — `ui/career-core.js`
+- **상수** `CAREER_TRAIN_START = 2` · `CAREER_TRAIN_MAX = 5` · `CAREER_TRAIN_XP_MAIN = 60` · `CAREER_TRAIN_XP_SUB = 35` · `CAREER_TRAIN_XP_BAL = 25`.
+- **`newCareer`** — 새 커리어에 `trainPts: CAREER_TRAIN_START`(2) 부여 → 처음 허브에 들어오자마자 바로 눌러볼 수 있다.
+- **`careerSanitize` 마이그레이션** — `trainPts == null`(25차 이전 세이브)이면 `2`로 자동 채움, 모든 경우 `clamp(0, 5)`.
+- **`careerTrainPts(c)` / `careerTrainEarnPt(c, n)`** — 보유량 조회·가산(상한 5 클램프, `{ before, after, gained, capped }` 반환) · **`careerTrainPtsNote(pts)`** 안내 문구(`"핵심 경기 1판마다 +1 충전"` / 0이면 `"다음 핵심 경기를 뛰면 +1 충전돼요"`).
+- **경기 종료 +1 충전** — `careerApplyGame()`(고교·KBO 핵심·MLB 직접 경기)과 `careerApplyPostseasonGame()`(가을야구)에서 `careerTrainEarnPt(c, 1)`. 결과 객체에 `out.trainPts` 기록 → 결과 카드 `cr-verdict` 끝에 `· 🏋️ 훈련 포인트 +1 (N/5)` 표시(`showCareerResult` / `showPostseasonResultCard`).
+- **자동 시뮬 미충전** — `careerKboSimOne/Finalize/ToNextKey` 는 `careerApplyGame`·`careerTrainEarnPt` 를 호출하지 않는다(자동 시뮬 경기 수만큼은 지급 0).
+- 기존 **시즌 결산 집중 훈련 보너스**(`careerApplySeasonGrowth` · `careerTrainingBonus`)는 그대로 유지 — 연말 추가 성장은 변경 0.
+
+### 2) 집중 훈련 직접 실행 — `ui/career-hub.js`
+- **`careerTrainXpGain(pos, key)`** — 훈련 옵션(`CAREER_TRAINING`)에서 XP 지급표 계산. **특화**: 주 스텟 +60 · 부 스텟 +35(`Object.keys(bonus)` 첫 항목이 주). 26차에서 균형 성장(`bal`)을 제거해 야수·투수 각 4개(2×2 그리드)로 정리.
+  - 야수: 타격 `con+60·pow+35` · 수비/어깨 `fld+60·arm+35` · 주력 `spd+60` · 선구안 `eye+60`
+  - 투수: 구속/제구/변화구/체력 각 +60
+- **`careerTrainExecute(key)`** — `trainPts ≥ 1` 검사 → 1 소모 → 그 훈련을 `c.training`(이번 시즌 집중 훈련)으로 자동 선택 → `careerXpGrant(c, k, gain)` 로 스텟 XP 즉시 지급(**XP 100 도달 시 스텟 +1 영구 상승** · 상한 99 / 하한 30 · `careerXpGrant` 기존 롤오버 규칙 그대로) → OVR 재계산 → `saveCareer()` 즉시 저장 → 결과 `{ ok, key, name, items[], pts, max, ovrBefore, ovrAfter }` 반환 및 `careerTrainLast`(세션 메모리) 보관. `trainPts === 0` 이면 `{ ok:false, reason:"훈련 기회가 없어요 — 다음 핵심 경기를 뛰면 +1 충전돼요" }` 가드(이중 차감 0).
+- **`careerHubTrainHtml(c)` 개편**
+  - 상단에 **`🏋️ 남은 훈련 기회: N / 5`** 배지(`#hb-train-pts`) + 5칸 핍(`.htp-pips i.on`) + 안내 문구(`#hb-train-pts-note`).
+  - 결과 배너 **`careerTrainResultHtml(careerTrainLast)`** (`#hb-train-result`): `"🏋️ 타격 집중 훈련 완료! 컨택 XP +60 · 파워 XP +35 · 파워 62 → 63! · 훈련 기회 1 / 5"` — 스텟 상승분은 `em.htr-lv` 골드 강조, 등장 팝 애니메이션 `@keyframes htr-pop`.
+  - 훈련 카드 4개(26차 2×2)를 `.hb-train-cell` 래퍼로 감싸 각 카드마다 기존 선택 버튼 `.hb-train-opt` + **`🏋️ 훈련 실행 (-1회)`** 버튼 `.hb-train-run[data-run]` 배치. `trainPts === 0` 이면 4개 모두 `disabled` + 비활성 스타일.
+  - 이번 시즌 훈련 계획의 스텟 미리보기에 **XP 미니 게이지**(`.htp-xpbar` · `careerXpGauge` 0~99%) 추가 — 실행 직후 즉시 갱신.
+  - `renderCareerHub()` 에서 `.hb-train-run` 클릭 바인딩(`careerTrainExecute` → `playSound("nice")` → `renderCareerHub()`), `.hb-train-opt` 선택 바인딩은 그대로.
+- **탭 숫자 뱃지** — `index.html` `#hub-tab-train` 안에 `<b class="hub-tab-badge hidden" id="hub-train-badge">` · `careerHubTopHtml` 에서 `trainPts > 0` 이면 숫자 표시(빨간 pill) · 0이면 `hidden`.
+
+### 3) CSS — `assets/styles.css`
+- `.hub-tab-badge`(탭 숫자 pill) · `.hb-train-cell` · `.hb-train-run`(골드 버튼 / disabled 회색) · `.hb-train-pts` · `.htp-badge` · `.htp-pips` · `.htp-note(.empty)` · `.hb-train-result` · `.htr-head/.htr-items/.htr-it/.htr-lv/.htr-pts` · `.hb-train-preview .htp-xpbar` + `@keyframes htr-pop`.
+- 데스크톱(`min-width:900px`) 확대 사이즈 · 가로 폰(`max-height:480px`) 압축 블록을 파일 끝에 추가(훈련 그리드 gap·버튼·미리보기 3열·긴 설명문 `.htn-direct` 숨김·등급표 숨김) → **가로 폰에서 카드 내부 잘림 0**(기존 `.hb-train-plan` 52px 넘침도 함께 해소).
+- `.hb-train-pts` 는 flex-wrap 으로 390px 세로에서도 배지·핍·안내 1줄 안에 들어감.
+
+### 4) 테스트 훅 · 패치노트 · 문서 · 검증
+- **`engine/test-hooks.js`** — `__BB.train25` (`pts/max/start/exec/gain/earn/last/resetLast/note/html/badge/row/resultBox/runBtns`) + `__BB.career.trainPts/trainExec/trainGain`.
+- `data/patch-notes.js` v0.24 추가(v0.23 `latest:false`, 7개 항목) · `index.html` 타이틀 버튼/부제 `v0.24` · `ARCHITECTURE.md` 15장(이 문서).
+- 검증: `python3 /workspace/tmp/task25/verify25.py` → **74 OK / 0 FAIL** — 새 커리어 `trainPts=2`·탭 뱃지 '2'·상단 배지 '2 / 5'·핍 2/5 · 옛 세이브 마이그레이션 2 · 클램프 0~5 · XP 규칙(야수·투수 전 항목) · 실제 DOM 클릭 `trainPts 2→1`·컨택 XP 10→70·파워 90→125 롤오버(파워 62→63)·결과 배너·미니 게이지[70,25,0…]·`training='hit'` 자동 선택·localStorage 즉시 저장·새로고침 후 유지 · `trainPts=0` 버튼 5개 disabled·안내 문구·뱃지 숨김·직접 호출 가드·중복 차감 0 · 고교/KBO/MLB 경기 종료 +1·상한 5 클램프·상한에서 +0·KBO 자동 시뮬 17경기 미충전·결과 카드 `🏋️ 훈련 포인트 +1 (3/5)` · 실제 settle `growth.con.bonus=2`(컨택 60→67)·`trainingGrowth` 비교 · 3뷰포트 겹침/잘림/카드 내부 잘림 0 · pageerrors 0 · consoleErrors 0.
+- 스크린샷 `/workspace/tmp/task25/shots/`: `train_tab_1280.png`(배지 2 · 미선택) · `train_done_1280.png`(결과 배너 · 파워 62→63) · `train_empty_390.png`(0회 · 버튼 비활성 · 주력 57→58) · `train_tab_land.png` · `train_done_land.png`.
+- 회귀: `tmp/task17/verify17_fly.py` **0 FAIL** · `tmp/task24/verify24.py` 83 OK / 4 FAIL(v0.23 버전 문자열·패치노트 단언만 — v0.24 범프로 인한 예상된 것) · esprima 24파일 ALL OK.
+- 백업: `/workspace/backups/baseball-3d_before_25th/` · git tag `v0.23-before-25th` (986a7d8).
+
+---
+
+## 16. 27차 — 2026 실제 소속 원복 + 컨센서스 OVR 140명 + 매 시즌 동적 팀 전력 공식 (v0.25)
+
+새 파일 없음(기존 모듈 확장). 로드 순서·파일 목록 변화 0.
+근거 데이터: `/workspace/tmp/kbo-2026-consensus-ovr.json` · `.md` (140명 `team2026Id`·`recOvr`·`repDelta`·`finalOvr`·`consensusNotes`·`sources[]` + `teamSummary2026` + `simulation`).
+
+### 1) 2026 시즌 실제 소속 원복 — `data/kbo-rosters.js` · `data/kbo-full-roster.js`
+- 2026-27 FA로 옮긴 4명을 **2026 시즌 실제 소속**으로 되돌렸다. 140명 안에서 팀을 옮긴 선수는 이 4명이 전부.
+
+| 선수 | 2026 소속(원복) | 2026 등번호 | 포지션 | finalOvr | (참고) 2027 소속 |
+|---|---|---|---:|---:|---|
+| 구자욱 | **삼성** | #5 | 좌익수 | 86 (84+2) | SSG |
+| 홍창기 | **LG** | **#51** | 좌익수 | 61 (62−1) | KIA (#17) |
+| 김호령 | **KIA** | #27 | 중견수 | 73 (72+1) | 키움 |
+| 박동원 | **LG** | #27 | 포수 | 61 (62+0) | 두산 |
+
+  - 홍창기의 KIA 2027 등번호는 17번이지만 **2026 LG 시절 번호는 51번**(KIA에서 17번을 고른 이유가 LG 박해민 #17을 따른 것) → LG 박해민(#17)과 겹치지 않게 **#51**로 정리.
+  - 포지션 중복 정리: KIA **김호령 중견수 · 박정우 좌익수**(홍창기 이탈) / LG **홍창기 좌익수 · 송찬의 우익수 · 박동원 포수** / 삼성 **구자욱 좌익수 · 박승규 우익수**.
+- 구단별 핵심 인원(2026 실제 소속): **KIA 14 · 삼성 15 · 두산 13 · KT 14 · SSG 13 · LG 16 · 한화 14 · NC 14 · 롯데 14 · 키움 13 = 140명**(`KBO_FULL_ROSTER_META.core` 동기화).
+- **경기용 9명 선발 보장** — `KBO_ROSTERS[clubId].lineup` 은 항상 **9명 · 9개 수비 포지션(포수·1루수·2루수·3루수·유격수·좌익수·중견수·우익수·지명타자) 각 1명 · 등번호 중복 0**.
+  - 13명 구단(SSG·두산·키움)의 빈 자리는 1군 비핵심 야수 1명이 보충(`fill: true`, `finalOvr: null` → 핵심 140명·OVR·⭐ 제외): **SSG 김성욱 #31 좌익수 · 두산 양석환 #53 지명타자 · 키움 이주형 #2 중견수**.
+  - 14명 초과 구단의 남는 핵심 야수는 `bench`(핵심 백업): **삼성 김성윤 #39 · LG 이재원 #52 · LG 이주헌 #63** — 핵심 140명·OVR 배지·⭐에는 포함, 경기 선발 9명에서는 제외.
+  - `data/kbo-full-roster.js`(전체 1,037명)도 4명을 2026 소속으로 이동(삼성 99·LG 105·두산 101·SSG 116·키움 98, KIA 109 그대로 · 합계 1,037명)하고 `KBO_FULL_ROSTER_META`(total·g1·core) 갱신 → 선수단 모달 목록과 ⭐ 핵심 카운트가 실제로 일치.
+- `lineup` 튜플 형식 확장: `[num, name, pos, con, pow, spd, arm, fld, eye, recOvr, repDelta, finalOvr, ovrNote, fill?]`, 투수 객체에 `recOvr·repDelta·finalOvr·ovrNote` 추가. 로드 직후 후처리에서 `lineupObj`(9명 선발) · `benchObj`(핵심 백업) · `fill` · `ovr = finalOvr` 생성.
+
+### 2) 컨센서스 OVR 140명 반영 — `data/kbo-rosters.js` · `engine/career-sim.js` · `ui/career-hub.js`
+- `finalOvr = clamp(recOvr + repDelta, 48, 97)` · `repDelta` −1~+2 · 61명 조사(50명 보정) · 전 140명에게 **`recOvr`·`repDelta`·`finalOvr`·짧은 컨센서스 노트(`ovrNote`)** 명시 부여. 예: 김도영 97 · 오스틴 89 · 박성한/구자욱/최원준 86 · 곽빈 85 · 김재윤 84 · 힐리어드/고영표 83 · 허인서/전상현 73 · 안우진 70 · 김택연 64 · 홍창기 61 · 문보경 60.
+- **기존 gameplay 스텟 100% 보존** — 타자 `con/pow/spd/arm/fld/eye` · 투수 `era/velo/role/throws/arsenal/pk/sig/tat{vel,ctl,brk,sta}` 는 한 값도 바꾸지 않았다(백업 대비 140명 전수 비교 0 diff). `careerOvrFor(pos, stats)`(유저 OVR)도 그대로.
+- **`engine/career-sim.js`**
+  - `careerKboCoreEntries(clubId)` — 핵심 140명 맵(선발 non-fill + bench + pitchers). `careerKboCoreNames/Numbers` 가 bench 포함·fill 제외로 갱신.
+  - `careerKboPlayerOvr(pos, stats, finalOvr)` — `finalOvr` 우선, 없으면 기존 `careerOvrFor(pos, stats)`.
+  - `careerKboRosterList(clubId)` 각 행에 `ovr: { recOvr, repDelta, finalOvr, note }` 반환(핵심만, 비핵심 null).
+  - `careerTeamObject` 선발 엔트리에 `ovr`·`fill` 필드 추가(경기 로직은 기존 9명 그대로).
+- **`ui/career-hub.js` 선수단 모달**
+  - 핵심 선수 이름 옆 **OVR 배지** `.rm-ovr`(상향 `up` 초록 · 하향 `down` 빨강 · 중립 파랑), `title` 툴팁에 `OVR 86 (recOvr 84 +2) · 컨센서스 +2 · …` 요약.
+  - 필터에 **`⭐ 핵심 N`** 버튼 `.rm-flt-core[data-grp="core"]` 추가(구단 핵심만 모아 보기 · OVR 배지가 한 화면에 들어옴).
+  - 모달 하단(`#rm-foot`)에 **`2026 팀 평균 OVR xx.xx`** 표시.
+
+### 3) 고정 승률 폐지 → 매 시즌 동적 팀 전력 공식 — `engine/career-sim.js` · `data/teams-world.js`
+- **`careerClubBaseOvr(clubId)`** — 2026 실제 소속 핵심 선수 `finalOvr` 평균(지연 캐시). 값: KIA **70.79** · 삼성 **70.27** · 두산 **69.15** · KT **69.07** · SSG **65.85** · LG **63.88** · 한화 **63.71** · NC **63.64** · 롯데 **63.57** · 키움 **63.08**.
+- **시즌 컨디션(결정론적)** — `careerKboSeasonForm(clubId, year) = gaussian(hash("kbo-form:club:year:a/b")) × 4.5` (Box-Muller, `Math.random` 미사용 · `careerHash` 0~2^31−1 범위 정규화) · `careerKboSeasonScore = base + form`. 같은 해에는 정규시즌 내내 일관, 새 해가 되면 다시 굴러감.
+- **단일 경기 승률(Elo/Bradley-Terry형)** — `careerKboWinProb(a, b) = 1 / (1 + 10^(-(scoreA − scoreB) / 16))` (1 OVR ≈ 승률 +3.6%p) · 정규시즌 무승부 **5.5%** 별도(`CAREER_KBO_DRAW_P`).
+- **유저 개인 보정** — `careerKboUserBoost(c) = clamp((OVR − 60) × 0.32, −3, +9)` OVR 스케일: 60 → 0 · 65 → +1.6 · 70 → +3.2 · 80 → +6.4 · 90+ → +9 (신인 영향 작음 · 80+ 에이스급이면 팀을 끌어올림).
+- **적용 지점** — `careerKboSimOurRound`(우리 팀 자동 시뮬, `my = seasonScore(me) + userBoost`) · `careerKboSimOtherGames`(같은 라운드 다른 4경기) · `careerPsSimSeries`(WC→준PO→PO→KS 시리즈 시뮬, 유저 팀에만 보정). `careerStandingsView` 행에 `baseOvr·seasonForm·seasonScore`(KBO만) 추가.
+- **호환** — `data/teams-world.js` `KBO_CLUB_STRENGTH` 를 2026 팀 평균 OVR 값으로 동기화(고정 승률 아님 · 호환용), `KBO_POWER_RANK` 도 2026 OVR 내림차순(KIA·삼성·두산·KT·SSG·LG·한화·NC·롯데·키움)으로 갱신(동률 시드·`careerClubRankHint` 폴백). 고교·MLB 시뮬(`careerSimLeagueRound`)은 기존 0.5/0.5 그대로.
+
+### 4) 커리어 허브 표시 — `ui/career-hub.js` · `assets/styles.css`
+- **홈 매치업 카드** — 양 팀 옆 `.hbn-ovr` 배지: `OVR 70.8 ▲+3.0` (팀 평균 OVR + 이번 시즌 컨디션 · 툴팁에 기준 OVR·컨디션·예상 전력). 세로 폰(≤520px)·가로 폰(높이≤480)에서는 `OVR` 접두어(`.ovl`)와 간격을 숨겨 가로 넘침 0.
+- **순위/일정 탭 순위표** — 팀 칸 오른쪽 `.hb-tm-ovr` 에 `70.8▲` (▲ 초록/▼ 빨강/– 회색 · 툴팁에 상세). 안내 문구에 `팀 OVR = 2026 컨센서스 평균 · ▲▼ 이번 시즌 컨디션(±4.5)으로 매 시즌 전력이 바뀝니다` 추가.
+- CSS: `.rm-ovr(.up/.down)` · `.rm-flt-core` · `.hbn-ovr(.up/.down/.flat)` · `.hb-tm-ovr(.up/.down/.flat)` + 데스크톱(`min-width:900px`)·가로 폰(`max-height:480px`)·세로 폰(`max-width:520px and orientation:portrait`) 조정. 가로 폰 홈 `hb-goal` 카드의 기존 19px 내부 넘침도 압축 규칙으로 해소(카드 내부 잘림 0).
+
+### 5) 테스트 훅 · 패치노트 · 문서 · 검증
+- **`engine/test-hooks.js`** — `__BB.career27` (`baseOvr/allBase/seasonForm/seasonScore/winProb/userBoost/sigma/drawP/coreCount/coreNames/coreOvr/coreOvrAll/startingNine/teamObject/psSim`) + `__BB.career.kboRoster(id)` 에 `recOvr/repDelta/finalOvr/ovrNote/fill/bench/baseOvr` 확장.
+- `data/patch-notes.js` v0.25 추가(v0.24 `latest:false` · 9개 항목) · `index.html` 타이틀 버튼/부제 `v0.25` · `ARCHITECTURE.md` 16장(이 문서, 15장의 남은 균형 성장/5개 문구도 2×2/4개로 정리).
+- 검증: `python3 /workspace/tmp/task27/verify27.py` → **78 OK / 0 FAIL** — 2026 소속 4명(구자욱 삼성·홍창기 LG·김호령 KIA·박동원 LG, 타 구단 중복 0) · 10구단 선발 9명/9포지션/등번호 중복 0 · 핵심 140명·전체 1,037명·⭐카운트 일치 · 변경 6구단 실제 커리어 경기 시작 OK(pageerrors 0) · 140명 finalOvr·recOvr·repDelta JSON 전수 일치 + 주요 15명 · gameplay 스텟 보존 · 팀 평균 OVR 10구단(70.79/70.27/69.15/69.07/65.85/63.88/63.71/63.64/63.57/63.08) · 공식(sigma 4.5·무승부 5.5%·winProb 71v70=0.5359·결정론·컨디션 분포 평균 0.34/표준편차 4.55)·유저 보정(60→0·70→3.2·80→6.4·90+→9) · **20시즌(year 1..20) 시뮬: 우승 6개 팀(KIA×6·SSG×4·삼성×4·두산×3·NC×2·KT×1)·정규 1위 6개 팀·두산 1위 5회/우승 3회** · 선수단 모달 OVR 배지·툴팁·⭐ 핵심 필터·팀 평균 · 매치업/순위표 배지 값/툴팁 · 3뷰포트(1280×720·390×844·844×390) 겹침·잘림 0 · pageerrors 0.
+- 데이터 보존: `tmp/task27/data_check27.py` → 백업 대비 140명 gameplay 스텟 0 diff · 이동은 FA 4명뿐 · 등번호 변경은 홍창기 17→51 하나.
+- 회귀: `tmp/task17/verify17_fly.py` **0 FAIL** · `tmp/task27/regress26/verify26.py` **37 OK / 0 FAIL**(초록 +1·2×2 그리드) · esprima 24파일 + 인라인 스크립트 ALL OK.
+- 스크린샷 `/workspace/tmp/task27/shots/`: `roster_samsung_1280.png`(구자욱 삼성 86·김재윤 84) · `roster_lg_1280.png`(홍창기·박동원 LG·오스틴 89) · `hub_standings_1280.png` · `hub_home_1280.png` · `roster_lg_390.png` · `hub_standings_390.png` · `hub_home_390.png` · `roster_lg_land.png` · `hub_standings_land.png` · `hub_home_land.png`.
+- 백업: `/workspace/backups/baseball-3d_before_27th/` · git tag `v0.24-before-27th` (bbd65aa).
+
+---
+
+## 17. 28차 — 내야(SS/2B/3B) 플라잉 아웃 축소 & 땅볼·병살·직선타 강화 (v0.26)
+
+새 파일 없음(기존 모듈 확장). 로드 순서·파일 목록 변화 0. 수정 파일: `engine/rtts-chance-highlight.js` · `data/patch-notes.js` · `index.html` · `ARCHITECTURE.md` (그 외 코드 0줄 변경).
+
+### 1) `rttsRollChance()` 내야 찬스 분포 재편 — `engine/rtts-chance-highlight.js`
+유진님 원문: **"그리고 유격수 같은거 수비할때 플라잉 아웃 조금만 나오게 해줘 계속 나오니까 재미없어 이건 28차로 같이 돌려"**
+24차에서 텍사스 42% + 팝플라이 4% = **46%**까지 올려 둔 SS·2B·3B 뜬공을 **13%**로 크게 줄이고, 남은 87%를 땅볼·강습·병살/피벗·직선타로 재배분했다. `chasePos = pos !== "1B"` (SS·2B·3B만) 분기만 바꿨고 **1루수는 기존 임계값 그대로**(`tDp 0.34 · tPiv 0.26 · tGround 0.54 · tHard 0.68 · tLiner 0.83` · texas 없음).
+
+| kind | 24차 (SS/2B/3B) | 28차 (SS/2B/3B) | r 구간 (28차) |
+|---|---:|---:|---|
+| `texas` (달려가 잡는 원거리 뜬공) | 42% | **10%** | `r < 0.10` |
+| `pivot` (SS/2B 피벗) · 1루주자 + 0/1사 | 7% | **9%** | `r < 0.19` |
+| `dp` (병살 땅볼) · 1루주자 + 0/1사 | 6% | **8%** (3루수는 `pivot` 없이 17%) | `r < 0.27` |
+| `ground` (땅볼) — 병살 조건이 아니면 병살 밴드를 흡수 | 13% | **43%** (무주자 60%) | `r < 0.70` |
+| `hard` (강습·하드 원바운드) | 14% | **15%** | `r < 0.85` |
+| `liner` (직선타) | 14% | **12%** | `r < 0.97` |
+| `pop` (제자리 팝플라이) | 4% | **3%** | `r ≥ 0.97` |
+| **뜬공 합계 (texas + pop)** | **46%** | **13%** | |
+| **비뜬공 합계 (ground · hard · dp · pivot · liner)** | 54% | **87%** | |
+
+- 2사 또는 1루 주자가 없을 땐 `pivot`/`dp` 밴드(10~27%)가 `ground`로 흡수 → 무주자 기준 ground 60% · hard 15% · liner 12% · texas 10% · pop 3%.
+- `weak`(느린 내야안타성 약한 땅볼) 확률 `0.06` 그대로 — 24차와 동일하게 ground/dp/hard에만 실린다.
+- `rttsChanceAccept()`의 texas 거리 제한(**출발 위치에서 4.6~11.5m**)과 `rttsChanceBall()`의 texas 280회 시도·리그 파워 보정(`c.exit /= _pm`)도 손대지 않았다 — 10%로 줄었어도 나올 때는 여전히 달려가야 닿는 뜬공만.
+- `rttsAssistTarget()` 유령 자동 끌어당김 `null` · 다이빙 효율 상향/기상 **0.96초** · `rttsDefenseTuning()` 리그별 난이도(고교/KBO/MLB) · 외야(LF/CF/RF) 찬스 분포 전부 100% 보존 (`engine/rtts-defense.js` diff 0줄).
+
+### 2) 패치노트 · 타이틀 버전
+- `data/patch-notes.js` 최상단 **v0.26**(2026.12.29 · latest · 7개 항목): 내야 플라잉 아웃 46%→13% · 텍사스 10%(4.6~11.5m) · 땅볼 43%+강습 15% · 병살/피벗 17%(피벗 9%·병살 8%) · 직선타 12% · 1루수/외야 보존 · 기존 기능 보존. v0.25는 `latest:false`·`newLabel:""`.
+- `index.html` 타이틀 패치노트 버튼 `v0.26` · 부제 `전체 개발 히스토리 v0.1 → v0.26`.
+
+### 3) 검증 · 배포
+- `python3 /workspace/tmp/task28/verify28.py` → **69 OK / 0 FAIL**:
+  - **분포(500회 표본 + 12000회 정밀)**: SS·2B·3B 모두 뜬공(texas+pop) **13.1~13.6%**(무주자·1루주자·2사 전부, 기준 10~17%) · 비뜬공 83~88%. 12000회 정밀 texas 10.0% · pop 3.0~3.2% · 무주자 ground 60.2% · hard 15.4% · liner 11.3% · 1루주자 0사 피벗 8.8~9.1% · 병살 7.9~8.2%(합 17%) · 3루수 병살 17.2% · 2사엔 병살/피벗 0%.
+  - **백업(`/workspace/backups/baseball-3d_before_28th`, v0.25) 대비**: SS/2B/3B 뜬공 46.0%(texas 42%+pop 4%) → 13.2% · 1루주자 병살/피벗 13% → 17%. **1B·LF·CF·RF는 같은 seed에서 카운트 100% 동일**(1B: texas 0% · pop 17% · 1루주자 dp 34%; CF: fly 55% · 2루주자 assist 30%).
+  - **타구 생성**: 텍사스 3리그×3포지션×20회 전부 채움(null 0) · 낙하 거리 4.70~11.48m(4.6~11.5m 안) · ground 발사각 -15.7~-2.3° · hard -17.9~-8.4° · liner 3.0~14.9° · pop 47.3~60.9° · dp -16.0~-2.0° · texas 34.3~46.0° · 피벗(SS←2B, 2B←SS/3B) 40/40 채움 · 발사각 최대 1.9°(<8° 땅볼).
+  - **실제 플레이 스모크**: SS·2B·3B 텍사스 뜬공을 조이스틱으로 뒤로 달려가 포구 완료(낙하 9.3m/7.4m/5.8m · 157/168/158프레임 · 뒤로 8.5/7.2/2.5m).
+  - 보존: hs 1.55 / kbo 1.20 / mlb 1.00 · quick=kbo · 기상 0.96초 · `rttsAssistTarget()===null` · 수정 파일 3개(engine/data/index) · pageerrors 0 · consoleErrors 0(benign shader 제외).
+- 회귀: `python3 /workspace/tmp/task17/verify17_fly.py` → **FAILS 0** · pageerrors 0.
+- `esprima`: 저장소 `.js` 24파일 + `index.html` 인라인 스크립트 2블록(오류 표시·회전) OK.
+- 스크린샷 `/workspace/tmp/task28/shots/`: `title_1280.png` · `patchnote_v026_1280.png` · `patchnote_v026_390.png` (v0.26 최신 항목 렌더 확인).
+- 백업: `/workspace/backups/baseball-3d_before_28th/` · git tag `v0.25-before-28th` (2ccd7af).
+
+---
+
+## 18. 29차 — 커브 등 구종 꺾임 대폭 강화 + 커리어 투수 구종 한정/해금 (v0.27)
+
+새 파일 없음(기존 모듈 확장). 로드 순서·파일 목록 변화 0. 수정 파일 11개: `engine/gameplay-sim.js` · `engine/scene-sync.js` · `engine/career-sim.js` · `engine/test-hooks.js` · `ui/career-core.js` · `ui/career-hub.js` · `ui/hud-comm.js` · `assets/styles.css` · `data/patch-notes.js` · `index.html` · `ARCHITECTURE.md`.
+
+유진님 원문: **"그 투수 구종 퀄리티좀 올려줘. 커브가 너무 안꺾여"** · **"커리어 모드에서 투수 구종 한정되게 해줘"**
+
+### 1) 전 구종 무브먼트(가속도) 재설계 — `engine/gameplay-sim.js` `PITCH_BOOK`
+
+| 구종 | km/h | ax (좌−/우+) | ay (하−) | 중간 꺾임(실측) 횡 / 종 |
+|---|---:|---:|---:|---|
+| 포심 `four` | 151 | 0.0 | +1.0 (라이징) | 0.0 / **+2.0cm** |
+| 투심 `two` | 147 | −6.4 | −2.6 | **−13.8 / −5.6cm** |
+| 슬라이더 `slider` | 136 | +9.4 | −4.2 | **+23.7 / −10.6cm** |
+| 커브 `curve` | 121 | +3.6 | −15.6 | **+11.5 / −49.8cm** |
+| 체인지업 `change` | 131 | −5.8 | −6.8 | **−15.8 / −18.5cm** |
+| 포크 `fork` | 134 | +0.6 | −14.8 | **+1.6 / −38.5cm** |
+
+- 구종별 꺾임 = `0.125 × a × T²` (T = 릴리스→플레이트 비행 시간). 중간 지점 기준이며 **음수 종 = 떨어짐**. 커브는 −25.0cm(기존) → **−49.8cm**로 2배.
+- 계획안의 `ay -15.2 / ax 8.8 / ay -13.6`은 실제 릴리스 거리(18.19m가 아닌 17.43m) 기준으로 계산하면 커브 −48.6·슬라이더 −22.2·포크 −35.4cm로 목표(≥48 / ≥23 / ≥38cm)에 살짝 못 미쳐, **`curve ay -15.6 · slider ax 9.4 · fork ay -14.8`** 로 소폭 보정했다.
+- AI 투수(`releaseAiPitch`·`releaseRttsPitch`)와 유저 투수(`releaseUserPitch`) 모두 같은 `PITCH_BOOK` 가속도를 쓰므로 양쪽 타석 모두에 그대로 반영된다. 구속(`kmh`)·`pk` 실제 구속·`arsenal` 한정 로직은 무변경.
+
+### 2) 미리보기 궤적 = 실제 공 궤도 100% 일치 — `pitchPreviewParams()` · `PITCH_PREVIEW`
+
+- `T` 를 `(MOUND_Z - PLATE_Z)/mps`(18.19m) → **`(PITCH_PREVIEW.z0 - PLATE_Z)/mps`** 로 변경. 실제 릴리스 지점(`pitcherReleasePoint()` 실측 **x −0.13 · y 1.99 · z 17.68**, 마운드에서 0.76m 앞)과 시작점을 일치시켰다(`PITCH_PREVIEW = { x0: -0.13, y0: 1.99, z0: 17.68 }`).
+- 미리보기 `brk` 도 굿(GOOD) 릴리스와 같은 이중 체력 보정 `0.95 × (0.76+0.24·stam) × (0.75+0.25·stam)` 를 쓰고, 구속은 실제 릴리스처럼 `Math.round()` 로 맞췄다(랜덤·등급 가감 제외).
+- 실측(굿 릴리스·체력 100·바로 한 판): 6구종 모두 **미리보기 breakX/Y 와 실제 중간 꺾임 오차 ≤ 0.1~0.3cm**(측정 보간 잔차). 이전에는 커브가 −52.9cm(미리보기) vs −48.5cm(실제)로 4cm 이상 어긋나 있었다.
+
+### 3) ABS 통과점 서브프레임 보정 — `pitchCrossPointAt()` — `engine/gameplay-sim.js`
+
+- 60fps 프레임 스텝은 플레이트를 최대 0.6m 지나친 뒤(`b.z <= PLATE_Z`)에 판정했음 → 낙차가 큰 구종은 통과점이 조준점보다 아래로 밀렸다(커브 최대 −8cm).
+- `updatePitchFlight()` 의 두 교차 분기(투수/RTTS 모드 · 타격 모드)에서 `pitchCrossPointAt(b)` 로 **일정 가속도 궤적을 지나친 시간만큼 역산**: `back = (PLATE_Z - b.z)/b.vz`, `x' = x + vx·back + ½·ax·back²` (y 동일). `S.zoneMark`·`S.pitchMarks`·`S.pitchInfo.crossed` 판정이 모두 이 좌표를 쓴다.
+- 검증: 6구종 전부 존 중앙 (0, 0.90) · 코너 (0.20, 1.22) 조준 시 **통과점 오차 0.00cm**(≤0.6cm 기준). 초속 보정(`computePitchVelocities`)은 기존 그대로 `vy = (py − y0 − ½·ay·t²)/t` 로 포물선 높이를 맞춘다(커브 정점 y 2.09m).
+
+### 4) 궤적 점선 가독성 — `engine/scene-sync.js` `drawFxOverlay` 미리보기 블록
+
+- 표본 `N 16 → 22`. `bigArc = clamp(max(|breakY|,|breakX|)/0.5, 0, 1)` 로 **점선 두께(2.6→3.6px)·외곽(5.4→6.8px)·글로우(8→14)·화살촉(8→10)·대시 길이([11,6])** 를 키워 커브·포크·슬라이더가 굵은 포물선으로 보이게 했다.
+- 라벨 폰트 `10.5~13.5px` 로 확대, 알약 배경 불투명도 상향(`rgba(4,12,22,0.86)`), 위치 보정(±84/±20). 라벨 예: `커브 · 횡 +11cm · 종 -50cm`(바로 한 판) · `슬라이더 · 횡 +34cm · 종 -15cm`(고교 리그는 구속 배율 0.84로 비행시간이 길어 꺾임이 더 큼).
+
+### 5) 커리어 투수 구종 한정·해금 — `ui/career-core.js` · `engine/career-sim.js` · `ui/hud-comm.js` · `ui/career-hub.js` · `assets/styles.css`
+
+- **`ui/career-core.js`**: `CAREER_PITCH_ORDER`(6종) · `CAREER_PITCH_START_ARSENAL = ["four","slider","change"]` · `CAREER_PITCH_UNLOCK_COST = 2` · `CAREER_PITCH_NAME`. `newCareer()` 는 투수일 때 `arsenal: ["four","slider","change"]`. `careerSanitize()` 마이그레이션: 투수인데 arsenal 이 없으면 기본 3구종, 있으면 유효 구종만 `CAREER_PITCH_ORDER` 순서로 정규화(포심 항상 보유) · 야수는 `null`. 헬퍼: `careerPitchArsenal(c)` · `careerPitchOwned(c,k)` · `careerPitchUnlock(c,k)` (훈련 기회 −2 → `c.arsenal.push(k)` → 정렬 → `careerPitchUnlockLast` · `saveCareer()` · `{ok,key,name,pts,cost,arsenal}`).
+- **`engine/career-sim.js`** `careerSubUserInTeam()`: 유저 투수 슬롯(`team.pitchers[0]`)에 `arsenal: careerPitchArsenal(c)` 덮어쓰기 — 고교/MLB(기본 6구종 로스터)도 커리어 내에서는 보유 구종만.
+- **`ui/hud-comm.js`**: `updatePitchGrid()` 가 `arsenal` 없는 투수에 `["four"]` 안전 기본값, `isPitchCtrl()` 이면 `S.selectedPitch` 가 보유 구종 밖일 때 `arsenal[0]` 으로 자동 보정. 버튼 클릭 가드도 `indexOf` 로 통일. (기존 `makeCatcherSign()` · `beginAtBat()` · `releaseUserPitch()` 도 모두 arsenal 기준 — 릴리스 시 비보유 구종은 `arsenal[0]` 로 강제.)
+- **`ui/career-hub.js`**: `careerPitchUnlockHtml(c)` — 집중 훈련 탭 하단 `#hb-arsenal-card` (`🎯 새 구종 습득 — 내 구종 N / 6종`). 보유 구종 칩(구종색·무브먼트 아이콘·구속) + 미보유 3구종 카드(`투심`·`커브`·`포크`, `.hba-btn data-unlock`, 기회<2면 비활성 '훈련 기회 2회 필요'). 습득 직후 초록 배너 `#hb-unlock-result` — **"🎯 커브 습득! 이제 경기에서 던질 수 있어요"** + 남은 기회. 허브를 다시 열 때(`openCareerHub`) 배너 초기화. `careerHubTrainHtml()` 은 투수(`c.pos === "P"`)일 때만 이 카드를 붙인다. 허브 본문은 `.hub-pane.active` 의 `overflow-y: auto` 로 하단 카드까지 스크롤된다(가로 폰은 `#hub-pane-train.active` 만 스크롤 허용).
+- **`assets/styles.css`**: `.hb-arsenal` · `.hba-owned/.hba-own` · `.hba-grid` (3열 → ≤520px 2열) · `.hba-card/.hba-head/.hba-ico/.hba-desc/.hba-btn(.off/[disabled])` · `.hba-done` · `.hb-unlock-result` + `min-width:900px` 확대 · `max-height:480px` 가로 폰 압축 + `#hub-pane-train.active { overflow-y:auto; grid-template-rows: minmax(0,1fr) auto auto; }`.
+
+### 6) 테스트 훅 · 패치노트 · 문서 · 검증
+
+- **`engine/test-hooks.js`**: `__BB.pitch29` (`book/previewAll/crossPoint/visiblePitches/homeArsenal/awayArsenal`) · `__BB.career29` (`arsenal/startArsenal/unlockCost/unlock/owned/sanitize/lastUnlock/html/homeArsenal/applyTeams`).
+- `data/patch-notes.js` 최상단 **v0.27**(2026.12.29 · latest · 8항목, v0.26 `latest:false`) · `index.html` 타이틀 버튼/부제 `v0.27`.
+- **검증 `python3 /workspace/tmp/task29/verify29.py` → 82 OK / 0 FAIL**:
+  - PITCH_BOOK 6구종 ax/ay · 미리보기 break: 커브 −49.8cm(≥48) · 슬라이더 +23.8cm(≥23) · 포크 −38.5cm(≥38) · 포심 +2.1cm · 체인지업 −15.8/−18.5cm · 투심 −13.8/−5.6cm · 6구종 무브먼트 벡터 최소 간격 13.0cm.
+  - 실제 비행 실측: 6구종 모두 실제 중간 꺾임 = 미리보기(오차 ≤0.3cm) · ABS 통과점 오차 0.00cm(존 중앙·코너) · 커브 정점 2.09m · 프레임당 통과 25~32프레임.
+  - 커리어: 새 투수 3구종 · 옛 세이브 마이그레이션 · 허브 카드(미보유 3구종·−2회 버튼) · 신인 경기 버튼 3개(four/slider/change) · 사인 400회 분포 {four 210, slider 99, change 91} · 비보유 선택 자동 보정 · **커브 클릭 → trainPts 2→0 · arsenal `four,slider,curve,change`** · 배너 · localStorage 저장 · 기회 0회 비활성 · **재경기 버튼 4개(curve 포함) · 사인 500회에 curve 72** · 새로고침 유지 · '바로 한 판' 6구종 · AI 양현종 4구종(300구 분포 4구종만).
+  - pageerrors 0 · consoleErrors 0(benign shader 제외).
+- 회귀: `python3 /workspace/tmp/task17/verify17_fly.py` → **FAILS 0** · pageerrors 0. `esprima` 저장소 .js 24파일 OK · `tmp/task22/scope_check.py` 미해결 참조 0.
+- 스크린샷 `/workspace/tmp/task29/shots/`: `pitch_curve_arc_1280.png`(커브 파란 포물선·`커브 · 횡 +11cm · 종 -50cm` 라벨·6버튼) · `pitch_career_3pitches_1280.png`(고교 신인 투수 3버튼 포심·슬라이더·체인지업) · `hub_pitch_unlock_1280.png`(새 구종 습득 카드, 3/6종) · `hub_pitch_unlocked_1280.png`(습득 후 `🎯 커브 습득! 이제 경기에서 던질 수 있어요` 배너 · 4/6종).
+- 백업: `/workspace/backups/baseball-3d_before_29th/` · git tag `v0.26-before-29th` (`38c36fd`).
+
+## 19. 30차 — 커리어 허브 홈 대청소 + 야갤/엠팍 찐텐 커뮤니티 + 카톡/메시지 이벤트 + 연승 분위기(모멘텀) + 병역 결산 통합 + 기상 중 정밀 송구 (v0.28)
+
+> 30차는 유진님이 직접 던진 6가지 요구를 한 번에 반영했다: ① 홈 화면이 너무 복잡하니 대청소 ② 병역 탭 삭제 → 시즌 결산에서 병역 선택 ③ 팀 OVR 숫자 숨김 + 분위기 타면 전력 상승 ④ 커뮤니티를 진짜 야갤·엠팍 게시판(본문·댓글창·추천)으로 ⑤ MLB 포스팅 심사 박스 삭제 + 중간중간 카톡/메시지 선택지 이벤트 ⑥ 다이빙/슬라이딩 기상 중 선입력 정밀 송구 = 즉시 슬로우 모션 + PC 완벽 지원.
+
+### 1) 커리어 허브 홈 대청소 — `ui/career-hub.js` · `index.html` · `assets/styles.css`
+
+- **헤더 심플화 (`careerHubTopHtml`, `index.html #hub-top`)**: 팀 점 + 이름 + `포지션 · 나이 · N년차` / 우측 `OVR <b id="hub-ovr">` + 등급 + **`💬 메시지`(안 읽음 빨간 뱃지 `#hub-msg-badge`)** + `↻ 가로`(폰) + **`⭐ 핵심 경기 시작 ▶`** + `타이틀`. 기존 `hub-def-chip · hub-mil-chip · hub-sal · hub-ring · hub-lock · hub-league · hub-roster-btn` 은 DOM·바인딩 모두 제거(JS `set()` 은 null-safe하게 유지).
+- **중복 1곳씩**: `수비 난이도` = 홈 매치업 카드의 `#hbn-def-chip` **단 1곳**(헤더 칩 제거), `OVR` = 헤더 `hub-ovr` **단 1곳**(스텟 카드의 `hb-ovr` 블록 제거). 30차 홈 DOM 에서 OVR 텍스트 0개·허브 전체 1개, `수비 난이도` 1개(검증 A).
+- **`MLB 포스팅 심사` 5줄 박스(hb-goal) 삭제**: 홈에서 `hb-goal` 카드·`reqs`·lockNote 완전 제거. `careerReqs()` 와 KBO 성적+연차 좋으면 MLB 오퍼가 뜨는 `careerCompleteSeasonBlock` 로직은 100% 보존(타이틀 현황 패널 `renderCareerStatus` 에서만 표시).
+- **`👥 선수단` 버튼·`#roster-modal` DOM 삭제**: 버튼 2개(헤더·매치업 링크 `hub-roster-link`)와 모달 DOM 을 제거. **데이터 `data/kbo-rosters.js`(핵심 140명 상세) + `data/kbo-full-roster.js`(전체 1,037명) · `KBO_ROSTERS` · `rosterModal` 함수는 그대로 보존**(검증: `fullTotal()=1037` · 10구단 · KIA 라인업 9명).
+- **다음 경기 매치업 2줄 (`careerNextCardHtml`)**: row1 = `팀 VS 팀` + `다음 경기 · N차전 / total`(가을야구면 시리즈 차전) + `⭐ 핵심/연전 키태그`(또는 `⏩ 자동 시뮬 N경기`) + `🏟️ 구장` / row2 = `상대 선발 이름·투타·ERA·구종 칩` + `🧤 수비 난이도`. 인기/팀 케미/최근 5경기/야갤 티커/선수단 링크는 카드에서 제거(인기·케미는 커뮤니티 탭 `hb-moodbars`, 최근 결과는 팀 현황 카드).
+- **하단 2열 (`careerHubHomeHtml`)**: 왼쪽 `📊 내 스텟`(6게이지 + 통산 한 줄) / 오른쪽 신규 **`careerTeamStatusHtml` → `#hub-team-card`** `📈 팀 현황 / 이번 시즌`(순위·승무패·승률·GB + `🔥 N연승`/`🥶 N연패`/`😐 보통` 분위기 뱃지 + 최근 경기 결과 3칩 `.hbtr-res`). 데스크톱 ≥900·높이>480 에서는 `#hub-pane-home.active { grid-template-rows: auto minmax(0,1fr) }` + `.hb-bars/.hbt-recent` `align-content: space-evenly` 로 남은 높이를 채워 빈 공간 없이 시원하게.
+
+### 2) `병역` 탭 삭제 → 시즌 결산 병역 선택 — `ui/career-hub.js` · `ui/career-core.js` · `ui/title-ui.js`
+
+- 허브 탭 **5 → 4** (`HUB_TABS = ["home","train","stand","comm"]`): `openCareerHub/careerHubSetTab/renderCareerHub` 모두 4탭, `#hub-tab-mil`·`#hub-pane-mil`·`careerHubMilHtml`·`#hub-pane-mil .hb-mil-btn` 바인딩 제거. `startCareerGame` 의 `openCareerHub("mil")` → `"home"`, 복무 시즌 진행도 `openCareerHub("home")`.
+- **`careerMilSettleApplies(c, force)`**: `c.pending.seasonEnd` · `c.league !== "hs"`(고3 졸업 이후 KBO/성인) · `careerAge(c) >= 19` · `military.status === "none"` 일 때만. `force=true` 는 결과 카드가 `seasonEnd` 결과이면 클럽 선택 뒤에도(force) 유지하기 위함.
+- **`careerMilSettleHtml(c, ctx, force)`** — 3곳에 동일 블록: 결과 카드(`#cr-mil-wrap` → `#cr-mil`, ctx `cr`), 허브 홈 pending 카드(`#hub-mil-settle`), 타이틀 현황 패널(`#status-mil`).
+  - `🪖 상무 입대`(2년·야구 지속 · OVR ≥ `SANGMU_OVR 64` → 전 스텟 +1 → 군필)
+  - `⚔️ 현역 입대`(1.5년 · 1시즌 공백 · 전 스텟 −1 → 군필)
+  - `🏅 아시안게임 도전` — **개최 해**(2026·2030·2034… 4년 주기 `AG_CYCLE 4`, `careerMilAGYearInfo(c).isHost`)이고 `careerProYear ≥ AG_YEAR(3)` · `OVR ≥ AG_OVR(70)` 이면 활성(우승 확률 표시), 아니면 사유와 함께 비활성.
+  - 이미 병역 진행/완료면 `🎖️ 병역: {라벨}` 상태줄(`.hub-mil-done`).
+- **`careerMilSettleAct(action, ctx)`**: `ag` 는 `careerMilAct(c,"defer")` 후 `careerMilAct(c,"ag")`, 나머지는 기존 `careerMilAct(c, action)` 그대로(기존 병역 로직·아시안게임 4년 주기·강제 입대 로직 100% 보존). 결과 카드면 `showCareerResult()`, 허브면 `renderCareerHub()`, 현황 패널이면 `renderCareerStatus()` 재렌더.
+- `showCareerResult()` 의 `cr-verdict` 끝에 새 메시지 안내(`💬 OOO에게서 새 메시지 — 허브 💬 메시지`) 추가.
+
+### 3) 팀 OVR 숫자 숨김 + 연승/연패 분위기(모멘텀) — `engine/career-sim.js` · `ui/career-hub.js` · `ui/career-core.js`
+
+- **표시 숨김**: `careerHubStandHtml` 에서 `ovrBadge`(`OVR 70.8 ▲+3.0`) 컬럼 제거 — 순위표에는 OVR 숫자·▲보정·`[class*=ovr]` 요소 0개(검증 B). 계산(`careerClubBaseOvr + careerKboSeasonForm`)은 내부 그대로.
+- **상태 `c.kboLeague = { year, streaks: { [clubId]: +연승 / -연패 } }`** (`careerKboLeagueState · careerKboStreaksEnsure · careerBuildSeason` KBO 분기에서 새 시즌 초기화 · `careerSanitize` 정규화 ±20 clamp).
+- **갱신**: `careerKboStreakApply(c, teamId, res)` — 승 → 연승 +1(연패면 +1로 리셋), 패 → 연패 −1(연승이면 −1로), 무 → 0. `careerRecordSeasonResult`(유저 경기 me/opp), `careerKboApplyResult(st,aId,bId,res,c)`(시그니처에 `c` 추가 — 경기 적용 시마다 streak 갱신), `careerKboSimOtherGames`·`careerKboSimOurRound`·`careerMigrateKboSeason`(기존 세이브 이관) 모두 경유.
+- **모멘텀 공식 (`careerKboMomentumOf(streak)`)**: `streak >= 3 → Math.min(4.0, (streak - 2) * 0.8)` (3연승 +0.8 · 5연승 +2.4 · 7연승↑ +4.0) · `streak <= -3 → Math.max(-2.5, (streak + 2) * 0.5)` (3연패 −0.5 · 5연패 −1.5 · 9연패↓ −2.5) · 그 외 0.
+- **`careerKboSeasonScore(clubId, year) = careerClubBaseOvr + careerKboSeasonForm + careerKboMomentum`** — `careerStandingsView` 행에 `streak · momentum · seasonScore` 추가. 지금 시즌(c.league==='kbo' && kboLeague.year===year)에만 모멘텀 적용(지난 시즌 표 계산 오염 없음).
+- **UI**: 숫자 대신 `🔥 N연승`/`🥶 N연패` 뱃지(`.hb-tm-mood.hot/.cold` — 순위표) + `#hub-team-card .hb-mood` + `hb-team` 분위기 칩. `careerCommOpinion` 최신 여론도 `kboLeague.streaks` 기준.
+
+### 4) 커뮤니티 대개편 — 진짜 야갤·엠팍 게시판 + 본문/댓글 모달 — `engine/career-sim.js` · `ui/career-hub.js` · `ui/career-core.js`
+
+- **데이터 모델 `community[]`**: `{ id, src(야갤/엠팍/에펨코/뉴스), srcCls(yg/mp/fm/news), tag(개념글/속보/분석/잡담), title, body(\n 문단 ≤900자), time, likes, liked, views, comments(4~7개 · ≤200자) }`. 구 태그(병역·계약·임금 등)는 `careerCommNormTag` 로 4태그에 매핑 → `careerSanitize` 마이그레이션.
+- **`careerCommAdd`**: `views = careerCommViews(likes, seed)` 자동 생성 · `liked` 기본 false · `careerCommPadComments` 로 **댓글 4~7개 보장**(제네릭 댓글 풀 `CAREER_COMM_GENERIC_CMTS` 15종, 기존 호출부의 2~3개 댓글도 자동 패딩) · 최대 24글.
+- **찐텐 생성기 `careerCommAddState`** (시즌 평가 S~F · 연승/연패 · 실책 · 호수비 · 홈런/멀티히트/삼진2+/무안타 · 고타율(ab≥9 avg≥.350)/슬럼프(ab≥12 avg≤.150) · 병역 ask/defer/exempt/done · 드래프트/계약서 루머 · MLB 스카우트) + `careerCommEnsure`(리그별 초기 글 3~4개 · 고교/KBO/MLB) + `careerCommMore`(상태 연동 새 글 풀 10종+, 최근 5글 제목 제외). 유진님 요청 드립 7종 모두 등장: `이새끼는 사람인가?` · `아니 시발 이걸 잡는다고?` · `오늘 타선 개답답하네 ㅅㅂ` · `거품이라 했던 놈들 다 대가리 박아라` · `존나 잘치는데 왜 우리팀임 ㅠㅠ` · `감독 뭐하냐 진짜` · `개쳐맞았네 ㅅㅂ` (혐오·특정집단 비하·성적 표현 없이 야구 플레이 반응만).
+- **게시판 리스트 (`careerHubCommHtml`)**: `.comm-row`(button, `data-post-id`) — `[야갤] [개념글] 제목 … 조회 1,234 · 추천 115 · 댓글 [5]`. 넓은 카드 `#hub-comm-board` + `🔥 오늘의 여론` + `🔥 인기/🤝 팀 케미` 바 + `🔄 새 글 불러오기`(`#hub-comm-refresh` → `careerCommMore`) + 게시판 안내.
+- **본문/댓글 모달 `#comm-modal`** (`commModalOpen(postId)` · `commModalClose()` · `renderCommModal()` · `commModalLike()`): 헤더(보드·시간·✕) · 제목 · 메타(조회·추천·댓글) · 본문 문단 `<p>` · `👍 추천 N` 버튼(클릭 +1, `liked=true` 1회성 · localStorage 저장 · 리스트 즉시 갱신) · 댓글 4~7개(`.cm-cmt`, 첫 댓글 + 추천 20↑이면 `★` 베스트 `.best`).
+- CSS: `.hb-board/.comm-row/.cr-board/.cr-tag/.cr-title/.cr-meta/.comm-empty/.hb-moodbars/.cm-*` + 3뷰포트 반응형.
+
+### 5) 중간중간 오는 카톡/메시지 이벤트 — `engine/career-sim.js` · `ui/career-hub.js` · `ui/career-core.js` · `ui/title-ui.js`
+
+- **`CAREER_MSG_TEMPLATES` 14종** — 감독님(특타) · 주장 선배(회식/수비 시프트) · 구단 홍보팀(은행 광고·팬 사인회·브이로그·SNS) · 기자(인터뷰) · 어머니 · 에이전트(떡밥) · 타격코치(슬럼프 상담) · 동기 친구 · 후배 선수 · 아버지(생신). 각 2~3선택지 `{ label, reply, fx: { pop, chem, trainPts, xp:{k:delta}, comm } }`.
+- **함수**: `careerMsgEnsure` · `careerMsgUnread` · `careerMsgSpawn(c, tplKey?)`(최근 5개 key 제외, id `m…`, `{ tpl, from, emoji, time HH:MM, text, choices, chosen, reply, fxOut, read, at }`) · `careerMsgMaybeSpawn(c, out)`(**핵심 경기 `out.keyGame || league!=='kbo' || out.postseason` 일 때만** — 메시지 0~1건이면 확정, 이후 `Math.random() < 0.6`) · `careerMsgApplyFx(c, fx)`(인기/케미 clamp 0~100 · `careerTrainEarnPt` → `trainPts` · `careerXpGrant` → 스텟 XP/레벨업 · `careerCommAdd` → 새 글) · `careerMsgChoose(c, msgId, idx)`(1회 선택, `chosen/reply/fxOut/read` 저장 · `saveCareer()`).
+- **호출 지점**: `careerApplyGame`(공통 tail + KBO 정규시즌 종료 `postseasonStart` 조기 반환 경로), `careerApplyPostseasonGame` — `out.newMessage = { id, from, emoji, text }`. 결과 카드 안내문에 `💬 OOO에게서 새 메시지`.
+- **저장**: `c.messages[]` (최대 24, `newCareer` 초기화, `careerSanitize` 정규화). 헤더 `💬 메시지` 버튼 뱃지 = `careerMsgUnread(c)`.
+- **모달 `#msg-modal`** (`msgModalOpen` → 전부 읽음 처리 & 저장 · `msgModalClose` · `renderMsgModal`): 최신 8건, `.msg-item` 발신자 이모지+이름+시간, 다크 말풍선 `.msg-bubble.them` / 노란 말풍선 `.msg-bubble.me`(답장), 미선택 메시지는 `.msg-choices > .msg-choice` 버튼, 선택 후 `.msg-fx` 보상 요약(`careerMsgFxText`) + `내 선택: …` 라벨.
+
+### 6) 다이빙/슬라이딩 기상 중 선입력 정밀 송구 즉시 슬로우 모션 + PC 완벽 지원 — `engine/rtts-defense.js` · `engine/rtts-chance-highlight.js` · `engine/quality-boot.js`
+
+- **원인**: 기상 중 선입력 송구 시 `rttsThrowInput`/`rttsOnAirCatch`/`rttsOnGroundPick` 이 `rttsKneelThrowSkill()` 아니면 `S.rttsPending` 에 예약하고 `rttsFinishGetup` 에서야 `rttsStartThrow` 를 호출해 **정밀 송구(`rttsAimBegin`)를 건너뛰고** 바로 던졌다.
+- **`rttsBeginGetupPreciseAim(base, opts)` (신규)**: `play.holder === my` 이고 `me.diveT>0 || me._rttsGetUp>0` 이며 `S.preciseThrow` 이면 `S.rttsPending=0` 후 `rttsAimBegin(base, stage==='caught', false, { fromGetup:true, kneelThrow:rttsKneelThrowSkill(), getupReady })` — **그 순간** `S.timeScale = PRECISE_THROW_TS(0.27)` + `S.rttsAim` 생성 + 카메라가 타겟 베이스로 회전 + 레티클 표시.
+  - `kneelThrow=true`(앉아서 송구 해금) → `me._rttsGetDp0=1.0` · `_rttsGetUp = _rttsGetUpDur`(gu=0 고정 = 무릎 자세 유지) · `diveT=0`.
+  - `kneelThrow=false` → 다이빙 중이면 `rttsBeginGetup(me)`(dp0 보존) 로 이어서 기상, `diveT=0`.
+  - 토스트 `기상 중 정밀 송구! → 1루` / `앉아서 정밀 송구! → 1루`.
+- **진입 경로 3가지**: ① `rttsThrowInput` 기상/다이빙 분기에서 holder===my && `S.preciseThrow` && 병살 피벗 아님 → `rttsBeginGetupPreciseAim` (숫자키 1~4/버튼) ② `rttsOnAirCatch` 의 pending 처리(다이빙 중 미리 누른 경우 — 포구 순간 자동 진입) ③ `rttsOnGroundPick` 의 `rttsHoldBall` 직후 pending 처리. (병살 피벗·도루 저지 즉시 송구는 기존 그대로).
+- **`rttsAimTick(rawDt)`**: `am.fromGetup && !am.kneelThrow` 이면 `me.diveT=0` · `_rttsGetUp = max(0, _rttsGetUp - rawDt)` — **기상은 슬로우 모션에 끌리지 않고 실시간(rawDt)으로** 진행(1.25s 조준 타이머 동안 0.96s 기상 완료). `rttsDiveRecoverTick` 에 `if (S.rttsAim && S.rttsAim.fromGetup) return;` 가드 + 재시작 조건에 `!(S.rttsAim && S.rttsAim.fromGetup)` 추가(이중 감소·재시작 방지).
+- **`rttsAimCommit`**: `am.fromGetup` 이면 `me._rttsGetUp=0` 후 `rttsStartThrow(my, am.base, { fromAir, ground, prebuffered:false, pivot:false, fromGetup:true, getupReady, kneelThrow, aimAcc, aimGrade })` — `rttsStartThrow` 는 `kneelThrow` 분기를 `fromGetup` 보다 먼저 타므로 앉은 자세(kneelThrow)·일어선 반동(fromGetup, `getupHoldPose: ready`) 그대로 레이저 송구 발사. 타이머(1.25s) 만료 시 자동 확정도 같은 경로.
+- **PC 완벽 지원**: `rttsKeydown` 맨 앞에서 `S.rttsAim` 일 때 **Space/Enter → `rttsAimCommit()`**(숫자키 1~4 는 `rttsThrowInput`→aim commit), WASD/화살표는 기존 `S.rttsKeys` 조준 이동, 마우스 이동은 기존 canvas `pointermove` → `rttsAimPointer`, **canvas `pointerdown`(`engine/quality-boot.js`)에서 `S.mode==='rtts' && S.rttsAim` 이면 `rttsAimCommit()` 후 return**(카메라 드래그보다 먼저).
+- **정밀 송구 OFF**: `rttsThrowInput` 에서 `S.preciseThrow` 가 아니면 기존 `S.rttsPending` 예약 → 기상 완료(`rttsFinishGetup`) 후 `rttsStartThrow{fromGetup:true}` 그대로(회귀 없음).
+
+### 7) 테스트 훅 · 패치노트 · 문서 · 검증
+
+- **`engine/test-hooks.js`**: `rtts20.aim()` 에 `fromGetup/kneelThrow/getupReady` 추가 · `defense24.hubChip` → `#hbn-def-chip` · 신규 **`__BB.career30`**(`streak/allStreaks/momentum/momentumOf/seasonScore/basePlusForm/applyStreak/milSettleApplies/milSettleHtml/milSettleAct/community/commOpen/commClose/commLike/commModal/msgList/msgUnread/msgSpawn/msgMaybeSpawn/msgChoose/msgOpen/msgClose/msgModal/msgFxText/templates`) · **`__BB.rtts30`**(`getup/aimed/aimFlags/play`).
+- `data/patch-notes.js` 최상단 **v0.28**(2026.12.29 · latest · 8항목, v0.27 `latest:false`) · `index.html` 타이틀 버튼/부제 `v0.28`.
+- **검증 `python3 /workspace/tmp/task30/verify30.py` → 88 OK / 0 FAIL**:
+  - 정적: esprima 저장소 전 .js OK · `scope_check.py` 미해결 참조 0 · 선수단 데이터 파일 보존(kbo-rosters 39,325B · kbo-full-roster 52,080B).
+  - A: 탭 4개(병역 탭 0) · 선수단 버튼/모달 0 · `fullTotal 1037` · 10구단 · MLB 포스팅 심사 박스 0 · 홈 OVR 0 / 허브 OVR 1(헤더 70 C) · 수비 난이도 1곳 · 매치업 2줄(상대 선발 ERA·구종 + 구장 + 수비 난이도) · 하단 2열(최근 경기 결과 3개 · 29승 2무 6패 · 승률 .829 · 🔥 2연승).
+  - B: 모멘텀 3연승 +0.80 · 5연승 +2.40 · 7연승 +4.00 · 3연패 −0.50 · 5연패 −1.50 · 10연패 −2.50 · KIA 5연승 → seasonScore 70.338 + 2.400 = 72.738(순위표 행 값 일치) · 순위표 OVR 숫자/▲보정/ovr 요소 0 · 뱃지 `🔥 5연승` `🔥 3연승` `🥶 4연패` `🥶 2연패`.
+  - C: 게시판 4건(메타 ok) · 글 클릭 모달(본문 75자 · 댓글 5개) · 추천 115→116(재클릭 중복 없음 · localStorage liked=true) · 홈런/호수비/실책/삼진/슬럼프/고타율/연패 연동 글 · 모든 글 댓글 4~7개(위반 0) · 드립 7종 모두 등장 · 새 글 11→12건.
+  - D: 템플릿 14종 · 선택지 2~3 · 역할 10종 · 첫·둘째 핵심 경기 확정 도착(`messages=2`) · 결과 카드 `새 메시지` 안내 · 헤더 뱃지 2 · 모달 답장 말풍선 + `🔥 인기 +7 · 🤝 팀 케미 +1 · 💬 커뮤니티 새 글`(pop 50→57 · chem 50→51) · localStorage chosen/reply/fxOut 저장 · 읽음 처리 후 뱃지 숨김 · 비핵심 경기 50회 0건 · 확률 477/800 = 59.6%.
+  - E: 22세 미필 비개최 해 = 상무/현역 2종(+블록 높이 138px) · 허브 pending·타이틀 현황 패널에도 2종 · 상무 클릭 → status sangmu/1시즌 저장 · 2034 개최 해 OVR 71·proYear 6 → `🏅 아시안게임 도전`(확률 70%) 클릭 → 우승 면제 · 고교 재학 중 0건 · 클럽 선택 후에도 유지(상무/현역) → 현역 클릭 → active · 실패/연폐 없음.
+  - F: 다이빙 포구(getUp 0.96s · diveT 0.66) → 기상 중 `1` → 즉시 aim(fromGetup · base 1) · timeScale 0.27 · 카메라 6프레임 내 yaw <5°(최종 0.1°) · 기상 실시간 진행(0.96→0.69s) · Space 확정 → windup(`getupHoldPose=ready`) · 슬로우 해제 · throw target 1 · 28.7 m/s · WASD/화살표 조준 이동(ax −0.119→0.179→−0.119) · 마우스 이동 레티클 이동 · 마우스 클릭 확정 · 다이빙 중 선입력 → 포구 순간 자동 aim · 앉아서 송구 해금 시 kneelThrow 레티클·무릎 자세 고정(0.96→0.96)·2루 31.0 m/s · 정밀 OFF 시 기상 후 자동 송구(pending 3 → target 3) · 방치 시 1.25s 자동 확정(75프레임).
+  - G: 3뷰포트(1280×720 · 390×844 · 844×390) 카드 넘침 0 · 카드/헤더 겹침 0 · 탭 4 · 게시판·글모달·메시지 모달·순위표 넘침 0 · pageerrors 0 · consoleErrors 0(benign shader 제외).
+- 회귀: `python3 /workspace/tmp/task17/verify17_fly.py` → **FAILS 0** · pageerrors 0.
+- 스크린샷 `/workspace/tmp/task30/shots/`: `hub_clean_1280.png`(대청소된 홈 — 4탭·2줄 매치업·2열 스텟/팀 현황) · `comm_post_1280.png`(야갤 개념글 본문+댓글 7개 모달) · `msg_kakao_1280.png`(에이전트·구단 홍보팀 메시지 모달) · `getup_precise_1280.png`(기상 중 정밀 송구 — `기상 중 정밀 송구! → 1루` 토스트 + 레티클 + 1루 카메라) + 보조 `comm_390.png` · `comm_land.png`.
+- 백업: `/workspace/backups/baseball-3d_before_30th/` · git tag `v0.27-before-30th` (`9e92bc8`).
+
+## 20. 31차 — 캐주얼 3D 정밀 송구 + 왕큰 K 제거 + 홈런 카메라 + 타석 등장·퇴장 + TV 중계 REPLAY (v0.29)
+
+### 1) 캐주얼 수동 정밀 송구 + 3D 타깃 존 — `engine/rtts-defense.js` · `engine/objects-camera.js` · `engine/scene-sync.js`
+
+- **슬로우 ×0.27 → ×0.19**: `PRECISE_THROW_TS = 0.19` (더 넉넉한 조준 시간).
+- **자동 발사(타이머 자동 확정) 완전 폐지**: `rttsAimTick` 에서 `am.t >= am.dur → rttsAimCommit()` 삭제. 조준 중 플레이가 먼저 끝나면(주자가 베이스 먼저 밟음 등) `rttsAimCancel()` 로 슬로우 해제 + 조준 취소(`endPlay` 에서도 즉시 취소). 슬로우 중에도 게임 `dt = rawDt × 0.19` 로 타자주자가 계속 전진 → 늦게 맞추면 세이프.
+- **수동 확정 경로(기존 그대로 호환)**: 캔버스 클릭/탭(`quality-boot.js` pointerdown → `rttsAimCommit`), `Space`/`Enter`(`rttsKeydown`·전역 keydown), 숫자키 1~4/베이스 버튼(`rttsThrowInput` → `rttsAim` 이면 commit), WASD/화살표·마우스 이동(ax/ay).
+- **3D 타깃 존(캐주얼·저폴리)**: `objects-camera.js` `buildAimZone3D()` → `ENG.aimZone` (worldGroup 자식 8메시: 반투명 원판·외곽 링·OK 경계 링·골드 스윗스팟 원판+링·앵커 빔(Cylinder)·베이스 바닥 링·3D 조준점 구). 전부 `MeshBasicMaterial(가산 · depthWrite/depthTest false)` — 조준 중에만 visible(평시 드로우콜 0).
+  - `rtts-defense.js` **`rttsAimZoneFrame()`**: 타겟 베이스 위 `AIM_ZONE_Y = 1.34m` 중심, 카메라 월드 행렬에서 화면 오른쪽/위 축(rv·uv)을 시뮬 좌표로 얻고 투영 부호로 보정, 법선을 `AIM_ZONE_TILT = 0.24` 만큼 기울여 입체 타원으로 보이게. 세계 반지름 `Rw = clamp(Rpx/pxPerM, 0.40, 1.65)` — 화면 반경 `Rpx = Rw × pxPerM` 로 포인터↔조준 좌표 1:1. 조준점 3D 위치 = `C + rv·ax·Rw + uv·ay·Rw`.
+  - `scene-sync.js` **`syncAimZone(now)`** (syncEngine 안): 존 자세(위치+기저 행렬+스케일), 등급별 색(골드/화이트/앰버/레드)·펄스, 빔·바닥 링·조준점 갱신.
+- **2D 오버레이 축소**: 24틱 눈금·코너 브래킷·이중 회전 점선 링·시간 호 게이지·대형 레티클 블록 삭제 → 한 줄 안내 필(`→ 1루 · 가운데 맞추고 탭/클릭/Space`) + 시네마틱 비네트만. `LASER!/GOOD!/OK!/WILD!` 확정 배지, 포구/악송구 팝업 문구 삭제(작은 링 펄스만). `rttsAimCommit` 토스트 제거(발사 토스트는 `rttsStartThrow` 의 작은 "송구 → N루" 하나). 필드 결과 콜아웃 "레이저 송구!" → "정확한 송구!".
+- `rttsAimCenter` 는 3D 존 중심의 화면 투영 + 텍스트 클램프(훅 호환). `rttsAimPointer` 는 `fr.sx/sy/Rpx` 기준.
+
+### 2) 투수 삼진 왕큰 K/ꓘ 팝업 제거 — `engine/gameplay-sim.js` · `engine/scene-sync.js`
+
+- `resolveStrike` 3구째: `S.kFx` 설정·화면 플래시·흔들림·fovKick 제거. `showBanner` 대신 상단 슬림 콜아웃 `showCallout("삼진!", "헛스윙 삼진"|"루킹 삼진", …)`.
+- `drawFxOverlay`: `kFx` 블록·조건 삭제. (`S.kFx = null` 유지, `__BB.pitch22.kFx()` 는 항상 null.)
+
+### 3) 홈런 카메라 수정 — `engine/objects-camera.js` · `engine/fielding-play.js`
+
+- 문제: `cat "hr"` 이 공을 계속 추적해 담장 밖·허공(공은 숨겨져 있고 y 가 지하로 무한 추락)을 응시 → 홈런 뒤 이상한 카메라.
+- 수정: `hrTrotNow(p)` — 공이 담장을 넘어간 뒤(`stage === "hr"` 이고 `stageT > 0.55` 또는 공 숨김/낮음)면 `cat "hrtrot"`: 홈플레이트 뒤 하이-홈 앵글(px=rx·0.42, py 7.8, pz −13.4)에서 타자주자를 부드럽게 팬(`S.phase dead` 까지 유지). `updatePlay` hr 스테이지에서 공이 숨겨지면 물리 적분 정지. `smoothLive` 에 `hrflip→hr`, `hr→hrtrot`, `hrflip→hrtrot`, `hrtrot→mode/pitchmode` 추가로 끊김 없는 보간. HR 트롯 속도 17.5/18.5 → 21.5/22.5(시각 전용).
+
+### 4) 타석 등장·퇴장 연출 — `engine/present.js`(신규) · `engine/scene-sync.js` · `engine/game-loop.js` · `engine/gameplay-sim.js`
+
+- **상태 `S.walkup`** `{ kind:"out"|"in", t, dur, info:{num,name,avg,hr}, teamKey, from, to, yaw, headDown, mode, resume, next, runPh }`, `S.phase === "walkup"` 중 `tick` 은 `walkupTick(dt)` 만 진행(`updateCamera`·`updateLiveHUD` 후 return → 게임 시뮬 정지).
+- `beginAtBat` 끝 `walkupOnAtBat()`: 투수/타자 모드에서 시작. 투수 모드에서 직전 플레이에 아웃이 있었으면(`afterPlay` 가 `S.prevBatterInfo`·`S.lastPlayOut` 기록) **out(0.62s 고개 숙이고 더그아웃) → in(1.55s 걸어 들어오기)** 2단 연출, 그 외 in 만. `hlSkip.active`·rtts 모드는 생략.
+- **하단 중계 바** `#walkup-bar`: `#등번호 이름 · 타율`(투수 모드) / `· 홈런 N`(타자 모드) + `탭/Space ⏭`.
+- `syncBatter` 가 `S.walkup` 중 `poseFielder("run", stride, gazePitch: headDown?0.62)`, in 은 `placeBat` 로 배트를 들고, out 은 `hideBat`. 시작점 `WALKUP_DUG = home(2.7,0.9)/away(-2.7,0.9)`.
+- **스킵**: 캔버스 pointerdown · 전역 keydown `Space/Enter` → `walkupSkip()` (연출 전체 즉시 종료, `S.phase = resume`).
+
+### 5) TV 중계 REPLAY — `engine/present.js`(신규) · `engine/scene-sync.js` · `engine/objects-camera.js` · `engine/fielding-play.js` · `engine/rtts-defense.js`
+
+- **링 버퍼** `REPLAY.buf` (시간 기준 ≈30Hz · 상한 96프레임 ≈ 3초): `syncEngine` 끝 `replayRecordFrame()` 이 `S.phase==="play"` 인 동안 각 렌더 프레임의 공 좌표 + 리그(root 변환 + `rig._localPose` + glove/bat 스냅샷)를 저장.
+- **트리거** `replayKindOf(play)` → `"hr"`(`play.hr`) · `"dive"`(`diveCatch`/`divingStop`/`diveGreat`) · `"close"`(`play.closePlay` — `resolveThrowArrival` 에서 송구 도착 순간 주자가 베이스 2.4m 이내이거나 도착 0.85초 이내면 기록, 초점=그 베이스). `endPlay` 끝에서 `replayTrigger(kind, play)` → `S.replay` 시작(시뮬 정지). 홈런은 `onHomeRun` 의 `replayCaptureHR()` 가 넘어가는 순간까지의 약 1.4초 클립을 보관해 트롯이 끝난 뒤 재생.
+- **재생**: `replayTick(dt)` 가 `t/dur` 로 프레임 보간(`REPLAY.frame`), `replayApplyFrame()` 이 스냅샷 로컬 포즈를 `applySnapPose`(poseTorso/poseHeadNeck/poseHipsAndLegs/poseArm + glove/bat)로 리그에 덮어 그림. 공은 `syncBallAndTrail` 안에서 `replayBallNow()` 좌표로 그리고 트레일을 다시 쌓는다(보유/토스/글러브 보정 off).
+- **카메라** `computeCameraGoal` 의 `S.replay` 분기 `cat "replay"`: 홈런=하이-홈(py 13.5, pz −11, fov 46)에서 공을 따라 프레이밍(시선 낮춤 공식 `2.2 + y·0.36`), 접전=베이스 3/4 텔레포토(dist 11, h 4.6, fov 24), 다이빙=클로즈업(dist 8.5, h 2.9, fov 27) — 포커스 주위를 천천히 회전, 시작 시 컷.
+- **UI·스킵**: 좌상단 `#replay-ui` (`● REPLAY` 펄스 뱃지 + `스킵 ⏭` 버튼). 캔버스 클릭/탭 · `Space/Enter` · 버튼 → `replaySkip()` → `replayStop()` 후 타이머(afterPlay) 재개. `startMode` 에서 `replayReset()`.
+
+### 6) 커뮤니티 순한맛 드립 — `engine/career-sim.js`
+
+- 게시글·댓글 템플릿에서 직접적인 욕설/비속어 제거(`시발/ㅅㅂ/새끼/존나/개쳐/개답답/대가리/미친…` 0건) → `아니 이걸 잡는다고?`, `얘는 진짜 사람인가?`, `오늘 타선 진짜 숨 막히네;;`, `거품이라 했던 분들 다 줄 서세요`, `너무 잘하는데 왜 우리팀임 ㅠㅠ`, `감독님 오늘 작전 좀 아쉽다`, `완전 난타당했네 아이고` 등으로 교체.
+
+### 7) 테스트 훅 · 패치노트 · 문서
+
+- `engine/test-hooks.js`: 신규 **`__BB.present31`** (`walkup/walkupSkip/replay/replaySkip/replayTrigger/buf/barText/barOn/uiOn/badgeText/cam/aimZone/precision/kindOf`).
+- `data/patch-notes.js` 최상단 **v0.29**(8항목 · v0.28 `latest:false`) · `index.html` 타이틀 버전/부제 `v0.29` · `index.html` 새 DOM `#walkup-bar`·`#replay-ui` · `assets/styles.css` 31차 스타일 블록 · 새 스크립트 `engine/present.js`.
+
+## 21. 32차 — 상황별 송구 모션·물리 대개편 + 스파크 제거 (v0.30)
+
+> 새 파일 **`engine/throw-styles.js`** (gameplay-sim.js 다음 · fielding-play.js 앞 로드). 새 3D 메시/머티리얼 0 — 순수 리깅 키프레임·파라미터·수치.
+> 작업 전 2중 백업: git 태그 **`v0.29-before-throw-rework`**(bfd1dc9) · 폴더 **`/workspace/backups/baseball-3d_before_32nd`**.
+
+### 1) 송구 스타일 8종 — `engine/throw-styles.js`
+- `THROW_STYLE_INFO` · `THROW_STYLE_IDS` · `THROW_STYLE_TUNE`(aimAdj·bounceFrac) · `pickThrowStyle(ctx)` → `{ id, name, slot, tag, glove, league, bounce, bounceFrac, aimAdj }`.
+  | id | 이름 | 슬롯 | 트리거 |
+  |---|---|---|---|
+  | `overhand` | 오버핸드 | 1.00 | 외야(4~6)·태그업·컷오프 1차 — 크로우홉 장거리 (기존 외야 테이블 그대로) |
+  | `threequarter` | 하이 쓰리쿼터 | 0.72 | 내야 정석·여유 (기존 INF 테이블 그대로) |
+  | `shortarm` | 숏암 퀵 | 0.62 | 급한 내야(`urgent`) — 백스윙 축소·귀 옆 작은 원 |
+  | `sidearm` | 사이드암 | 0.25 | 병살 피드·횡이동 — 로우 슬롯(어깨~허리 높이) |
+  | `running` | 러닝 스로우 | 0.30 | 전진 대시 땅볼(`fromGround && chaseDist≥1.8` 또는 이동) — 사이드암 슬롯+전방 기울기+runPhase 발놀림 |
+  | `jump` | 점프 스로우 | 0.85 | 깊은 역동작(`dist≥22 && reverse/backhand`) — 리그 확률 |
+  | `toss` | 언더핸드 토스 | 0.00 | 근거리 피드(`dist≤10.5` 피벗·커버·땅볼) — 로우→하이 |
+  | `flip` | 글러브 플립 | 0.00 | 초근거리(`dist≤5.4`) — 리그 확률, 글러브째 토스 |
+- 리그 성향 `THROW_LEAGUE`: **hs** special 0.08 · bounce 0.52 · speed 0.95 · flip 0.06 / **kbo** 0.18 · 0.30 · 1.00 · 0.18 / **mlb** 0.40 · 0.08 · 1.06 · 0.34. 비커리어('바로 한 판')는 kbo 기본값(×1.00 → 기존 밸런스 유지).
+- 호출 지점: `fielding-play.js` `beginThrow`(AI 땅볼·담장 직격) · **플라이 태그업 송구**(외야=`overhand`·내야 정석/숏암, 원바운드 후보) · **컷오프 릴레이**(컷오프맨 → 베이스) · **2루 포스 피벗 → 1루 중계**(피벗 확률) · `rtts-defense.js` `rttsStartThrow`(RTTS — 이동 방향·dHome·피드·역동작·kneel 강제 정석).
+
+### 2) 모션 — `engine/poses-anim.js`
+- `throw` 포즈: 기존 INF/외야 테이블 위에 스타일 델타만 적용 — `THROW_SIDE_RELR/EHINTR`(사이드·러닝), `THROW_SHORT_RELR/EHINTR`(숏암), `jump`(0.30~0.55 공중 → prog 1.00 릴리스까지 체공 → 1.04~1.24 착지: hipY +0.30·발 y +0.16/0.24·toe point), torso 코일 축소·러닝 lean +0.11.
+- **`throwSpecialPose(id, sp)`**(신규): `toss`(오른손 로우→하이·글러브 왼쪽 뒤로 빼기) · `flip`(왼손 글러브 채어 올림·오른손 몸 옆) 전용 저자세 포즈(절대 로컬 좌표, 배열 복사 반환).
+- `ground_throw` 포즈(땅볼 scoop→송구): `reachClamp` 뒤 스타일 변형 — toss/flip 은 gather(`TL.xferB`) 이후 경로를 낮은 토스 궤적으로 덮어쓰기, sidearm/running 은 손 높이를 어깨 쪽으로 압축+바깥으로, shortarm 은 백스윙 z 축소, jump 는 공중 lift(+0.28).
+- `scene-sync.js`: `poseFielder` 에 `throwStyle` 전달(필더·투수·RTTS 포수), `running` 은 송구 내내 runPhase 발놀림. `rtts-defense.js` `syncRttsCatcherActive` 도 동일.
+
+### 3) 물리·궤적 — `engine/fielding-play.js`
+- `releaseThrow`: `spd *= league.speed`(beginThrow `throwEtaTo` 도 같은 배율 → ETA·판정 일관). 스타일 `aimAdj` 로 도착 높이 보정(사이드·러닝 −0.09 · 점프 −0.12 · 숏암 −0.05 · 토스 +0.22 · 플립 +0.10).
+- **원바운드 송구**: `overhand`(42m+)·`jump`(26m+) 리그 확률 → `play.throwBounce={frac:0.72/0.76}`. 총 비행시간 `tt` 는 그대로 두고 `t1=tt*frac` 지점에서 `b.y<=0.14` → 반발 0.62·감속 0.90 (updatePlay throw 스테이지) 후 목표로. 도착 시각·아웃/세이프 불변.
+- **글러브 플립**: `placeHeldBall` — `throwStyle.glove` 면 공을 오른손으로 옮기지 않고 `pickupStart → _gloveW` 로 붙여 릴리스(글러브 손에서 실제로 떠남). 땅볼 scoop 경로(`groundScoop.owner`)에서도 flip 이면 attach 이후 줄곧 `_gloveW` 에 고정(오른손 전환 없음). 일반 스타일은 기존처럼 `_handW/_gloveW` 실제 손 위치에서 릴리스.
+- `resolveThrowArrival` 시작에서 `play.throwBounce=null`. `beginThrow` 시작에서 `throwBounce/throwStyle` 초기화.
+
+### 4) 스파크/번쩍임 제거 (유진님 "스파크 같은거 없애")
+- `gameplay-sim.js` 타격 임팩트: 골드/화이트 `spawnParticles`·`spawnHitSparks`·`ENG.flashState` 제거 (hitStop·S.shake·사운드·진동·공 트레일 유지).
+- `core-scene.js`: `spawnHitSparks` no-op · `updateHitSparks` 목록 비움. `scene-sync.js`: `syncSparks` 항상 drawRange 0·visible false, 컴택트 flash 블록 항상 off.
+- `fielding-play.js` 담장 직격: 골드 스파크 파티클·플래시 제거(무광 `spawnWallDust` 유지).
+
+### 5) 테스트 훅 · 패치노트 · 문서 · 검증
+- `engine/test-hooks.js`: **`__BB.throw32`** (`leagues/styles/tune/leagueKey/leagueSpeed/pick/sample/play/ball/pose/poseGround`).
+- `data/patch-notes.js` 최상단 **v0.30**(2026.12.29 · latest · 7항목, v0.29 `latest:false`) · `index.html` 버전/부제 `v0.30` · `index.html` 새 스크립트 `engine/throw-styles.js`.
+- 검증: `python3 /workspace/tmp/task32/verify32.py` · 회귀 `verify17_fly.py` · `verify31_adapted32.py` · 스크린샷 `/workspace/tmp/task32/shots/`.
+
+## 22. 33차 — KBO 시그니처 타격폼 6종 · 투구폼 5종 델타 오버레이 (v0.31)
+
+> 새 파일 **`data/signature-forms.js`** (data/kbo-stadiums.js 다음 · engine/ 첫 스크립트 앞 로드, 약 18KB — 순수 숫자 파라미터·해석 함수).
+> 새 3D 메쉬/머티리얼/지오메트리 **0** · 기본 폼(마크 3 · 704b38e)은 델타 전부 0 → 좌표 **0.000**.
+> 작업 전 2중 백업: git 태그 **`v0.30-before-signature-forms`**(da7bbe2) · 폴더 **`/workspace/backups/baseball-3d_before_33rd`**.
+> 근거: `/workspace/tmp/kbo-forms-research.md` — 봄데연구소 2026 실측(투수 23명 팔 각도·릴리스 높이·좌우) + 기사·분석 기반 타격폼 22명 → 아키타입 6/5종.
+
+### 1) 데이터 — `data/signature-forms.js`
+- **타격폼 6종** `SIG_BATTER_ORDER = default, slugger, closed, line_drive, crouch, spray`
+  | id | 아키타입 (대표) | 델타(기본 마크 3 대비): openDeg·widthM·handM·tiltDeg·liftM·strideM·crouchM·turnDeg·loftDeg |
+  |---|---|---|
+  | `default` | A. 하이레그킥·폭발 힙턴형 (김도영·허인서) = **기본 마크 3** | 전부 0 |
+  | `slugger` | B. 오픈·어퍼컷 거포형 (노시환·강백호·디아즈·힐리어드·카스트로·데이비슨) | +23°·+0.04·+0.25·−16°·−0.0195·−0.02·0·+4°·+8° |
+  | `closed` | C. 클로즈드·풀스윙형 (최정) | −11°·−0.02·+0.05·−8°·−0.024·−0.05·0·+4°·+9° |
+  | `line_drive` | D. 레벨 라인드라이브 컨택형 (구자욱·오스틴·박성한·최원준·나성범) | +9°·+0.07·−0.04·−6°·−0.033·−0.08·0·+8°·−8° |
+  | `crouch` | E. 오픈·크라우치 출루형 (박해민·홍창기·양의지·박동원) | +21°·+0.02·−0.18·−11°·−0.0465·−0.11·−0.06·+12.8°·−12° |
+  | `spray` | F. 스위치·배드볼 스프레이형 (레이예스·김주원·박민우·문현빈) | +8°·+0.02·−0.10·−4°·−0.0435·−0.10·0·+11.2°·−6° |
+- **투구폼 5종** `SIG_PITCHER_ORDER = default, top, overhand, low3q, submarine`
+  | id | 아키타입 (대표·실측) | armAngleDeg | releaseHeightCm | releaseSideCm | leanDeltaRad·hipDeltaM·reachScale·liftDeltaM·strideDeltaM |
+  |---|---|---|---|---|---|
+  | `default` | ② 정석 하이 쓰리쿼터 = **기본 704b38e** (류현진·양현종·문동주·후라도·아빌라·전상현·이영하·손주영·알칸타라·임찬규) | — (모델 71.6°) | 173 (모델 172.8) | 30 | 델타 0 |
+  | `top` | ⑤ 탑 오버핸드 (신민혁 105°/177 · 조병현 92°/193) | 105 | 180 | 15 | −0.30·+0.08·1.02·+0.05·+0.06 |
+  | `overhand` | ① 정통 오버핸드 (곽빈 72°/184 · 안우진 72°/176 · 최민석 72°/176) | 72 | 178 | 30 | −0.05·+0.03·1.0·+0.05·+0.05 |
+  | `low3q` | ③ 로우 쓰리쿼터/사이드암 (원태인 28°/165 · 김택연 41°/171 · 네일 30°/179 · 올러 26°/179 · 박영현 30°/159 · 구창모 28°/175 · 김재윤 26°/171) | 28 | 164 | 52 | +0.06·+0.06·1.05·−0.03·−0.06 |
+  | `submarine` | ④ 언더핸드 잠수함 (고영표 −42°/97/82) | −42 | 97 | 82 | 0·−0.05·1.0·−0.10·−0.12 |
+- **자동 매칭**: `SIG_BATTER_BY_PLAYER`(KBO_ROSTERS 실제 이름 22명 + 기사 표기 풀네임 별칭) · `SIG_PITCHER_BY_PLAYER`(23명 실측값, `default` 그룹은 측정값만 기록하고 델타 0). 미등록·고교·MLB 가상 선수 → `default`.
+- **해석**: `sigBatterForm(id)` → 정규화 캐시(`active:false` 는 기본). `sigPitcherForm(id, arm, relH, side)` → 정규화 캐시. `sigCareerSelf(name)` = `S.careerOn && S.career.name === name` 이면 **허브에서 고른 내 선택**(`c.batForm`/`c.pitchForm`)이 최우선. `sigBatterFormFor(name)` / `sigPitcherFormFor(name)` / `sigPitcherLine(name)`.
+
+### 2) 포즈 적용 — `engine/poses-anim.js`
+- **타자** `batterPoseAt(sw, loadAmt, F)` (F 없으면 기존과 완전 동일):
+  - 스탠스 개폐 `openRad` — 셋업~로드(`anchorW(sw,0.16)*(1−0.35*la)`)에서 torsoYaw·hipsYaw·footYawL 을 함께 회전(+오픈 = 투수 쪽으로 연다).
+  - 스탠스 폭 `widthHalf`(footL.z +, footR.z −) · 크라우치 `crouch`(hipY, `anchorW(sw,0.30)`) · 레그리프트 정점 `liftDelta`(sw 0.055 가우시안) · 스트라이드 착지 `strideDelta`(sw 0.05→0.20 smooth) · 팔로우스루 회전 `turnBack`(sw 0.55→1.0, torsoYaw·hipsYaw 함께) · 팔로우스루 배트 고도 `followLoftRad`(sw 0.52→0.64, `sigBdElev`) · 손 높이 `handDelta`·배트 틸트 `tiltRad`(셋업~로드 `anchorW(sw,0.20)*(1−0.25*la)`).
+  - **컨택(0.42)에서는 모든 델타 창이 0** → 컨택 자세·`aimW` 조준 워프·타격 판정 완전 불변. `poseBatter(rig, opts)` 는 `opts.form`(scene-sync 가 `sigBatterFormFor(bat.name)` 전달)과 `rig._batPose` 스냅샷(검증용). 배트플립 시작 자세는 폼별 `_finPose` 캐시.
+- **투수** `posePitcher(rig, a, opts)` (`opts.form` = `sigPitcherFormFor(pitcherOf(fieldingTeam()).name)`):
+  - `sigPitchShapeArm(k, sx, sy, sz, farm, w)` — 어깨→손 고도(e0)를 `armAngleDeg−71.6°`만큼 w 동안 Rodrigues 회전(팔꿈치 벡터까지 통째로), `reachScale` 로 팔 신전, `sideShiftM=(releaseSideCm−30)×0.12/100` 로 좌우 이동.
+  - 창: `wBody=smooth(.30,.62)*(1−smooth(.90,1.18))` hipDelta·레그리프트·스트라이드 / `wArm=smooth(.46,.72)*(1−smooth(.88,1.06))` 팔 슬롯 / `wRel=smooth(.70,.79)*(1−smooth(.84,1.02))` 상체 기울기·릴리스 높이 보정.
+  - **실측 릴리스 높이 보정**: `wRel>0` 이면 수정된 팔 키로 `pitcherArm` 을 미리 풀어 `(hipY + (q·hand)_y)` 를 계산 → `targetReleaseY = releaseHeightCm/100` 에 닿도록 hip 을 올리고 내린다(마운드 위 높이). 그래서 `rig.pitchHand`·`pitcherReleasePoint()`·실제 공 시작점이 폼을 따라간다 — 예: 고영표 0.97m(기본 1.728m, 월드 1.9926m) · 신민혁 1.77m · 조병현 1.93m · 곽빈 1.84m · 원태인 1.65m. `rig._pitchPose` 스냅샷(armSlotDeg · armElevDeg · releaseY)은 검증용.
+  - `scene-sync.js`: `syncPitcher`·`pitcherReleasePoint` 가 `sigPitcherFormFor(pe.name)` 전달, `syncBatter` 가 `sigBatterFormFor(bat.name)` 전달.
+  - `gameplay-sim.js` `pitchPreviewParams/pitchPreviewPoint`: 내 커리어 투수의 폼이 활성(기본 아님)이면 미리보기 시작점을 그 폼의 `pitcherReleasePoint()` 로(T 도 그 z0 기준). 기본 폼은 기존 상수 그대로.
+
+### 3) 커리어 저장·UI — `ui/career-core.js` · `ui/career-hub.js` · `assets/styles.css` · `index.html`
+- `newCareer` → `batForm:"default", pitchForm:"default"` · `careerSanitize` → 알 수 없는 id 는 `default` 로 마이그레이션(옛 세이브 호환). 저장은 기존 `saveCareer()` → `localStorage[CAREER_KEY]`.
+- 홈 탭 맨 아래 **`#hub-form-card`**(`.hb-form`, wide): 타격폼 6칩(`data-bat-form`) · 투구폼 5칩(`data-pitch-form`) + 선택 아키타입 요약(`#hub-form-desc`). 칩 클릭 → `careerSetForm('bat'|'pitch', id)` → `saveCareer()` → `renderCareerHub()`.
+- 홈 그리드: `@media (min-width:900px) and (min-height:481px)` 에서 `#hub-pane-home.active:has(.hb-form)` = `auto minmax(0,1fr) auto`(매치업 → 내 스텟|팀 현황 → 내 선수 폼). 3뷰포트(1280×720 · 390×844 · 844×390) 가로 넘침 0 · 칩 잘림 0.
+- `index.html`: `<script src="data/signature-forms.js">` 추가 · 타이틀/부제 `v0.31`.
+- `engine/test-hooks.js`: **`__BB.signature33`** (`version/batterIds/pitcherIds/batterMeta/pitcherMeta/batterOf/pitcherOf/pitcherLine/playerTables/batterParams/pitcherParams/batterPose/poseBatterNow/pitcherPose/releaseOf/setForm/careerForm`).
+- `data/patch-notes.js` 최상단 **v0.31**(2026.12.29 · latest · 8항목, v0.30 `latest:false`).
+### 4) 33차 긴급 수정 — 점프 스로우 팔 자세 (`jump_throw_fixed_1280.png`)
+- 증상: 유진님이 `throw32_jump_throw_1280.png` 를 보고 "팔이 부러진거 같은데". `ground_throw`(땅볼 scoop→송구) 경로와 `throw` 경로 모두에서 jump 변형이 `hipY += 0.28`/`handR[1] += 0.28` 만 더하고 팔 힌트는 그대로 써서, 공중에서 어깨→손 거리가 0.15m(팔꿈치 내각 32°)~0.57m(173° 신전)로 왜곡되고 팔꿈치가 어깨 높이 바깥으로 들려 부러진 팔처럼 보였다.
+- 수정(`engine/poses-anim.js`):
+  - `throw` 분기 `TSID === "jump"`: 전용 `relR`(어깨 기준 손 오프셋) 키 — 0.42 gather → 0.62 cock(손이 어깨 위·뒤) → 1.00 release(앞·위 신전) → 1.35 팔로스루, `eHintR`(팔꿈치 폴) 키는 코킹에서 아래·뒤 → 릴리스에서 위·앞. 최종 `|relR|` 을 0.34~0.535m 로 클램프 → 팔꿈치 내각 73°~140° 보장.
+  - `ground_throw` 분기 `TID === "jump"`: 공중에서 올라간 hip 기준으로 어깨를 다시 계산(`sJx/sJy/sJz`)해 손을 다시 잡고, `wj = smooth(0.42,0.62)*(1-smooth(1.02,1.24))` 블렌드로 0.42~1.40 전 구간에서 `|handR − shoulder|` 를 0.34~0.535m 로 클램프. 손 궤적·팔꿈치 힌트는 `throw` 점프와 같은 오버핸드 코킹→릴리스 계열 키.
+  - 결과: `ground_throw` jump 스타일 gp 0.30~1.40 팔꿈치 내각 73.0°~139.6° · `throw` jump(내야/외야) 73.0°~134.4° (전 구간 70°~145° 이내). 기본(비점프) 송구 포즈는 손대지 않음.
+
+- 검증: `python3 /workspace/tmp/task33/verify33.py` (기본 폼 0.000 백업 비교 · 타격 6종/투구 5종 관절·릴리스 높이 실측 · 스타 자동 매칭 · 선택 저장·적용·적용 확인 · 3뷰포트 · pageerrors 0) · 회귀 `verify17_fly.py` 0 FAIL · `verify32` 스모크 · 스크린샷 `/workspace/tmp/task33/shots/`.
+
+## 23. 34차 — 긴급 핫픽스: 매 투구 등장 연출 재실행 · 투수 투구 모션 정지 · 수비 REPLAY 차단 (v0.32)
+
+> 작업 전 백업: git 태그 **`v0.31-before-34th`**(e8acb6e). 수정 범위: `engine/gameplay-sim.js` · `engine/fielding-play.js` · `engine/present.js` · `engine/poses-anim.js` · `engine/scene-sync.js` · `data/patch-notes.js` · `index.html` · `ARCHITECTURE.md`.
+
+### 1) 매 투구마다 타자 등장 연출(walkup) 재실행 — 근본 원인·수정
+- 31차 `walkupOnAtBat()` 이 `beginAtBat()` 끝에서 무조건 등장 연출을 시작한다. 그런데 `beginAtBat()` 은 **새 타석**(`afterPlay` — `game-loop.js:85~106` · `beginHalf` — `gameplay-sim.js:493~520` · RTTS 하이라이트 진입 — `rtts-chance-highlight.js:105/107/255/524`) 뿐 아니라 **같은 타석의 다음 투구**(볼 `resolveBall` — `gameplay-sim.js:1713` · 스트라이크 `resolveStrike` — `gameplay-sim.js:1677` · 파울 `resolveFoulBallInPlay` — `fielding-play.js:1558`)에서도 호출돼서, 투구 1개마다 `walkup`(in 1.55s)이 다시 떴다(S.phase="walkup" → 시뮬 정지 → 같은 타자가 다시 더그아웃에서 걸어옴).
+- 수정:
+  - `beginAtBat(sameAtBat)` — 같은 타석 재개 호출 3곳을 `beginAtBat(true)` 로 변경(볼·스트라이크·파울). `beginAtBat` 끝의 `walkupOnAtBat()` 호출은 `!sameAtBat` 일 때만.
+  - `walkupOnAtBat()` 방어 가드: `S.balls !== 0 || S.strikes !== 0` 이면 `return false` (새 타석은 항상 0-0 — `afterPlay`/`endPlay`/`startWalk`/삼진/`beginHalf` 모두 0-0 리셋).
+  - 새 타석(아웃·안타·볼넷·삼진·이닝 교대, 투수 모드 아웃 시 퇴장→등장)에서는 기존과 똑같이 등장 연출 1회.
+
+### 2) 투수 투구 모션 정지 — 근본 원인·수정
+- 33차 `pitchPreviewParams()` (`engine/gameplay-sim.js:75~93`) 이 홈 투수의 시그니처 투구폼이 활성(기본 아님)이면 `pitcherReleasePoint()` 를 불렀고, `pitcherReleasePoint()` (`engine/scene-sync.js:453~470`) 는 **라이브 `RIGS.pitcher` 에 `posePitcher(rig, PITCH_RELEASE_A)` 를 실행**(자세 덮어쓰기)한 뒤 `rig.pitchHand` 를 읽었다.
+- 그런데 `pitchPreviewParams()` 는 렌더 경로에서 매 프레임 불린다 — `syncOverlays` (`scene-sync.js:1110`, `syncEngine` 안에서 `syncPitcher` **뒤** · 모든 모드·단계) 와 `drawFxOverlay` (`scene-sync.js:1614`, `render()` 의 `syncEngine` 뒤 · aim/gauge/windup). 그래서 투수 리그의 마지막 자세는 항상 릴리스(a=0.80)로 덮여 `S.pitchAnim` 이 0→0.8→1.3 으로 흘러도 화면은 릴리스 자세로 고정(와인드업·레그리프트·릴리스·팔로우스루 0).
+- 활성 폼을 가진 홈 투수가 있을 때만 발생(커리어 KBO 구단 투수 — 곽빈/안우진/신민혁/조병현/원태인/김택연/네일/올러/박영현/구창모/김재윤/고영표 — 또는 허브에서 폼을 고른 내 커리어 투수). 고교·MLB·'바로 한 판' 가상 투수는 기본 폼(active:false)이라 무영향.
+- 수정:
+  - `engine/poses-anim.js`: **`pitcherReleaseHand(form)`** 추가 — `posePitcher` 와 같은 키·시그니처 델타·순서(Euler(lean, torsoYaw, roll, "YXZ") × (어깨 0.170,0.462,0 + 팔 벡터))로 릴리스 순간 손의 로컬 좌표만 순수 계산(리그 노드 무변경).
+  - `engine/scene-sync.js` `pitcherReleasePoint(form?)`: `pitcherReleaseHand` 로 계산. 인자를 생략하면 현재 마운드 투수(수비팀) 폼. `posePitcher` 호출 제거(부작용 0).
+  - `engine/gameplay-sim.js` `pitchPreviewParams`: `pitcherReleasePoint(hf)` 로 홈 투수 폼을 직접 넘김.
+  - `engine/scene-sync.js` `syncOverlays`: `pitchPreviewParams` 호출을 `aimOn` 일 때만(사용하지 않을 때 호출 0).
+  - 검증: 5종 폼 + 대표 선수(신민혁·곽빈·원태인·고영표·류현진) 릴리스 좌표가 수정 전 `signature33.releaseOf` 와 소수점 4자리까지 동일.
+
+### 3) 수비(RTTS)에서 REPLAY 차단
+- `engine/present.js` `replayTrigger`: `S.mode === "rtts"` 이면 `return false` · `replayCaptureHR`: `S.mode === "rtts"` 이면 클립 보관 안 함. → 수비 플레이에서 홈런·다이빙·접전이 나와도 ● REPLAY 0회. 타자 모드(`bat`)·투수 모드(`pitch`)·커리어 내 타석 하이라이트(`hlEnterBatting` 이 `S.mode="bat"` 전환)는 기존 그대로.
+
+- 검증: `python3 /workspace/tmp/task34/verify34.py` (같은 타석 볼·스트라이크·파울 3구 연속 walkup 재발 0 · 새 타석 walkup 1회 · bat/pitch 모드 × default/top/overhand/low3q/submarine 투구 프레임별 anim·관절 변위 · RTTS 수비 replay 0회 · 회귀 verify17_fly 0 FAIL · 3뷰포트 · pageerrors 0) · 스크린샷 `/workspace/tmp/task34/shots/`.
+
+## 24. 35차 — 긴급 핫픽스: 주자가 베이스에 먼저 도착했는데 송구 도착 시 아웃되던 버그 (v0.33)
+
+> 작업 전 백업: git 태그 `v0.32-stable`(6c26f18) 그대로 보존 · 작업 후 `/workspace/backups/baseball-3d_35th_stable`. 수정 범위: `engine/fielding-play.js`(`beginThrow` 타자주자 ETA 판정 2곳) · `data/patch-notes.js` · `index.html` · `ARCHITECTURE.md`.
+
+### 근본 원인 — `engine/fielding-play.js` `beginThrow()`
+- 유진님 제보: `"1루 주자가 2루 잘 갔는데 송구 했더니만 아웃 되는 버그있음"` (라이브 v0.32 · `6c26f18`).
+- 재현(결정론 시드 · 타자/수비 AI 모드 · RTTS 유격수에서 AI 외야수 처리): 1루 주자 + 깊은 갭 타구(공이 굴러 `depth ≥ 80m` → `goOnHit` 이 1루 주자 `dest=3`(3루 도전) · 타자주자 `dest=2`(2루 도전) 로 세팅) → 외야수가 공을 잡는 순간 `beginThrow` 의 3루 ETA 루프(`fielding-play.js:601~618`)가 1루 주자를 "3루는 무리"로 보고 `dest=2` 로 되돌림(2루로 복귀·안착) → 그런데 바로 아래 타자주자 2루 ETA 판정의 진입 조건
+  `brIsLead = br && !S.runners.some((r) => ... r.dest >= br.dest && r.cur < r.dest)` 가 **`>=`** 라서, 같은 2루로 향하는 1루 주자(dest 2 · cur 1) 때문에 `brIsLead=false` → **타자주자의 2루 ETA 판정(1루로 복귀)이 통째로 건너뛰어짐** → 타자주자가 `dest=2` 로 남음 → 외야수가 (복귀한 1루 주자/타자주자 중) 2루로 송구 → `resolveThrowArrival` 의 `list(dest === 2)` 에 1루 주자(hold·cur 2 = safeRunner)와 타자주자(cur 1 < 2 = **outRunner**)가 함께 들어가, **2루에 안착한 1루 주자가 있는데도 타자주자가 '2루 송구 아웃'으로 오판**되고 아웃카운트가 +1 됐다. 같은 상태에서 타자주자가 2루 ETA 승부를 이기면(eta2B ≤ 송구 ETA) 둘 다 2루에 hold 로 남아 **같은 베이스에 두 주자**가 겹치기도 했다(랜덤 160타구 중 4건).
+- 확인: `beginThrow` 가 아니라 `resolveThrowArrival` 자체의 `cur < tb` 판정은 정상 — 이미 `cur === tb · state === hold` 로 안착한 주자는 `safeRunner` 로 분류되어 절대 `outRunner` 가 되지 않는다(1루/2루/3루/홈 공통). 문제는 **같은 베이스 목적지 `dest` 를 가진 앞선 주자 때문에 타자주자가 2루로 진루한 채 남는 것**.
+
+### 수정 (최소 2곳 · `beginThrow` 안에서만)
+1. `brIsLead` 조건 `r.dest >= br.dest` → **`r.dest > br.dest`** — `brIsLead` 의 의도(앞선 주자가 *더 먼* 베이스인 3루·홈으로 뛸 때만 송구가 그쪽으로 가니 타자주자 2루는 승부 대상이 아니라는 예외)대로 되돌림. 같은 베이스(dest 동일)면 예외를 적용하지 않고 타자주자 2루 ETA 판정이 정상 작동.
+2. 같은 목적지 복귀 캡 추가 — `br.state === "run" && br.dest > 1 && br.cur < br.dest` 이고 다른 활성 주자 중 `dest === br.dest` 인 주자가 있으면 타자주자는 그 베이스로 더 진루하지 않는다(`br.dest = Math.max(1, br.cur)` · `cur ≥ 1` 이면 `state = "retreat"`). ①의 ETA 승부에서 타자주자가 이기는 경우에도 같은 베이스 겹침·오판 0.
+
+### 검증 — `python3 /workspace/tmp/task35/verify35.py`
+- ① 1루 주자 2루 선착 → 2루 송구 도착 = **세이프(아웃 +0 · 주자 2루 유지)**: AI 수비 · RTTS 수비(SS/2B/3B/OF) · 정밀 송구 늦은 타이밍(×0.19 슬로우 조준 후 확정) · 원바운드 송구(32차 `throwBounce`) · 병살 피벗(`rttsPivot`) 전부.
+- ② 반대로 공이 먼저 도착 → 정상 **아웃(+1)** (1루 주자 2루 · 타자주자 1루 · 2루 주자 3루 · 3루 주자 홈).
+- ③ 1루/2루/3루/홈 **전 베이스 양방향**(AI 수비 + RTTS 수비).
+- ④ 제보 시나리오 회귀: 깊은 갭 타구에서 1루 주자 2루 안착 + AI 2루 송구 → **아웃 0 · "세이프! 2루 세이프"** · 타자주자 1루 복귀(dest 1). 랜덤 40타구(깊은 타구) + 전체 베이스 구성 160타구 스윕 → **오판 0 · 같은 베이스 충돌 0**.
+- ⑤ 회귀: `verify17_fly.py` 0 FAIL · `esprima` 0 · `scope_check` 0 · `pageerrors 0` / `consoleErrors 0`. 패치노트 v0.33 · `index.html` v0.33.
+
+## 25. 36차 — 수비 난이도 한 단계 완화: 고교·KBO·MLB 전체 + 정밀 송구 조준 여유 (v0.34)
+
+> 작업 전 백업: git 태그 `v0.33-stable`(056490c) 그대로 보존 · 작업 후 `/workspace/backups/baseball-3d_36th_stable`. 수정 범위: `engine/rtts-defense.js`(`RTTS_DEF_TUNE` 3개 행 · `PRECISE_THROW_TS` · 주석) · `engine/scene-sync.js`(존 폴백 기본값만 KBO 신값으로) · `data/patch-notes.js` · `index.html` · `ARCHITECTURE.md`.
+
+### 유진님 요청
+- `"수비 어렵대 수비 조금 더 쉽게 해주셈"` (2026-12-30 13:04 · 라이브 v0.33 `056490c`).
+- 18차에서 제거한 유령 자동 끌어당김(`rttsAssistTarget() → null`)은 되살리지 않는다. 난이도는 오직 단일 테이블 `RTTS_DEF_TUNE` + `PRECISE_THROW_TS` 로만 완화한다.
+
+### 변경 전 → 후 (`engine/rtts-defense.js` `RTTS_DEF_TUNE`)
+| 항목 | 고교 이전 → 이후 | KBO 이전 → 이후 | MLB 이전 → 이후 |
+|---|---|---|---|
+| `catchR` 포구 반경(m) | 1.55 → **1.90** | 1.20 → **1.55** | 1.00 → **1.28** |
+| `foulCatchR` 파울 반경(m) | 1.40 → **1.75** | 1.10 → **1.42** | 0.92 → **1.18** |
+| `diveAirR` 다이빙 공중(m) | 2.85 → **3.25** | 2.60 → **2.95** | 2.40 → **2.70** |
+| `diveGroundR` 다이빙 땅볼(m) | 2.70 → **3.10** | 2.45 → **2.80** | 2.25 → **2.55** |
+| `aimDur` 조준 시간(s) | 1.65 → **2.00** | 1.25 → **1.55** | 0.95 → **1.20** |
+| `perfect` 골드 존 | 0.30 → **0.38** | 0.24 → **0.32** | 0.18 → **0.25** |
+| `good` GOOD 존 | 0.68 → **0.76** | 0.60 → **0.68** | 0.52 → **0.60** |
+| `ok` OK 존 | 0.96 → **1.02** | 0.88 → **0.95** | 0.82 → **0.88** |
+| `aimSpeed` 조준 감도 | 1.05 → **0.95** | 1.28 → **1.12** | 1.50 → **1.32** |
+| `startR0`~`startR1` 시작 반경 | 0.72~0.88 → **0.58~0.76** | 0.76~0.90 → **0.64~0.80** | 0.78~0.94 → **0.70~0.86** |
+| `PRECISE_THROW_TS` 슬로우 | ×0.19 → **×0.16** (전 리그 공통) | | |
+
+- 고교(쉬움) > KBO(보통 · '바로 한 판' 기본값) > MLB(어려움) 단계 단조 유지. 자동 발사는 폐지 상태 그대로(늦게 맞추면 주자가 계속 달려 세이프).
+- 3D 타깃 존(`syncAimZone` → `Z.ok` · `Z.perfect`), 2D 연속 색(`aimColStops` → `T.perfect/good/ok`), 등급 판정(`rttsAimGradeOf` → `T.*`), 레티클 안내는 모두 `rttsDefenseTuning()` 을 그대로 읽는다. `scene-sync.js` 의 폴백 리터럴 2곳(함수 미정의 시에만 쓰임)만 KBO 신값(0.32/0.68/0.95)으로 맞췄다.
+
+### 검증 — `python3 /workspace/tmp/task36/verify36.py`
+- ① 정적: esprima 전 .js 0 · scope_check 0 · 패치노트 v0.34 최상단(v0.33 latest 해제) · `index.html` v0.34 · 소스 불변식(`PRECISE_THROW_TS = 0.16`, `RTTS_DEF_TUNE` 3행 수치, `rttsAssistTarget` null, 기상 0.96s).
+- ② 튜닝: hs/kbo/mlb/quick 11개 필드 실측 일치 · 단조 · quick == KBO · tier 라벨 · assist null · 다이빙 기상 0.96s.
+- ③ 실제 포구 반경 경계 실측(`rttsTryField`): 일반/파울/다이빙 공중/땅볼/다이빙 땅볼 × 4모드 = 경계 ±0.03m.
+- ④ 정밀 송구: 조준 시간·시작 반경·조준 감도·존 등급 경계 실측, 조준 중 `timeScale === 0.16`, 자동 발사 없음(시간 경과 후에도 조준 유지), 수동 확정 시 정상 송구.
+- ⑤ 3D 존/레티클 픽셀: 골드/GOOD/OK 링 반경이 새 존 경계와 일치(고교 vs MLB 차이 확인).
+- ⑥ 회귀: `verify35.py` 0 FAIL(2루 선착 세이프) · `verify17_fly.py` 0 FAIL · pageerrors 0 / consoleErrors 0 · 스크린샷 저장.
+
+## 26. 37차 — 정밀 송구 상하 반전 수정 · 3D 타깃 존 대폭 확대 (v0.35)
+
+> 작업 전 백업: git 태그 `v0.34-stable`(5ac6069) 그대로 보존 · 작업 후 `/workspace/backups/baseball-3d_37th_stable`. 수정 범위: `engine/scene-sync.js`(`syncAimZone`) · `engine/rtts-defense.js`(`rttsAimRmax` · `rttsAimZoneFrame` Rw 캡) · `data/patch-notes.js` · `index.html` · `ARCHITECTURE.md`.
+
+### 유진님 제보
+- `"그 정밀송구 왜 상하 대칭에대가 존나 작아서 안보여"` (2026-12-30 13:45 · 라이브 v0.34 `5ac6069`).
+
+### 근본 원인 3건
+1. **상하 반전 — `engine/scene-sync.js` `syncAimZone()` 조준점 3D 위치**
+   - 조준 입력 `rttsAimVec()` 은 화면 기준 2D 좌표(`ix +오른쪽 · iy +아래쪽` · `W/↑ = iy -1 · S/↓ = iy +1 · D/→ = ix +1 · A/← = ix -1`, 조이스틱 `S.rttsJoy.x/y` 도 화면 오른쪽/아래쪽 +, `rttsAimPointer` 도 `clientY - sy`).
+   - 그런데 `rttsAimZoneFrame()` 의 `uv` 는 `projectToScreen(C + uv)` 가 `sy` 보다 작으면(화면 위) 그대로인 **화면 위 벡터**다. `syncAimZone()` 이 조준점을 `C + rv*ax*Rw + uv*ay*Rw` 로 계산해 **위로 밀면(ay -) 조준점이 화면 아래로, 아래로 밀면 위로** 움직였다.
+   - 수정: `C + rv*ax*Rw − uv*ay*Rw` (세 성분 모두 `- fr.uv * am.ay * fr.Rw`). 포인터도 같은 식을 쓰므로 함께 정상화(가리키는 곳 = 조준점).
+2. **3D 타깃 존이 너무 작음 — `engine/rtts-defense.js` `rttsAimRmax()` · `rttsAimZoneFrame()` 의 `Rw` 상한**
+   - `rttsAimRmax() = 64 * clamp(min(W,H)/620, 0.82, 1.35)` → 모바일 390 52.5px · 데스크톱 1280×720 74.3px.
+   - 게다가 `Rw = clamp(Rpx/pxPerM, 0.40, 1.65)` 가 원거리 송구에서 세계 반지름을 1.65m 로 자르는 바람에 실제 화면 반경은 SS→1B 에서 모바일 세로 39.4px · 가로 19.3px · 데스크톱 37.0px, (SS→Home 34.5m) 36.0/17.6/33.8px 로 줄어 점처럼 보였다.
+   - 수정: `rttsAimRmax() = clamp(min(W,H) * 0.22, 82, 140)` → 모바일 세로·가로 390 **85.8px**(짧은 변의 22%) · 데스크톱 1280×720 **140px**. `Rw` 상한 **1.65 → 26m** (존 메시는 `depthTest:false` 가산 오버레이라 세계 크기가 커도 화면에는 같은 크기로 그려진다).
+   - 조준점 `dotR = clamp(Rw*0.085, 0.04, 0.28)` → `Math.max(0.04, Rw*0.085)` (상한 0.28 이 원거리에서 조준점을 3px 로 줄이던 것 제거 — 화면 반경 `0.085×Rpx` ≈ 7~12px 일정).
+   - 커진 면적에 맞춰 `disc` 불투명도 0.10/0.14 → **0.08/0.11**(+0.04 pulse) · `goldDisc` 0.30/0.52 → **0.24/0.38**(+0.12 pulse) 로 살짝 낮춰 화면이 하얗게 타지 않게 함(링·테두리 불투명도는 그대로).
+3. **3D 존 가로 찌그러짐 — `syncAimZone()` `makeBasis(rv, uv, nv)` 반사 기저**
+   - 시뮬 좌표는 `worldGroup.scale.x = -1` 미러 때문에 수치상 왼손계: `rv × uv = -nv` → `makeBasis(rv, uv, nv)` 는 det=-1(반사) 행렬이고 `Quaternion.setFromRotationMatrix()` 가 잘못된 회전을 만들었다. 그래서 3D 존이 **가로로 눌린 타원**으로 보였다(실측: 2루행 rx 47.4 vs ry 77.2px · 1루행 rx 16.3 vs ry 38.3px).
+   - 수정: 제3축을 `-nv` 로 뒤집어 `makeBasis(rv, uv, -nv)` (det=+1 정상 회전). 링·원판은 `DoubleSide` 라 법선 부호는 무관하고 평면은 `rv-uv` 그대로.
+
+### 변경 전 → 후 (실측 화면 반경, 3D 메시 투영 rx×ry)
+| 송구 | 390×844 세로 | 844×390 가로 | 1280×720 데스크톱 |
+|---|---|---|---|
+| SS→1B (v0.34) | rx 39.4 (Rpx 39.4) | rx 19.3 | rx 37.0 |
+| SS→1B (v0.35) | **rx 86.4 · ry 88.9** | **rx 86.6 · ry 88.8** | **rx 141.1 · ry 144.9** |
+| 3B→1B (v0.35) | rx 86.3 · ry 88.8 | rx 86.5 · ry 88.8 | rx 141.0 · ry 144.8 |
+| CF→Home (v0.35) | rx 86.1 · ry 88.6 | rx 86.2 · ry 88.5 | rx 140.6 · ry 144.4 |
+
+### 방향 실측 (SS→1B · KBO · 0.2초 입력 후 조준점 `projectToScreen` 이동, 1280×720)
+| 입력 (3뷰포트 공통 방향) | 390×844 Δx / Δy | 844×390 Δx / Δy | 1280×720 Δx / Δy | 판정 |
+|---|---|---|---|---|
+| W / ↑ / 조이스틱 위 | +0.22 / **−19.93** | −0.10 / **−19.88** | +0.18 / **−32.50** | 위 ✓ |
+| S / ↓ / 조이스틱 아래 | −0.22 / **+19.89** | +0.10 / **+19.92** | −0.18 / **+32.44** | 아래 ✓ |
+| A / ← / 조이스틱 왼쪽 | **−19.44** / 0.00 | **−19.55** / 0.00 | **−31.85** / 0.00 | 왼쪽 ✓ |
+| D / → / 조이스틱 오른쪽 | **+19.24** / 0.00 | **+19.14** / 0.00 | **+31.28** / 0.00 | 오른쪽 ✓ |
+
+- 3뷰포트 × 12입력 = 36건 전수 일치 · **상하 반전 0건**. 포인터: 존 중심 +0.5R/+0.35R 지점을 가리키면 조준점도 그 지점(±3px)으로 이동.
+- HUD·하단 버튼(3루/2루/1루/홈/다이빙/조이스틱)·안내 pill 겹침 0 · 화면 밖 잘림 0 (9조합 전수) · pageerrors 0 / consoleErrors 0.
+
+### 검증 — `python3 /workspace/tmp/task37/verify37.py`
+- ① 정적: esprima 0 · scope_check 0 · 패치노트 v0.35 최상단(v0.34 latest 해제) · `index.html` v0.35 · 소스 불변식(36차 `RTTS_DEF_TUNE` 3행 · `PRECISE_THROW_TS 0.16` · `rttsAssistTarget` null · 시그니처 폼 · 송구 8종 · 스파크 0 · 34/35차 유지).
+- ② 방향: 키보드 8입력 + 조이스틱 4입력 × 3뷰포트 36건 + 포인터 2건 — 화면 투영 이동 방향 100% 일치(상하 반전 0).
+- ③ 크기: SS→1B · 3B→1B · CF→Home × 3뷰포트 9조합 실측 `Rpx` = `rttsAimRmax()` · 메시 투영 rx/ry 둥근 원 비율 0.94~1.07 · 화면 안 · HUD 겹침 0 · pill 겹침 0.
+- ④ 회귀: 36차 튜닝 11개 수치 · 실제 포구 경계(±0.03m) · `rttsAssistTarget() === null` · 자동 발사 없음 · 수동 확정 → `verify36_adapted37.py` PASS 79 · FAIL 0 · `verify17_fly.py` FAILS 0.
+- 결과: `verify37.py` **PASS 162 · FAIL 0** · 링 픽셀 밝기(반경 Rpx 원 254/251/252 vs 바깥 1.16R 102/94/97).
+- ⑤ 스크린샷: `/workspace/tmp/task37/shots/aim37_mobile_port_390.png` · `aim37_mobile_land_844.png` · `aim37_ss_1b_1280.png` (링 픽셀 밝기로 실제 그려진 반경 확인).
+
+## 27. 38차 — 정밀 송구 3D 타깃 존 구간별 색상 구분 (v0.36)
+
+> 작업 전 백업: git 태그 `v0.35-stable`(3eae3c8) 그대로 보존 · 작업 후 `/workspace/backups/baseball-3d_38th_stable`. 수정 범위: `engine/objects-camera.js`(`buildAimZone3D`) · `engine/scene-sync.js`(`syncAimZone` · `aimZoneShape` · `aimSetHex` · `AIM_GRADE_*` · 안내 pill) · `data/patch-notes.js` · `index.html` · `ARCHITECTURE.md`.
+
+### 유진님 제보
+- `"그 구간을 색깔로 구별할 수 있게 해줘"` (2026-12-30 14:13 · 라이브 v0.35 `3eae3c8`).
+- 37차 스크린샷(`tmp/task37/shots/aim37_ss_1b_1280.png`)에서는 3D 타깃 존의 모든 링·원판이 `AdditiveBlending` 하얀/연노랑 톤으로 겹쳐 `PERFECT / GOOD / OK / MISS` 경계가 한눈에 구분되지 않았다.
+
+### 변경 내용
+1. **구간별 색상 분리 (MLB The Show 스타일)** — `engine/objects-camera.js` `buildAimZone3D()` · `engine/scene-sync.js` `syncAimZone()` / `aimZoneShape()`
+   - **PERFECT (0 ~ `T.perfect`)**: 선명한 초록 원판 `#22c55e` + 진한 초록 테두리 링 `#15803d`(0.86~1.0 × `T.perfect`)
+   - **GOOD (`T.perfect` ~ `T.good`)**: 노랑 도넛 띠 `#facc15`(`RingGeometry(T.perfect/T.good, 1)`) + 노랑 테두리 링 `#facc15`(0.92~1.0 × `T.good`)
+   - **OK (`T.good` ~ `T.ok`)**: 주황 도넛 띠 `#f97316`(`RingGeometry(T.good/T.ok, 1)`) + 주황 테두리 링 `#f97316`(0.94~1.0 × `T.ok`)
+   - **MISS (`T.ok` 바깥)**: 조준점 · 맨 바깥 외곽 테두리 링 · 앵커 빔 · 바닥 링이 즉시 빨강 `#ef4444`(외곽 링 opacity 0.72~1.0 펄스)
+   - 모든 구간 메시는 단위 반경(1) 지오메트리 + `scale = T.perfect / T.good / T.ok` — 리그별 `rttsDefenseTuning()` 값(고교 0.38/0.76/1.02 · KBO 0.32/0.68/0.95 · MLB 0.25/0.60/0.88)을 그대로 따라가고, 리그가 바뀔 때만 `aimZoneShape()` 가 도넛 띠 지오메트리를 재생성한다(`shapeKey` 캐시).
+   - 어두운 반투명 받침(`backing`, `#06121f`, 0.34)을 깔아 잔디는 비치면서도 초록·노랑·주황이 또렷하게 보이게 함. 메시는 받침 1 + 원판 1 + 띠 2 + 링 3 = 6개 추가(전부 저폴리, 조준 중에만 visible → 평시 드로우콜 0).
+2. **하얗게 타는 눈부심 제거** — 존 원판·도넛 띠·테두리·조준점을 `AdditiveBlending` → **`NormalBlending`** 반투명(채움 0.64~0.82 · 테두리 0.85~1.0 · 조준점 1.0)으로 변경. 앵커 빔·바닥 링만 가산 유지.
+3. **조준점 = 현재 구간 색 + 흰 테두리** — `dot`(`#4ade80` PERFECT · `#fde047` GOOD · `#fb923c` OK · `#ef4444` MISS) + `dotRing` 흰색 0.95(조준점 반지름의 1.05~1.30배로 조여 "테두리"답게).
+4. **레거시 sRGB 출력 색 보정** — 이 엔진은 three r128 + `renderer.outputEncoding = sRGBEncoding`(레거시 컬러 관리)이라 `color.setHex()` 를 그대로 넣으면 화면에서 더 밝고 파스텔톤으로 뜬다(이전 빨강 `#ef4444` 가 (240,140,138) 핑크로 보이던 원인). `aimSetHex()` / `mkMat` 에서 `color.convertSRGBToLinear()` 를 적용해 의도한 sRGB 팔레트가 화면에 그대로 나오게 했다.
+5. **하단 안내 pill 연동** — `drawFxOverlay()` 의 정밀 송구 안내 pill 이 `PERFECT · → 1루 · 가운데 맞추고 탭/클릭/Space` 처럼 현재 구간 이름을 표시하고 글자·테두리 색이 현재 구간 색(`#22c55e/#facc15/#f97316/#ef4444`)을 따라간다(겹침 0 유지).
+
+### 실측 (38차, KBO · `rttsAimRmax()` 37차 그대로)
+| 항목 | 모바일 390×844 | 모바일 844×390 | 데스크톱 1280×720 |
+|---|---|---|---|
+| Rpx | 85.8 | 85.8 | 140.0 |
+| 외곽 링(`T.ok` 0.95) 투영 rx × ry | 82.1 × 84.5 | 82.2 × 84.4 | 134.0 × 137.7 |
+| PERFECT 링 rx | 27.6 | 27.6 | 45.1 |
+| GOOD 링 rx | 58.7 | 58.8 | 95.9 |
+| 안내 pill 폭 / 존 간격 | 224px / 19.1px | 224px / 19.2px | 245px / 22.7px |
+| HUD·하단 버튼·pill 겹침 | 0 | 0 | 0 |
+
+### 픽셀 RGB 실측 (`aim38_*` 스크린샷, 96점 원형 중앙값)
+| 구간(샘플 반지름) | aim38_perfect_1280.png | aim38_mobile_390.png |
+|---|---|---|
+| PERFECT 초록 원판 (0.16/0.24 R) | (42, 175, 89) | (40, 173, 88) |
+| GOOD 노랑 띠 (0.50 R) | (184, 160, 34) | (190, 156, 36) |
+| OK 주황 띠 (0.815 R) | (183, 101, 35) | (184, 100, 35) |
+| OK 주황 테두리 링 (0.92 R) | (202, 106, 30) | (226, 110, 26) |
+| PERFECT 테두리 링 (0.298 R) | (21, 127, 60) | (21, 127, 60) |
+| 색 분리 유클리드 | 초록-노랑 153 · 노랑-주황 59 · 주황-초록 168 | 초록-노랑 160 · 노랑-주황 56 · 주황-초록 170 |
+| 바깥 1.16R (잔디) | (64, 72, 73) | (72, 102, 79) |
+| aim38_miss_1280.png | — | — |
+| MISS 조준점 | (226, 65, 65) | — |
+| MISS 외곽 테두리 링 (0.92 R) | (206, 88, 43) | — |
+| MISS 중앙 초록 유지 (0.16 R) | (40, 153, 84) | — |
+| 조준점 흰 테두리 | (233, 233, 233) | — |
+
+- 구간 채움 최대 채널 ≤ 215(노랑 R 184~190) → 가산 하얗게 타던 눈부심 0. `miss` 에서 외곽 테두리·조준점이 빨강으로 즉시 전환.
+
+### 검증 — `python3 /workspace/tmp/task38/verify38.py`
+- ① 정적: esprima 0 · scope_check 0 · 패치노트 v0.36 최상단(v0.35 latest 해제) · `index.html` v0.36 · `ARCHITECTURE.md` 27장 · 소스 불변식(37차 상하 반전 식 `- fr.uv * am.ay` · `makeBasis(rv, uv, -nv)` · `rttsAimRmax()` · `Rw` 상한 26m · `dotR` 상한 제거 · 36차 `RTTS_DEF_TUNE` 3행 · `PRECISE_THROW_TS 0.16` · `rttsAssistTarget` null · 시그니처 폼 · 송구 8종 · 스파크 0 · 34/35차 유지).
+- ② 방향 회귀: 키보드 8입력 + 조이스틱 4입력 × 3뷰포트 36건 + 포인터 — 상하 반전 0건.
+- ③ 구간 색: 고교/KBO/MLB × PERFECT/GOOD/OK/MISS = 12조합 — 등급 일치 · 메시 스케일 `T.perfect/T.good/T.ok` · 도넛 띠 비율 · 전부 `NormalBlending`(1) · 조준점 색 `#4ade80/#fde047/#fb923c/#ef4444` · 흰 테두리 · MISS 외곽 링/빔/바닥 링 빨강 · 조준 취소 후 숨김 · 리그 전환 시 재빌드.
+- ④ 크기: SS→1B · 3B→1B · CF→Home × 3뷰포트 9조합 — `Rpx` 37차 값 유지 · 경계 링 투영 = `T.ok × Rpx` · 둥근 원 비율 0.94~1.07 · 잘림 0 · HUD/하단 버튼/pill 겹침 0.
+- ⑤ 픽셀 RGB 실측: `aim38_perfect_1280.png` · `aim38_miss_1280.png` · `aim38_mobile_390.png` — 위 표.
+- ⑥ 회귀: 36차 튜닝 11개 수치 · 실제 포구 경계(±0.03m) · `rttsAssistTarget() === null` · 자동 발사 없음 · 수동 확정 → `verify38.py` **PASS 294 · FAIL 0** · pageerrors 0 / consoleErrors 0.
+- ⑦ 스크린샷: `/workspace/tmp/task38/shots/aim38_perfect_1280.png` · `aim38_miss_1280.png` · `aim38_mobile_390.png`.

@@ -1,0 +1,583 @@
+<!doctype html>
+<html lang="ko" data-wide>
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover" />
+<meta name="theme-color" content="#061320" />
+<title>3D 프로야구</title>
+<!-- 전체 CSS: assets/styles.css (역할별 8블록) -->
+<link rel="stylesheet" href="assets/styles.css" />
+</head>
+<body>
+<div id="app">
+  <canvas id="game"></canvas>
+  <canvas id="fx"></canvas>
+  <div class="top-shade"></div>
+  <div class="vignette"></div>
+
+  <div class="top-ui">
+    <div class="top-row">
+      <div class="scorebug" id="scorebug">
+        <div class="sb-side home"><span class="sb-chip home"></span><span class="sb-name">LIONS</span></div>
+        <div class="sb-num" id="score-home">0</div>
+        <div class="sb-inn">
+          <div class="sb-inn-main" id="inning-main">1회 말 ▼</div>
+          <div class="sb-inn-sub" id="inning-sub">공격</div>
+        </div>
+        <div class="sb-num" id="score-away">0</div>
+        <div class="sb-side away"><span class="sb-name">EAGLES</span><span class="sb-chip away"></span></div>
+      </div>
+      <div class="mode-tabs" id="mode-tabs">
+        <button class="mode-btn active" data-mode="bat">타자</button>
+        <button class="mode-btn" data-mode="pitch">투수</button>
+        <button class="mode-btn rtts-tab" data-mode="rtts">수비 (RTTS)</button>
+      </div>
+      <button class="icon-btn pause-btn" id="pause-toggle" aria-label="일시정지">⏸️</button>
+      <button class="icon-btn" id="sound-toggle" aria-label="소리 전환">🔊</button>
+    </div>
+
+    <div class="status-row">
+      <div class="status-card">
+        <div class="bso-line">
+          <span class="lbl b">B</span><i class="dot b" id="bd0"></i><i class="dot b" id="bd1"></i><i class="dot b" id="bd2"></i>
+          <span class="lbl s">S</span><i class="dot s" id="sd0"></i><i class="dot s" id="sd1"></i>
+          <span class="lbl o">O</span><i class="dot o" id="od0"></i><i class="dot o" id="od1"></i>
+          <span class="pitch-badge" id="pitch-badge">투수 와인드업</span>
+        </div>
+        <div class="matchup" id="matchup-line"></div>
+      </div>
+      <div class="diamond-card">
+        <div class="diamond">
+          <i class="base b2" id="base2"></i>
+          <i class="base b1" id="base1"></i>
+          <i class="base b3" id="base3"></i>
+          <i class="home-plate"></i>
+        </div>
+      </div>
+      <button class="home-btn" id="home-btn" aria-label="메인 화면"><i>🏠</i>홈</button>
+    </div>
+
+    <div class="top-extra" id="top-extra">
+
+    <div class="career-bar hidden" id="career-bar">
+      <span class="cb-league" id="cb-league">고교</span>
+      <span class="cb-name" id="cb-name">SS 박선우</span>
+      <span class="cb-prog" id="cb-prog">시즌 1/3경기</span>
+    </div>
+
+    <div class="hl-badge hidden" id="hl-badge" aria-live="polite">
+      <span class="hl-star">⭐</span>
+      <span class="hl-kind" id="hl-kind">하이라이트 경기</span>
+      <span class="hl-count" id="hl-count"></span>
+      <span class="hl-line" id="hl-line"></span>
+    </div>
+
+    <div class="ps-badge hidden" id="ps-badge" aria-live="polite">🔥 가을야구</div>
+
+    <div class="rtts-bar hidden" id="rtts-bar">
+      <div class="rtts-pos-row" id="rtts-pos-row">
+        <button class="pos-chip active" data-pos="SS">SS</button>
+        <button class="pos-chip" data-pos="2B">2B</button>
+        <button class="pos-chip" data-pos="3B">3B</button>
+        <button class="pos-chip" data-pos="1B">1B</button>
+        <button class="pos-chip" data-pos="LF">LF</button>
+        <button class="pos-chip" data-pos="CF">CF</button>
+        <button class="pos-chip" data-pos="RF">RF</button>
+        <button class="pos-chip" data-pos="P">P</button>
+        <button class="pos-chip" data-pos="C">C</button>
+      </div>
+      <div class="rtts-stat" id="rtts-stat">SS #2 박선우 · 처리 0 · 실책 0 · 병살 0</div>
+      <!-- 20차: 정밀 송구 인게임 소형 토글 · 24차: 현재 리그 수비 난이도 칩 -->
+      <div class="rtts-chips">
+        <button class="rtts-precise-chip" id="rtts-precise-toggle" type="button">🎯 정밀 송구 ON</button>
+        <span class="rtts-def-chip" id="rtts-def-chip">🧤 수비 난이도 KBO · 보통</span>
+      </div>
+    </div>
+
+    </div>
+  </div>
+
+  <button class="rtts-skip hidden" id="rtts-skip">다음 플레이 ⏭</button>
+  <div class="rtts-toast" id="rtts-toast"></div>
+  <div class="rtts-sim" id="rtts-sim"></div>
+  <!-- 20차: 커리어 모드 실시간 스텟 XP 성장 토스트 (MLB The Show RTTS Dynamic Progression 스타일) -->
+  <div class="xp-toasts" id="xp-toasts" aria-live="polite"></div>
+
+  <!-- 8차 후속: 하이라이트 스킵 전환 오버레이 (수비 화면·조작 숨김 · 점수·이닝·스킵 요약·진행률만) -->
+  <div class="hl-sim-cover" id="hl-sim-cover" aria-hidden="true">
+    <div class="hsc-card">
+      <div class="hsc-kicker">⏩ 하이라이트 스킵</div>
+      <div class="hsc-score">
+        <span class="hsc-team home" id="hsc-home">LIONS</span>
+        <span class="hsc-num" id="hsc-home-run">0</span>
+        <span class="hsc-inn" id="hsc-inn">1회초 ▲</span>
+        <span class="hsc-num" id="hsc-away-run">0</span>
+        <span class="hsc-team away" id="hsc-away">EAGLES</span>
+      </div>
+      <div class="hsc-log" id="hsc-log"></div>
+      <div class="hsc-next"><span class="hsc-arrow">⏩</span><span id="hsc-next-text">다음 하이라이트로 이동 중…</span></div>
+      <div class="hsc-prog" id="hsc-prog">타석 0/0 · 수비 0/0</div>
+    </div>
+  </div>
+
+  <div class="rtts-card" id="rtts-card" role="dialog" aria-label="RTTS 오늘의 수비 성적">
+    <div class="rtts-card-head">
+      <div class="rtts-card-title">🧤 오늘의 수비 성적<span id="rtts-card-pos">SS</span></div>
+      <button class="rtts-card-close" id="rtts-card-close" aria-label="닫기">✕</button>
+    </div>
+    <div class="rtts-card-grid">
+      <div class="rc-item"><span>처리(PO/A)</span><b id="rc-poa">0 / 0</b></div>
+      <div class="rc-item"><span>실책(E)</span><b id="rc-err">0</b></div>
+      <div class="rc-item"><span>병살(DP)</span><b id="rc-dp">0</b></div>
+      <div class="rc-item"><span>호수비</span><b id="rc-great">0</b></div>
+      <div class="rc-item"><span>도루 저지</span><b id="rc-steal">0</b></div>
+      <div class="rc-item"><span>보살</span><b id="rc-assist">0</b></div>
+      <div class="rc-item wide"><span>수비율(FPCT)</span><b id="rc-fpct">1.000</b></div>
+    </div>
+  </div>
+
+  <div class="rtts-pad hidden" id="rtts-pad">
+    <div class="rtts-joy" id="rtts-joy"><div class="rtts-joy-knob" id="rtts-joy-knob"></div></div>
+    <div class="rtts-btns">
+      <div class="rtts-throw-grid">
+        <button class="rtts-btn rtts-throw" data-base="3">3루</button>
+        <button class="rtts-btn rtts-throw" data-base="2">2루</button>
+        <button class="rtts-btn rtts-throw" data-base="1">1루</button>
+        <button class="rtts-btn rtts-throw" data-base="4">홈</button>
+      </div>
+      <button class="rtts-btn rtts-dive" id="rtts-dive">다이빙</button>
+    </div>
+  </div>
+
+  <div class="perf-tools" id="perf-tools">
+    <span class="fps-chip" id="fps-chip" title="탭: FPS 표시 전환">60 FPS</span>
+    <button class="quality-chip" id="quality-toggle" aria-label="그래픽 품질">보통</button>
+  </div>
+
+  <div class="metrics" id="metrics"></div>
+
+  <div class="callout" id="callout">
+    <div class="callout-title" id="callout-title"></div>
+    <div class="callout-sub" id="callout-sub"></div>
+  </div>
+
+  <div class="banner" id="banner">
+    <div class="banner-title" id="banner-title"></div>
+    <div class="banner-sub" id="banner-sub"></div>
+  </div>
+
+  <!-- 22차: 투구 직후 결과 배지 (구속 + 구종 + PAINT!/유인구 성공!/포수 미트 정확!) -->
+  <div class="pitch-result" id="pitch-result" aria-live="polite"></div>
+
+  <!-- 31차: 타석 등장·퇴장 중계 바 (하단 왼쪽) -->
+  <div class="walkup-bar hidden" id="walkup-bar" aria-live="polite">
+    <span class="wb-num" id="wb-num">#0</span>
+    <span class="wb-name" id="wb-name">선수</span>
+    <span class="wb-meta" id="wb-meta">타율 .000</span>
+    <span class="wb-skip">탭/Space ⏭</span>
+  </div>
+  <!-- 31차: TV 중계 스타일 REPLAY 배지 + 스킵 -->
+  <div class="replay-ui hidden" id="replay-ui">
+    <div class="replay-badge" id="replay-badge"><span class="rb-dot">●</span> REPLAY</div>
+    <button class="replay-skip" id="replay-skip" type="button">스킵 ⏭</button>
+  </div>
+
+  <div class="dock" id="dock-bat">
+    <div class="comm-wrap" id="comm-wrap">
+      <div class="comm-ticker" id="comm-ticker">
+        <span class="comm-live">LIVE</span>
+        <div class="comm-viewport"><span class="comm-text" id="comm-text">KBO 캐스터 중계 — 플레이가 시작되면 실시간으로 전해드립니다!</span></div>
+        <button class="comm-toggle" id="comm-toggle" aria-label="문자 중계 펼치기" aria-expanded="false">중계</button>
+      </div>
+      <div class="comm-panel hidden" id="comm-panel" role="log" aria-label="문자 중계 로그">
+        <div class="comm-head">
+          <span class="comm-head-title">🎙 문자 중계</span>
+          <span class="comm-pause-chip">⏸ 일시정지</span>
+          <span class="comm-head-meta" id="comm-head-meta"></span>
+          <button class="comm-close" id="comm-close" aria-label="문자 중계 닫기">✕</button>
+        </div>
+        <div class="comm-list" id="comm-list"></div>
+      </div>
+    </div>
+    <div class="dock-hint" id="bat-hint">투수 릴리스에 맞춰, 공이 존에 들어올 때 스윙!</div>
+    <button class="action-btn" id="action-btn">⚾ 스윙!</button>
+  </div>
+
+  <div class="dock hidden" id="dock-pitch">
+    <div class="pitch-grid" id="pitch-grid"></div>
+    <div class="gauge-wrap" id="gauge-wrap">
+      <div class="gauge-head"><span class="gh-early">◀ EARLY</span><span class="gh-mid">PERFECT</span><span class="gh-late">LATE ▶</span></div>
+      <div class="gauge-track">
+        <div class="gauge-zone miss left"></div>
+        <div class="gauge-zone good"></div>
+        <div class="gauge-zone great"></div>
+        <div class="gauge-zone perfect"></div>
+        <div class="gauge-zone miss right"></div>
+        <div class="gauge-center-tick"></div>
+        <div class="gauge-marker" id="gauge-marker"></div>
+      </div>
+      <div class="gauge-labels"><span>빠름</span><span class="gl-mid">골드-에메랄드 PERFECT 구간에서 탭!</span><span>느림</span></div>
+    </div>
+    <div class="dock-hint" id="pitch-hint">화면을 드래그해 코스 조준 → [투구] · 게이지 초록 구간에서 탭!</div>
+    <button class="action-btn" id="pitch-action-btn">⚾ 투구!</button>
+  </div>
+
+  <div class="pause-backdrop" id="pause-overlay">
+    <div class="pause-card">
+      <h2>⏸️ 일시정지</h2>
+      <p id="pause-sub">잠시 멈췄어요. 이어서 플레이하세요.</p>
+      <p class="pause-rtts-summary" id="pause-rtts-summary"></p>
+      <button class="primary-btn" id="pause-resume-btn">▶ 계속하기</button>
+      <div class="modal-switch">
+        <button class="ghost-btn" id="pause-restart-btn">처음으로</button>
+        <button class="ghost-btn" id="pause-bat-btn">타자</button>
+        <button class="ghost-btn" id="pause-pitch-btn">투수</button>
+        <button class="ghost-btn" id="pause-rtts-btn">수비</button>
+      </div>
+      <button class="ghost-btn" id="pause-home-btn">🏠 메인 화면으로</button>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="modal">
+    <div class="modal">
+      <h2 id="modal-title">경기 종료</h2>
+      <p id="modal-desc"></p>
+      <table class="boxscore">
+        <thead><tr><th class="bs-team">TEAM</th><th>R</th><th>H</th><th>E</th></tr></thead>
+        <tbody id="box-body"></tbody>
+      </table>
+      <div class="modal-points">포인트 <strong id="modal-points">0</strong> · 최고 <strong id="modal-best">0</strong></div>
+      <button class="primary-btn" id="retry-btn">한 판 더!</button>
+      <div class="modal-switch">
+        <button class="ghost-btn" id="modal-bat-btn">타자 모드</button>
+        <button class="ghost-btn" id="modal-pitch-btn">투수 모드</button>
+        <button class="ghost-btn" id="modal-rtts-btn">수비 (RTTS)</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 4차: 메인(타이틀) 화면 — 라이브 3D 챔피언스 필드 위 글래스 메뉴 -->
+  <div class="title-screen" id="title-screen" aria-label="메인 화면">
+    <div class="ts-brand">
+      <div class="ts-kicker"><span class="ts-live"></span>KBO BASEBALL 3D · <span id="ts-kicker-stad">광주-기아 챔피언스 필드</span></div>
+      <h1 class="ts-logo">KBO 야구 <em>3D</em></h1>
+      <div class="ts-tags"><span>고교야구</span><i>→</i><span>KBO</span><i>→</i><span>MLB</span></div>
+    </div>
+    <div class="ts-menu" id="ts-menu">
+      <button class="ts-btn primary" id="t-career-btn">
+        <span class="tb-txt"><b id="t-career-main">커리어 시작</b><small id="t-career-sub">고교야구 → KBO → MLB</small></span>
+        <span class="tb-arrow">›</span>
+      </button>
+      <button class="ts-btn" id="t-quick-btn">
+        <span class="tb-txt"><b>바로 한 판</b><small>타격 · 투구 · 수비(RTTS)</small></span>
+        <span class="tb-arrow">›</span>
+      </button>
+      <button class="ts-btn" id="t-status-btn">
+        <span class="tb-txt"><b>커리어 현황</b><small id="t-status-sub">현재 리그 · 포지션 · 승급 조건</small></span>
+        <span class="tb-arrow">›</span>
+      </button>
+      <button class="ts-btn" id="t-settings-btn">
+        <span class="tb-txt"><b>설정</b><small>그래픽 품질 · 소리 · 커리어 초기화</small></span>
+        <span class="tb-arrow">›</span>
+      </button>
+    </div>
+
+    <div class="title-panel hidden" id="title-panel">
+      <div class="tp-card">
+        <div class="tp-pane hidden" id="panel-setup">
+          <div class="tp-head"><div class="tp-title">커리어 시작</div><button class="tp-x" data-close-panel aria-label="닫기">✕</button></div>
+          <p class="tp-desc">이름과 포지션을 정하면 고교야구부터 출발합니다. 고교 → KBO → MLB, 승급 조건을 못 채우면 못 올라갑니다.</p>
+          <label class="tp-label" for="setup-name">선수 이름</label>
+          <input class="tp-input" id="setup-name" type="text" maxlength="8" placeholder="박선우" autocomplete="off" spellcheck="false" />
+          <div class="tp-label">포지션 (내 포지션 고정 수비)</div>
+          <div class="pos-grid" id="setup-pos-grid">
+            <button class="pos-pick active" data-pos="SS"><b>SS</b><small>유격수</small></button>
+            <button class="pos-pick" data-pos="2B"><b>2B</b><small>2루수</small></button>
+            <button class="pos-pick" data-pos="3B"><b>3B</b><small>3루수</small></button>
+            <button class="pos-pick" data-pos="1B"><b>1B</b><small>1루수</small></button>
+            <button class="pos-pick" data-pos="LF"><b>LF</b><small>좌익수</small></button>
+            <button class="pos-pick" data-pos="CF"><b>CF</b><small>중견수</small></button>
+            <button class="pos-pick" data-pos="RF"><b>RF</b><small>우익수</small></button>
+            <button class="pos-pick" data-pos="P"><b>P</b><small>투수</small></button>
+            <button class="pos-pick" data-pos="C"><b>C</b><small>포수</small></button>
+          </div>
+          <label class="tp-label" for="setup-club">소속 고교 <span id="setup-club-count">2026 제54회 봉황대기 104개교</span></label>
+          <select class="tp-input club-select" id="setup-club" aria-label="소속 고교 선택"></select>
+          <button class="primary-btn" id="setup-start-btn">고교야구 입단 ▶</button>
+          <div class="modal-switch"><button class="ghost-btn" data-close-panel>뒤로</button></div>
+        </div>
+
+        <div class="tp-pane hidden" id="panel-quick">
+          <div class="tp-head"><div class="tp-title">바로 한 판</div><button class="tp-x" data-close-panel aria-label="닫기">✕</button></div>
+          <p class="tp-desc">KBO 기준 밸런스(×1.00)로 바로 플레이합니다. 커리어 기록에는 들어가지 않습니다.</p>
+          <!-- 19차: KBO 10개 홈구장 프리셋 선택 (기본값: 광주-기아 챔피언스 필드) -->
+          <label class="tp-label" for="quick-stadium">구장 선택 <span id="quick-stadium-meta">광주-기아 챔피언스 필드 · 20,500석</span></label>
+          <select class="tp-input stadium-select" id="quick-stadium" aria-label="구장 선택"></select>
+          <div class="quick-list">
+            <button class="quick-btn" data-quick="bat"><span class="qb-ico">⚾</span><span><b>타격</b><small>투수를 상대로 타격</small></span></button>
+            <button class="quick-btn" data-quick="pitch"><span class="qb-ico">🧤</span><span><b>투구</b><small>마운드에서 직접 투구</small></span></button>
+            <button class="quick-btn" data-quick="rtts"><span class="qb-ico">🥎</span><span><b>수비 (RTTS)</b><small>포지션을 골라 직접 수비</small></span></button>
+          </div>
+          <div class="modal-switch"><button class="ghost-btn" data-close-panel>뒤로</button></div>
+        </div>
+
+        <div class="tp-pane hidden" id="panel-status">
+          <div class="tp-head"><div class="tp-title">커리어 현황</div><button class="tp-x" data-close-panel aria-label="닫기">✕</button></div>
+          <div id="status-body"></div>
+          <button class="primary-btn" id="status-play-btn">다음 경기 시작 ▶</button>
+          <div class="modal-switch"><button class="ghost-btn" data-close-panel>닫기</button></div>
+        </div>
+
+        <div class="tp-pane hidden" id="panel-settings">
+          <div class="tp-head"><div class="tp-title">설정</div><button class="tp-x" data-close-panel aria-label="닫기">✕</button></div>
+          <!-- 19차: 구장 선택 (타이틀 배경·바로 한 판에 즉시 적용 · 커리어 경기 중에는 홈팀 구장이 우선) -->
+          <div class="set-row">
+            <span class="set-label">구장</span>
+            <select class="tp-input stadium-select set-stadium" id="set-stadium" aria-label="구장 선택"></select>
+          </div>
+          <div class="set-row">
+            <span class="set-label">그래픽 품질</span>
+            <div class="seg-pick" id="set-quality"><button data-q="high">높음</button><button data-q="medium">보통</button><button data-q="low">낮음</button></div>
+          </div>
+          <div class="set-row">
+            <span class="set-label">소리</span>
+            <div class="seg-pick" id="set-sound"><button data-s="1">켜짐</button><button data-s="0">꺼짐</button></div>
+          </div>
+          <!-- 20차: 더쇼 스타일 정밀 송구 ON/OFF -->
+          <div class="set-row">
+            <span class="set-label">정밀 송구</span>
+            <div class="seg-pick" id="set-precise-throw"><button data-p="1">켜짐</button><button data-p="0">꺼짐</button></div>
+          </div>
+          <div class="set-row">
+            <span class="set-label">커리어 초기화</span>
+            <button class="reset-btn" id="set-reset-btn">초기화</button>
+          </div>
+          <div class="reset-confirm hidden" id="set-reset-confirm">
+            <span>커리어 기록(리그·포지션·성적)을 모두 지웁니다. 계속할까요?</span>
+            <div class="modal-switch"><button class="ghost-btn" id="set-reset-yes">초기화</button><button class="ghost-btn" id="set-reset-no">취소</button></div>
+          </div>
+          <div class="modal-switch"><button class="ghost-btn" data-close-panel>닫기</button></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 14차: 타이틀 구석 초소형 패치노트 버튼 (flex 흐름 — 메뉴 아래 오른쪽 구석) -->
+    <button class="title-patch-btn" id="title-patch-btn" type="button" aria-label="패치노트 열기"><span class="tpb-ver">v0.36</span><span class="tpb-dot">·</span>패치노트</button>
+
+    <!-- 14차: 전체 개발 히스토리 모달 (최신순 · 다크 글래스) -->
+    <div id="patch-notes-modal" role="dialog" aria-modal="true" aria-label="패치노트">
+      <div class="pn-card">
+        <div class="pn-head">
+          <div class="pn-title">패치노트<small>KBO 야구 3D · 전체 개발 히스토리 v0.1 → v0.36</small></div>
+          <button class="pn-x" id="pn-close-btn" type="button" aria-label="패치노트 닫기">✕</button>
+        </div>
+        <div class="pn-list" id="pn-list"></div>
+        <div class="pn-foot">바깥을 누르거나 ESC로 닫기</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 6차: 커리어 전용 메인 화면(허브) — 홈 / 집중 훈련 / 순위·일정 / 커뮤니티 (30차: 병역 탭 삭제·헤더 대청소) -->
+  <div class="career-hub" id="career-hub" aria-label="커리어 허브">
+    <div class="hub-shell">
+      <header class="hub-top" id="hub-top">
+        <div class="hub-id">
+          <span class="hub-club-badge" id="hub-club-badge"><i></i><b id="hub-club-short">KIA</b></span>
+          <span class="hub-name" id="hub-name">박선우</span>
+          <span class="hub-meta" id="hub-meta">SS · 19세 · 1년차</span>
+        </div>
+        <div class="hub-chips">
+          <span class="hub-chip hub-ovr">OVR <b id="hub-ovr">57</b><em id="hub-ovr-grade" class="g-d">D</em></span>
+        </div>
+        <div class="hub-actions">
+          <button class="hub-msg-btn" id="hub-msg-btn" type="button" aria-label="메시지 열기">💬 메시지<b class="hub-msg-badge hidden" id="hub-msg-badge">0</b></button>
+          <button class="hub-rot-btn" id="hub-rot-btn" type="button" aria-label="화면 가로로 회전"><span class="rb-ico" aria-hidden="true">↻</span><span class="rot-txt">가로</span></button>
+          <button class="hub-play-btn" id="hub-play-btn" type="button">⭐ 핵심 경기 시작 ▶</button>
+          <button class="hub-title-btn" id="hub-title-btn" type="button">타이틀</button>
+        </div>
+      </header>
+      <nav class="hub-tabs" id="hub-tabs" role="tablist" aria-label="커리어 허브 탭">
+        <button class="hub-tab active" id="hub-tab-home" data-tab="home" role="tab" type="button"><i class="hi">📊</i>홈 / 요약</button>
+        <button class="hub-tab" id="hub-tab-train" data-tab="train" role="tab" type="button"><i class="hi">🎯</i>집중 훈련<b class="hub-tab-badge hidden" id="hub-train-badge">2</b></button>
+        <button class="hub-tab" id="hub-tab-stand" data-tab="stand" role="tab" type="button"><i class="hi">🏆</i>순위/일정</button>
+        <button class="hub-tab" id="hub-tab-comm" data-tab="comm" role="tab" type="button"><i class="hi">💬</i>커뮤니티</button>
+      </nav>
+      <div class="hub-body" id="hub-body">
+        <section class="hub-pane active" id="hub-pane-home" data-tab="home" role="tabpanel"></section>
+        <section class="hub-pane" id="hub-pane-train" data-tab="train" role="tabpanel"></section>
+        <section class="hub-pane" id="hub-pane-stand" data-tab="stand" role="tabpanel"></section>
+        <section class="hub-pane" id="hub-pane-comm" data-tab="comm" role="tabpanel"></section>
+      </div>
+    </div>
+  </div>
+
+  <!-- 30차: 커뮤니티 게시글 본문 + 댓글창 모달 -->
+  <div class="comm-modal" id="comm-modal" role="dialog" aria-modal="true" aria-label="커뮤니티 글">
+    <div class="cm-card">
+      <div class="cm-head">
+        <span class="cm-board" id="cm-board">야갤 · 개념글</span>
+        <span class="cm-time" id="cm-time">방금 전</span>
+        <button class="cm-x" id="cm-close-btn" type="button" aria-label="닫기">✕</button>
+      </div>
+      <h3 class="cm-title" id="cm-title"></h3>
+      <div class="cm-meta" id="cm-meta"></div>
+      <div class="cm-body" id="cm-body"></div>
+      <div class="cm-actions">
+        <button class="cm-like-btn" id="cm-like-btn" type="button">👍 추천 <b id="cm-like-count">0</b></button>
+        <span class="cm-cmt-count" id="cm-cmt-count">댓글 0</span>
+      </div>
+      <div class="cm-comments" id="cm-comments"></div>
+    </div>
+  </div>
+
+  <!-- 30차: 카톡/메신저 스타일 메시지 이벤트 모달 -->
+  <div class="msg-modal" id="msg-modal" role="dialog" aria-modal="true" aria-label="메시지">
+    <div class="msg-card">
+      <div class="msg-head">
+        <span class="msg-title">💬 메시지<small>안 읽음 <b id="msg-unread">0</b>건 · 선택지를 고르면 답장과 보상이 적용됩니다</small></span>
+        <button class="msg-x" id="msg-close-btn" type="button" aria-label="닫기">✕</button>
+      </div>
+      <div class="msg-list" id="msg-list"></div>
+    </div>
+  </div>
+
+  <!-- 18차: 자동 시뮬 요약 모달 -->
+  <div class="sim-modal" id="sim-modal" role="dialog" aria-modal="true" aria-label="자동 시뮬 결과">
+    <div class="sm-card">
+      <div class="sm-head"><span class="sm-kicker">⏩ 자동 시뮬 완료</span><button class="sm-x" id="sm-close-btn" type="button" aria-label="닫기">✕</button></div>
+      <div class="sm-title" id="sm-title"></div>
+      <div class="sm-body" id="sm-body"></div>
+      <button class="primary-btn" id="sm-ok-btn" type="button">확인</button>
+    </div>
+  </div>
+
+  <!-- 20차: 자동 시뮬 "다다다닥" 라이브 티커 모달 -->
+  <div class="live-sim-modal" id="live-sim-modal" role="dialog" aria-modal="true" aria-label="자동 시뮬 라이브">
+    <div class="ls-card">
+      <div class="ls-head"><span class="ls-kicker">⏩ LIVE</span><span class="ls-count" id="ls-count">1차전 / 144</span></div>
+      <div class="ls-title" id="ls-title">⏩ 자동 시뮬 라이브</div>
+      <div class="ls-score-row">
+        <div class="ls-score" id="ls-score">…</div>
+        <span class="ls-res" id="ls-res"></span>
+      </div>
+      <div class="ls-prog"><div class="ls-prog-bar"><div class="ls-prog-fill" id="ls-prog-fill"></div></div><span class="ls-prog-text" id="ls-prog-text">0 / 0</span></div>
+      <div class="ls-log" id="ls-log"></div>
+      <div class="ls-stand" id="ls-stand"></div>
+      <div class="ls-stats">
+        <div class="ls-stat-row" id="ls-bat"></div>
+        <div class="ls-stat-row pit" id="ls-pit"></div>
+      </div>
+      <div class="ls-summary hidden" id="ls-summary"></div>
+      <div class="ls-actions">
+        <button class="ls-skip-btn" id="ls-skip-btn" type="button">⚡ 즉시 끝내기</button>
+        <button class="primary-btn ls-ok-btn hidden" id="ls-ok-btn" type="button">확인</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 4차: 커리어 경기 결과(심사) 카드 · 5차: 시즌 S~F 결산 + 스텟 성장 + 클럽 선택 -->
+  <div class="career-result-backdrop" id="career-result">
+    <div class="cr-card" role="dialog" aria-label="커리어 경기 결과">
+      <div class="cr-head"><span class="cr-league" id="cr-league">고교야구</span><span class="cr-player" id="cr-player">SS 박선우</span><span class="cr-season" id="cr-season">1/3경기</span></div>
+      <h2 class="cr-title" id="cr-title">경기 종료</h2>
+      <p class="cr-score" id="cr-score"></p>
+      <div class="cr-body">
+        <div class="cr-col cr-col-a">
+          <div class="cr-game-cap" id="cr-game-cap">이번 경기 수비</div>
+          <div class="cr-game-grid" id="cr-game-grid"></div>
+          <div class="cr-bat-line hidden" id="cr-bat-line"></div>
+          <div class="cr-eval hidden" id="cr-eval">
+            <div class="cr-eval-top">
+              <div class="cr-grade g-s" id="cr-grade">S</div>
+              <div class="cr-eval-info">
+                <div class="cr-eval-title" id="cr-eval-title"></div>
+                <div class="cr-eval-sub" id="cr-eval-sub"></div>
+              </div>
+            </div>
+            <div class="cr-growth" id="cr-growth"></div>
+          </div>
+          <div class="cr-verdict" id="cr-verdict"></div>
+          <div class="cr-interview hidden" id="cr-interview"></div>
+          <div class="cr-reqs" id="cr-reqs"></div>
+        </div>
+        <div class="cr-col cr-col-b">
+          <div class="cr-club hidden" id="cr-club">
+            <div class="cr-club-title" id="cr-club-title"></div>
+            <div class="club-list" id="cr-club-list"></div>
+          </div>
+          <div class="cr-mil-wrap" id="cr-mil-wrap"></div>
+        </div>
+      </div>
+      <button class="primary-btn" id="cr-next-btn">다음 경기 ▶</button>
+      <div class="modal-switch">
+        <button class="ghost-btn" id="cr-status-btn">커리어 현황</button>
+        <button class="ghost-btn" id="cr-home-btn">메인 화면</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 10차: 핸드폰 전용 화면 회전 버튼(가로↔세로) + 자동 회전 안내 토스트 -->
+  <button class="rot-btn" id="rot-btn" type="button" aria-label="화면 가로로 회전"><span class="rb-ico" aria-hidden="true">↻</span><span class="rot-txt">가로</span></button>
+  <div class="rot-toast" id="rot-toast" role="status" aria-live="polite"></div>
+</div>
+
+<!-- 실행 오류 표시(가장 먼저 로드) -->
+<script>
+window.__showErr = function(msg) {
+  try {
+    var b = document.getElementById("bb-err-box");
+    if (!b) {
+      b = document.createElement("div");
+      b.id = "bb-err-box";
+      b.style.cssText = "position:fixed;inset:16px;z-index:99999;background:rgba(10,18,30,0.96);color:#ffdf8a;border:1px solid #ff6b6b;border-radius:12px;padding:16px;font:13px/1.5 sans-serif;white-space:pre-wrap;overflow:auto;user-select:text;-webkit-user-select:text;";
+      document.body.appendChild(b);
+    }
+    b.textContent = "게임 실행 오류\n\n" + String(msg);
+  } catch (e) {}
+};
+window.addEventListener("error", function(ev) {
+  window.__showErr((ev.message || "Error") + "\n" + (ev.filename || "") + ":" + (ev.lineno || ""));
+});
+window.addEventListener("unhandledrejection", function(ev) {
+  window.__showErr("Promise 오류: " + (ev.reason && ev.reason.message ? ev.reason.message : ev.reason));
+});
+</script>
+
+<!-- 모듈 로드 순서 고정: 데이터 → 앱 셸 → HUD → 시뮬레이션 → 3D 엔진 → 포즈/동기화 → 품질/부팅 → RTTS → 커리어 → 타이틀 → 훅/회전 → boot() -->
+<!-- (각 파일의 역할·의존성은 ARCHITECTURE.md 참고. 일반 <script> 전역 스코프 공유 — 빌드 도구 없이 정적 호스팅에서 그대로 동작) -->
+<script src="vendor/three.min.js"></script> <!-- Three.js r128 (번들 로컬 사본 — window.THREE) -->
+<script src="data/patch-notes.js"></script> <!-- 패치노트 히스토리 데이터 + #pn-list 렌더 -->
+<script src="data/teams-world.js"></script> <!-- 팀·리그·클럽·유니폼 팔레트 데이터 -->
+<script src="data/kbo-rosters.js"></script> <!-- KBO 10구단 실제 2026 로스터 140명 + 구단 키트 -->
+<script src="data/kbo-full-roster.js"></script> <!-- 18차: KBO 10구단 전체 선수단 1,037명 경량 데이터 (이름·등번호·포지션·그룹·투타) -->
+<script src="data/kbo-stadiums.js"></script> <!-- 19차: KBO 10개 구단 홈구장 프리셋 (실제 규격·색상·랜드마크·전광판 배치) -->
+<script src="data/signature-forms.js"></script> <!-- 33차: KBO 시그니처 타격폼 6종·투구폼 5종 경량 델타 오버레이(실측 팔각도·릴리스 높이 + 선수 자동 매칭) -->
+<script src="engine/app-shell.js"></script> <!-- 앱 셸 — DOM 참조·사운드·뷰포트/카메라 공유 상태·기본 상수/수식 -->
+<script src="ui/hud-comm.js"></script> <!-- 인게임 HUD — 배너/콜아웃·KBO 문자 중계·추측 패드·구종 버튼·점수판 갱신 -->
+<script src="engine/gameplay-sim.js"></script> <!-- 야구 시뮬레이션 핵심 — 투구·타격·물리·판정 -->
+<script src="engine/throw-styles.js"></script> <!-- 32차: 상황별 송구 모션·물리·리그 성향(고교/KBO/MLB) 테이블 + 선택기 -->
+<script src="engine/fielding-play.js"></script> <!-- 볼 인 플레이 — 수비 AI·송구·포구·주루·플레이 판정 -->
+<script src="engine/game-loop.js"></script> <!-- 이닝/경기 종료 처리 + 메인 tick -->
+<script src="engine/core-scene.js"></script> <!-- Three.js 씬·구장(챔피언스 필드)·절차 텍스처·파티클 -->
+<script src="engine/rigs.js"></script> <!-- 선수 모델(휴먼 리그)·머티리얼/인스턴싱 풀 -->
+<script src="engine/poses-anim.js"></script> <!-- 타자(마크 3)·투수·포수·야수·주자 포즈/IK/애니메이션 -->
+<script src="engine/objects-camera.js"></script> <!-- 엔진 오브젝트(공·궤적·존·조준선)·방송 카메라·RIGS 풀 -->
+<script src="engine/scene-sync.js"></script> <!-- 매 프레임 씬 동기화 + 2D FX 오버레이 -->
+<script src="engine/present.js"></script> <!-- 31차: 타석 등장·퇴장 연출(walkup) + TV 중계 REPLAY -->
+<script src="engine/quality-boot.js"></script> <!-- 그래픽 품질·자동 하향·FPS·일시정지·엔진 부팅·입력 배선·boot() -->
+<script src="engine/rtts-defense.js"></script> <!-- RTTS 고정 포지션 직접 수비 모드 -->
+<script src="engine/rtts-chance-highlight.js"></script> <!-- RTTS 찬스 시뮬레이션 + 커리어 하이라이트 경기 -->
+<script src="ui/career-core.js"></script> <!-- 커리어 상태·성장·오퍼/계약·시즌 결산 결과 -->
+<script src="ui/career-hub.js"></script> <!-- 커리어 허브 4탭(홈·훈련·순위/일정·커뮤니티) + 병역/훈련 규칙 · 게시판/메시지 모달 -->
+<script src="engine/career-sim.js"></script> <!-- 커리어 리그 시뮬레이션 — 팀 오브젝트·시즌/순위·연봉/계약·커뮤니티 -->
+<script src="ui/title-ui.js"></script> <!-- 타이틀 화면·메뉴·설정/패치노트 모달·선수 설정·커리어 현황 -->
+<script src="engine/test-hooks.js"></script> <!-- 헤드리스 검증용 테스트 훅(window.__BB) -->
+<script src="ui/rot-button.js"></script> <!-- 핸드폰 화면 회전 버튼·자동 회전 토스트 -->
+
+<script>
+"use strict";
+// 앱 시작 — 모든 모듈 로드 후 1회 실행 (원본 모놀리식 파일의 마지막 줄과 동일)
+try { boot(); } catch (e) { if (window.__showErr) window.__showErr("시작 오류: " + (e && e.message ? e.message : e) + "\n" + (e && e.stack ? e.stack.slice(0, 400) : "")); }
+</script>
+</body>
+</html>
