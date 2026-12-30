@@ -1137,3 +1137,70 @@ CSS 2건 (HTML/JS 어디에도 등장하지 않는 셀렉터): `.dock-top`(1줄)
 - ⑤ 픽셀 RGB 실측: `aim38_perfect_1280.png` · `aim38_miss_1280.png` · `aim38_mobile_390.png` — 위 표.
 - ⑥ 회귀: 36차 튜닝 11개 수치 · 실제 포구 경계(±0.03m) · `rttsAssistTarget() === null` · 자동 발사 없음 · 수동 확정 → `verify38.py` **PASS 294 · FAIL 0** · pageerrors 0 / consoleErrors 0.
 - ⑦ 스크린샷: `/workspace/tmp/task38/shots/aim38_perfect_1280.png` · `aim38_miss_1280.png` · `aim38_mobile_390.png`.
+
+## 28. 39차 — 정밀 송구 타깃 존 투명도 완화 + 조준 중 이동 잠금·슬로우 송구 준비 동작·예약 송구 정밀 진입 버그 수정 (v0.37)
+
+> 작업 전 백업: git 태그 `v0.36-stable`(96e2819) 그대로 보존 · 작업 후 `/workspace/backups/baseball-3d_39th_stable`. 수정 범위: `engine/objects-camera.js`(`buildAimZone3D` 초기 불투명도) · `engine/scene-sync.js`(`syncAimZone` 불투명도 · `syncFielders`/`syncPitcher`/`syncRttsCatcherActive` 조준 송구 준비 자세 · `syncBallAndTrail` 조준 중 공 부착) · `engine/rtts-defense.js`(`rttsAimFielder`/`rttsAimPitcher`/`rttsStepCatcher` 이동 잠금 · `rttsAimBegin`/`rttsAimTick`/`rttsAimCommit`/`rttsStartThrow` aimArm · 예약 송구 정밀 진입) · `engine/fielding-play.js`(`holdBallAtFielder` armProg) · `engine/gameplay-sim.js`(`moveFielders` 기상 슬라이드 잠금) · `engine/rtts-chance-highlight.js`(`rttsFinishGetup` 정밀 진입) · `data/patch-notes.js` · `index.html` · `ARCHITECTURE.md`.
+
+### 유진님 제보 (2026-12-30)
+- 14:41 `"좀 더 투명하게 해줘"` (라이브 v0.36 `96e2819`).
+- 14:50 `"정밀송구 할때는 안 움직여지게 해주고 천천히 던지고 있게 해줘"`.
+- 14:51 `"그리고 예약 송구하면 정밀 송구 안되는 버그 있음"`.
+
+### 변경 내용
+1. **타깃 존 투명도 완화 (`objects-camera.js` `buildAimZone3D` · `scene-sync.js` `syncAimZone`)** — 색·NormalBlending·sRGB 보정·안내 pill·조준점은 38차 그대로, 불투명도 숫자만 조절:
+   - 받침 `#06121f`: 0.34 → **0.08** (MISS 0.06) · PERFECT 초록 원판 `#22c55e` / GOOD 노랑 띠 `#facc15` / OK 주황 띠 `#f97316`: 0.64~0.82 → **0.13~0.27** (활성 구간 `(0.24 + 0.03pulse)`, 비활성 `(0.13 + 0.03pulse)`).
+   - 경계 테두리 링 `#15803d`/`#facc15`/`#f97316`: **0.86~0.92** (`perfect/good ? 0.92 : 0.86`, okRing `0.90`), MISS 외곽 빨강 링 `0.78 + 0.14pulse`(0.78~0.92) — 구간 색 구분 100% 링이 담당.
+   - 조준점 `dot` 1.0 · 흰 테두리 `dotRing` 0.95 불변. 초기 material 값도 동일하게 정렬(받침 0.08 · 채움 0.16 · 링 0.88/0.90/0.90).
+2. **조준 중 이동 완전 잠금** — `rttsAimFielder`: `if (S.rttsAim) { f.tx=f.x; f.tz=f.z; f.vx=0; f.vz=0; f._rttsMove=false; return; }` · `rttsAimPitcher` 동일 · `rttsStepCatcher` `lock` 에 `|| !!S.rttsAim` 추가 · `moveFielders` 의 기상 슬라이딩 관성 분기에 `!S.rttsAim` (기상 애니메이션은 유지, 위치 이동 0.00m). 입력(WASD/화살표/조이스틱/포인터)은 `rttsAimVec`/`rttsAimPointer` 로 조준점만 움직인다.
+3. **×0.16 슬로우 송구 준비 동작** — `S.rttsAim.arm` 추가(0 → `AIM_ARM_CAP = 0.64`). `rttsAimTick` 이 `arm += rawDt * PRECISE_THROW_TS / AIM_ARM_DUR(0.42)` (기상 중 정밀 송구는 일어선 뒤부터 · kneel 은 제외).
+   - `scene-sync.js` `syncFielders`/`syncPitcher`/`syncRttsCatcherActive`: 조준 중 내 선수를 `pose = "throw"`(인필드=3/4 · 외야=오버핸드) `arm = am.arm` 으로 그린다 — 0.00 gather → 0.14~0.34 코킹 → 0.44~0.64 스트라이드(던지기 직전). 대상 베이스 방향으로 몸을 돌리고 `throwStyle` 은 null.
+   - `syncBallAndTrail`: 조준 중 공은 `gloveW`(arm<0.04) → `0.04~0.18` 글러브→오른손 lerp → `handW`(arm≥0.18) 에 정확히 부착(실측 거리 0.000m).
+   - 확정: `rttsAimCommit` → `rttsStartThrow(..., aimArm)`. `opts.aimArm>0` 이면 `S.throwAnim` 을 aimArm 에서 시작, `windup = max(0.12, windup*(1-aimArm))`, `catchHold=false`/`getupHoldPose=null`(포구 홀드 블렌드·재타이밍 끔), `groundScoop` 재생 생략. `holdBallAtFielder` 는 `armProg = aimArm0 + (1-aimArm0)*prog` 로 `S.throwAnim`·공·몸 회전을 이어 간다 → 릴리스 → 팔로우스루(1.0→1.35) 연속.
+4. **예약 송구(선입력) → 정밀 송구 버그 수정** — `S.preciseThrow && S.mode==="rtts" && idx===rttsMyIdx() && !(rttsPivot && rttsPivot.received)` 이면 즉시 `rttsStartThrow` 대신 `rttsAimBegin`:
+   - `rttsOnAirCatch` 공중볼 예약 → `rttsAimBegin(base, true, false)`.
+   - `rttsOnGroundPick` 땅볼 예약 → `rttsHoldBall(idx, true)` 후 `rttsAimBegin(base, false, true)`.
+   - `rttsFinishGetup` (rtts-chance-highlight.js) 기상 종료 시 예약 → `rttsAimBegin(base, stage==="caught", false, { getupReady })`.
+   - `rttsBeginKneelThrow` 무릎 송구 → 정밀 ON 이면 `rttsBeginGetupPreciseAim(base, { getupReady:false })` 로 진입.
+   - 병살 피벗(`rttsPivotReceive`, `pivot:true`)·정밀 OFF 는 기존 즉시 송구 그대로.
+
+### 실측 (39차, KBO · SS→1B · 데스크톱 1280×720 / 모바일 390×844)
+| 런타임 불투명도 | 받침 | 초록 원판(PERFECT) | GOOD 띠 | OK 띠 | 테두리 링(perf/good/ok) | 조준점 / 흰 테두리 |
+|---|---|---|---|---|---|---|
+| PERFECT 조준 | 0.08 | 0.27(활성) | 0.16 | 0.16 | 0.92 / 0.86 / 0.90 | 1.00 / 0.95 |
+| MISS | 0.06 | 0.16 | 0.16 | 0.16 | 0.86 / 0.86 / 0.78~0.92(빨강) | 1.00 / 0.95 |
+
+| 동작 실측 (KBO quick · SS→1B) | 값 |
+|---|---|
+| 조준 중 이동 입력(W+D 키 + 조이스틱 0.7/-0.5, 45틱 = 실시간 0.75초 · SS/3B/CF/P/C 5포지션) | 야수 x/z 이동 **0.0000m / 0.0000m** · 최대 스텝 0.0000m · 최대 속도 0m/s · 조준점만 이동 Δax +0.630 Δay −0.556 |
+| am.arm 진행 | 20틱마다 [0.127, 0.254, 0.381, 0.508, 0.635, 0.64, 0.64] — 40틱(0.667s) 0.254 · 2.33초에 cap 0.64 정지 (×0.16 슬로우 = 실시간 약 0.38/초) |
+| 조준 중 공-오른손 거리 | **0.0000m** (SS·3B·P 0.37m / CF 0.60m 오른손 이동 · 가슴 gather→코킹, `ENG.ball.position === _handW`) |
+| 확정 직후(aimArm 0.3175) | `S.throwAnim` 0.3175 즉시 시작(0 리셋 0) · 인필드 windupDur 0.232초 · 14틱 후 릴리스(stage "throw", throwAnim 0.317→1.000 단조) · 팔로우스루 0.30초 · groundScoop 재생 0 · catchHold 0 · 등급 perfect. CF→홈(오버핸드) windupDur 0.314초 · 19틱 후 릴리스 |
+| 예약 송구 → 정밀 진입 | 공중볼 `rttsAim true`(base 1 · fromAir true · stage caught · ts 0.16 · 3D 존 true) · 땅볼 `rttsAim true`(base 2 · ground true · stage hold · holdFrom ground) · 기상 종료 `rttsAim true` · 무릎 송구 해금+기상 중 `kneelThrow true`(arm 0) |
+| 예약 송구 + 정밀 OFF / 병살 피벗 | aim null · 즉시 송구(stage "windup", pivot phase "throw") 유지 |
+
+### 픽셀 RGB 실측 (39차 `aim38b_*` 스크린샷, 96점 원형 중앙값)
+| 지점 | aim38b_perfect_1280.png | aim38b_mobile_390.png |
+|---|---|---|
+| PERFECT 초록 채움(0.20/0.26R 평균) | (71, 137, 88) | (68, 129, 82) |
+| GOOD 노랑 띠(0.50R) | (95, 108, 67) | (119, 94, 72) |
+| OK 주황 띠(0.815R) | (94, 98, 66) | (98, 96, 68) |
+| 바깥 잔디(1.16R) | (64, 72, 72) | (72, 102, 79) |
+| 초록 테두리 링(0.298R) | (28, 128, 63) | (24, 127, 63) |
+| 노랑 테두리 링(0.653R) | (226, 187, 27) | (226, 186, 28) |
+| 주황 테두리 링(0.94R) | (225, 109, 27) | (231, 111, 26) |
+| aim38b_miss_1280.png | — | — |
+| MISS 빨강 외곽 링(0.94R) · 빨강 조준점 · 흰 테두리 | (219, 69, 66) · (226, 65, 65) · (233, 232, 233) | — |
+| MISS 중앙 초록 채움(비활성 0.20/0.26R) | (73, 84, 76) — 바깥 잔디와 차이 27.5 (뒤 야수·잔디 그대로 비침) | — |
+
+- 채움 3종 최대 채널 99~137 ≤ 145 (38차 0.64~0.82 대비 대폭 투명) · 링 3색 RGB 유클리드 분리 |초록-노랑| 208~209 · |노랑-주황| 78 · |주황-초록| 201 · 38차와 동일한 색상 팔레트.
+
+### 검증 — `python3 /workspace/tmp/task38b/verify38b.py`
+- ① 정적: esprima 0 · scope_check 0 · 패치노트 v0.37 최상단(v0.36 latest 해제·v0.36 항목 보존) · `index.html` v0.37 · `ARCHITECTURE.md` 27장 보존 + 28장 추가 · 소스 불변식(38차 구간 색·sRGB·NormalBlending·안내 pill · 39차 불투명도 상수 · 37차 상하 반전·크기·원형 · 36차 수치 · 이동 잠금/aimArm/예약 송구 정밀 분기).
+- ② 방향 회귀: 키보드 8 + 조이스틱 4 × 3뷰포트 36건 + 포인터 — 상하 반전 0건.
+- ③ 구간 색·투명도: 고교/KBO/MLB × PERFECT/GOOD/OK/MISS 12조합 — 등급·스케일·띠 비율·NormalBlending·받침 0.05~0.08·채움 0.13~0.27·링 0.86~0.92·조준점/흰 테두리 불변·MISS 빨강·숨김·리그 전환 재빌드.
+- ④ 크기: SS→1B · 3B→1B · CF→Home × 3뷰포트 9조합 — `Rpx` 37차 값 유지 · 둥근 원 · 잘림 0 · HUD/하단 버튼/pill 겹침 0.
+- ⑤ 픽셀 RGB 실측: `aim38b_perfect_1280.png` · `aim38b_miss_1280.png` · `aim38b_mobile_390.png` — 위 표.
+- ⑥ 39차 신규 동작: 조준 중 이동 잠금(WASD+조이스틱 60틱 x/z 0.000m·조준점만 이동) × 3포지션(SS/1B/P? → SS·3B·CF) · am.arm 0→0.64 단조 증가·cap · 조준 중 `pose=throw`·공-오른손 거리 ≤ 0.01m · 확정 시 `S.throwAnim === aimArm` 에서 이어 릴리스(stage "throw")·팔로우스루 · 예약 송구 3경로(공중·땅볼·기상 종료) 정밀 진입(`S.rttsAim !== null`) · 정밀 OFF·병살 피벗은 즉시 송구 유지.
+- ⑦ 회귀: 36차 튜닝 11개 수치 · 실제 포구 경계 · `rttsAssistTarget() === null` · `PRECISE_THROW_TS 0.16` · 자동 발사 없음 · 수동 확정 · `verify36_adapted38b.py` · `verify17_fly.py` 0 FAIL.
+- ⑧ 스크린샷: `/workspace/tmp/task38b/shots/aim38b_perfect_1280.png` · `aim38b_miss_1280.png` · `aim38b_mobile_390.png` (+ 조준 준비 동작 `arm39_060/100/commit09/release.png`).

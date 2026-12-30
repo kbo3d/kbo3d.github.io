@@ -1,5 +1,5 @@
 /**
- * data/patch-notes.js — 패치노트 히스토리 데이터 (v0.1 ~ v0.36) + 타이틀 패치노트 모달(#pn-list) 렌더
+ * data/patch-notes.js — 패치노트 히스토리 데이터 (v0.1 ~ v0.37) + 타이틀 패치노트 모달(#pn-list) 렌더
  *   · PATCH_NOTES: 최신순 배열. 각 항목 { v, date, latest, newLabel, items[] } — items는 <li> 안에 들어가는 HTML.
  *   · 새 차수 추가: PATCH_NOTES 맨 앞에 항목을 넣고 이전 항목의 latest를 지운다.
  *   · index.html의 #patch-notes-modal > #pn-list 에 로드 직후 innerHTML로 그려진다.
@@ -8,7 +8,20 @@
 "use strict";
 const PATCH_NOTES = [
   {
-    v: "v0.36", date: "2026.12.30", latest: true, newLabel: "최신",
+    v: "v0.37", date: "2026.12.30", latest: true, newLabel: "최신",
+    items: [
+      "<b>🪟 정밀 송구 3D 타깃 존 투명도 대폭 완화 (39차 · v0.37 핫픽스)</b> — 유진님 \"좀 더 투명하게 해줘\": 존 채움(어두운 받침·초록 원판·노랑 띠·주황 띠)의 불투명도를 확 낮췄습니다. <b>받침 <code>#06121f</code> 0.34 → 0.08(존 밖 0.06) · PERFECT 초록 원판 <code>#22c55e</code> 0.68~0.82 → 0.13~0.27 · GOOD 노랑 띠 <code>#facc15</code> / OK 주황 띠 <code>#f97316</code> 0.64~0.78 → 0.13~0.27</b> (기본 0.13~0.16 · 현재 조준 중인 구간만 +0.03 펄스로 살짝 밝게). 이제 존 뒤쪽의 <b>받는 야수·베이스·잔디가 그대로 선명하게 비칩니다</b>.",
+      "<b>🎯 구간 경계는 그대로 또렷</b> — 구간 경계 테두리 링(진한 초록 <code>#15803d</code> · 노랑 <code>#facc15</code> · 주황 <code>#f97316</code> · MISS 빨강 <code>#ef4444</code>)은 불투명도 <b>0.86~0.92</b>(MISS 외곽 링 0.78~0.92) 로 유지해 초록/노랑/주황/빨강 구간 구분은 100% 명확하고, 조준점 + 흰 테두리(0.95)도 그대로 선명합니다.",
+      "<b>🧊 정밀 송구 조준 중 내 야수 위치 완전 잠금</b> — 유진님 \"정밀송구 할때는 안 움직여지게 해주고\": 조준 중에는 조이스틱·WASD·화살표 입력이 <b>조준점(<code>am.ax</code>·<code>am.ay</code>)만</b> 움직이고, 내 야수의 <b>x·z 이동(vx·vz·스텝)은 0.00m 로 고정</b>됩니다. 다이빙 직후 기상 중 선입력 정밀 송구도 기상 애니메이션만 그대로 이어가고 위치(슬라이딩 관성 포함)는 잠급니다.",
+      "<b>🐢 천천히 공을 빼서 던지기 직전까지 — ×0.16 슬로우 모션 송구 준비 동작</b> — 유진님 \"천천히 던지고 있게 해줘\": 조준 중 야수가 그냥 서 있지 않고 <b>가슴 gather → 공 빼기(글러브→오른손) → 백스윙·코킹 → 스트라이드(am.arm 0 → 0.64)</b> 까지 천천히 재생합니다(실제 윈드업 0.42초를 ×0.16 슬로우 모션으로). 공은 글러브→오른손 전환(0.04~0.18) 뒤 오른손에 붙어 움직이고, <b>확정(클릭/탭/Space/Enter)하면 그 지점에서 이어</b> 윈드업 남은 구간 → 릴리스 → 팔로우스루로 끊김 없이 넘어갑니다.",
+      "<b>🐛 예약 송구(선입력) 때 정밀 송구가 안 되던 버그 수정</b> — 유진님 \"예약 송구하면 정밀 송구 안되는 버그 있음\": 공중볼 포구(<code>rttsOnAirCatch</code>) · 땅볼 포구(<code>rttsOnGroundPick</code>) · 기상 종료(<code>rttsFinishGetup</code>) · 무릎 송구(<code>rttsBeginKneelThrow</code>)의 예약 송구가 <code>S.preciseThrow</code> 를 건너뛰고 바로 <code>rttsStartThrow</code> 로 가던 것을, 정밀 송구 ON 이면 <b><code>rttsAimBegin</code>(슬로우 모션 + 3D 타깃 존)</b> 으로 진입하게 고쳤습니다. 병살 피벗 송구는 기존처럼 즉시 피벗 유지.",
+      "<b>🔎 검증</b> — <code>verify38b.py</code>: ① 채움 불투명도 실측(받침 0.06~0.08 · 원판/띠 0.13~0.27) · 테두리 링 0.86~0.92 · 조준점/흰 테두리 불변 ② 38차 구간 색 4종·메시 스케일 <code>T.perfect/T.good/T.ok</code>·도넛 띠 비율·<code>NormalBlending</code>·sRGB 보정·안내 pill 그대로 ③ 상하좌우 4방향 회귀 0건 · <code>Rpx</code>(모바일 85.8px · 데스크톱 140px) 유지 ④ 픽셀 RGB 실측(뒤 잔디·야수 비침 + 구간 색 분리) ⑤ <b>조준 중 WASD·조이스틱 입력에도 야수 x/z 이동 0.00m · 조준점만 이동 · am.arm 0→0.64 · 공-오른손 일치(거리 0.000) · 확정 후 aimArm 지점에서 이어 릴리스</b> ⑥ <b>공중볼·땅볼·기상 종료 예약 송구 → 정밀 송구 3D 존 정상 진입</b>(병살 피벗·정밀 OFF 는 기존 즉시 송구 유지) ⑦ esprima·scope_check 0 · pageerrors 0 / consoleErrors 0.",
+      "<b>백업 완료</b> — 기존 <b>v0.36-stable</b>(96e2819) 태그는 그대로 두었고(건드리지 않음), 작업 후 <b>/workspace/backups/baseball-3d_39th_stable</b> 저장본도 남겼습니다. 새 깔끔한 미러 <b>kbo3d.github.io</b> 에도 동일 v0.37 을 반영했습니다.",
+      "기존 기능 100% 보존(38차 구간 색·sRGB 보정·<code>NormalBlending</code>·안내 pill · 37차 상하 반전 수정 <code>- fr.uv * am.ay</code> · <code>makeBasis(rv, uv, -nv)</code> · <code>rttsAimRmax()</code> 크기 · 36차 <code>RTTS_DEF_TUNE</code> · <code>PRECISE_THROW_TS 0.16</code> · rttsAssistTarget null · 타자 폼 마크 3 · 투수 폼 704b38e · 시그니처 폼 6+5종 · 32차 송구 8종+스파크 0개 · 34차 투구 모션·매투구 등장 방지·수비 REPLAY 차단 · 35차 2루 선착 세이프 · 다이빙 기상 0.96s · 30차 커뮤/카톡 이벤트 · 19차 10구장) · 60fps 저소사양·태블릿 최적화 유지 · 검증 verify38b.py + verify36(적응형) + verify17_fly 0 FAIL · 패치노트 v0.37 · 타이틀 버전 동기화",
+    ]
+  },
+  {
+    v: "v0.36", date: "2026.12.30", latest: false, newLabel: "",
     items: [
       "<b>🎨 정밀 송구 3D 타깃 존 구간별 색상 구분 (더쇼 스타일)</b> — 유진님 \"그 구간을 색깔로 구별할 수 있게 해줘\": 3D 타깃 존을 <b>PERFECT 초록(<code>#22c55e</code>) 원판 · GOOD 노랑(<code>#facc15</code>) 도넛 띠 · OK 주황(<code>#f97316</code>) 도넛 띠</b> 로 나누고, 각 경계에 진한 초록·노랑·주황 테두리 링을 둘렀습니다. 경계 반지름은 리그별 <code>rttsDefenseTuning()</code> 의 <code>T.perfect / T.good / T.ok</code> 를 그대로 따라갑니다(고교 0.38/0.76/1.02 · KBO 0.32/0.68/0.95 · MLB 0.25/0.60/0.88).",
       "<b>🔴 MISS 즉시 반응</b> — 조준점이 OK 존 바깥(<code>T.ok</code> 초과)으로 나가면 <b>맨 바깥 외곽 테두리 링 · 앵커 빔 · 바닥 링 · 조준점</b> 이 한꺼번에 선명한 빨강(<code>#ef4444</code>)으로 바뀝니다.",

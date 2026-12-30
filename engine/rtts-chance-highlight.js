@@ -1156,6 +1156,10 @@ function rttsFinishGetup(ent) {
     //   ⚠ 훅: 커리어 훈련 '앉아서 송구'가 해금되면(rttsKneelThrowSkill) 빨리 누른 송구를 무릎/앉은 송구(throw_seated 계열)로 잇는다 — 기본 false라 지금은 발동 X
     const getupReady = !(play.stage === "air");   // 14차: 공중 포구(caught)도 이제 기상이 가슴 높이 ready로 끝난다 — 하늘로 든 wait_catch는 공이 아직 공중(air)일 때만
     const kneelHook = rttsKneelThrowSkill();
+    // 39차 긴급 수정: 기상이 끝난 순간 눌러 둔 예약 송구도 정밀 송구 ON 이면 정밀 송구(일어선 자세에서 조준 시작)로 진입
+    if (S.preciseThrow && !(play.rttsPivot && play.rttsPivot.received)) {
+      if (rttsAimBegin(base, play.stage === "caught", false, { getupReady: getupReady })) return;
+    }
     rttsStartThrow(my, base, { fromAir: play.stage === "caught", ground: false, prebuffered: true, fromGetup: true, getupReady: getupReady, kneelThrow: kneelHook, pivot: !!(play.rttsPivot && play.rttsPivot.received) });
   } else if (S.rttsPending && S.t > S.rttsPendingUntil) S.rttsPending = 0;
 }

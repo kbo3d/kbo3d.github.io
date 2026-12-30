@@ -982,7 +982,10 @@ function holdBallAtFielder(f, dt) {
   // 외야 fly 포구(catchHold)는 자세와 같이 루트 전진(hop)·몸 회전도 재타이밍 진행도를 따라간다
   // (포구 직후 gather 동안에는 발이 미끄러지지 않고, stride에 맞춰 앞으로 나간다)
   const hopProg = (play.catchHold && !play.throwFromInfield) ? catchRetimeProg(prog, play.windupDur, play._catchEl0) : prog;
-  const turnEase = hopProg * hopProg * (3 - 2 * hopProg);
+  // 39차: 정밀 송구 조준 중 미리 재생한 송구 준비 동작(aimArm0)에서 이어 진행 — prog 0→1 을 aimArm0→1 로 매핑
+  const armProg = (play.aimArm0 > 0) ? clamp(play.aimArm0 + (1 - play.aimArm0) * prog, 0, 1) : prog;
+  const turnProg = (play.aimArm0 > 0) ? armProg : hopProg;
+  const turnEase = turnProg * turnProg * (3 - 2 * turnProg);
   const startYaw = f.catchYaw != null ? f.catchYaw : destYaw;
   const dYaw = Math.atan2(Math.sin(destYaw - startYaw), Math.cos(destYaw - startYaw));
   // 땅볼 scoop은 포구(attach) 동안 공을 바라보다가 plant/stride에서 골반이 먼저 열리며 목표로 돌고,
@@ -1000,8 +1003,8 @@ function holdBallAtFielder(f, dt) {
     clampToStadium(clamped);
     f.x = clamped.x; f.z = clamped.z;
   }
-  S.throwAnim = prog;
-  placeHeldBall(f, prog);
+  S.throwAnim = armProg;
+  placeHeldBall(f, armProg);
 }
 function releaseThrow(holderIdx) {
   const play = S.play, f = getDefender(holderIdx), b = S.ball;

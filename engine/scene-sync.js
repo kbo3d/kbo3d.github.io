@@ -94,6 +94,7 @@ function syncFielders(now, dt) {
     let armVal = S.throwAnim, diveT = 0, runPhase = null, stride = 1.0, infieldThrow = false, holdBlend = 0, holdPose = "wait_catch", gazeOff = null, tagProg = null, runGaze = null;
     let runGazePitch = null, runGazeLim = 1.05, gloveUpRun = 0;
     let groundThrow = false, scoopEntry = 0;   // 땅볼 scoop→송구 연속 포즈(ground_throw) + 진입 블렌드 가중치
+    let aimPose = false;   // 39차: 정밀 송구 조준 중 천천히 재생하는 송구 준비 동작(throw 포즈 · arm = am.arm)
     let diveReady = false;   // RTTS 다이빙 기상(땅볼·미처리): 글러브를 하늘로 들지 않고 가슴 높이 ready 자세로 일어선다
     let catchRetime = false, recvRetime = false, ftFollow = false, fadeFrom = null, fadeW = 1;   // fly 포구·컷오프 수신 재타이밍·팔로스루 후 블렌드아웃
     const isHolder = p && p.kind === "hit" && p.stage === "windup" && p.holder === i;
@@ -143,6 +144,25 @@ function syncFielders(now, dt) {
       f._diveRecover = Math.min(1, (f._diveRecover || 0) + dtm / 0.42);
       pose = "dive"; yaw = p.diveCatchYaw != null ? p.diveCatchYaw : (f.diveYaw != null ? f.diveYaw : yaw);
       diveT = 1.0 + f._diveRecover * (p.diveTag ? 0.55 : 0.35);
+    }
+    else if (S.mode === "rtts" && S.rttsAim && i === rttsMyIdx() && p && p.kind === "hit" && !p.ended && ((p.stage === "hold" && p.holder === i) || (p.stage === "caught" && p.caughtBy === i))) {
+      // ── 39차: 정밀 송구 조준 중 송구 준비 동작 ──
+      //   공을 잡고 그냥 서 있지 않고 ×0.16 슬로우 모션으로 천천히 공을 빼어(가슴 gather → 백스윙·코킹) 던지기 직전까지 재생한다.
+      //   amort = 0 → 0.64 (AIM_ARM_CAP). 대상 베이스 쪽으로 몸을 돌리고, 그 자리에서 자세만 변한다(위치 잠금은 rttsAimFielder).
+      //   확정(rttsAimCommit)하면 이 진행도(arm)에서 이어 윈드업→릴리스→팔로우스루로 자연스럽게 넘어간다.
+      const amA = S.rttsAim;
+      const tbA = basePos(amA.base);
+      const destYawA = Math.atan2(tbA.x - f.x, tbA.z - f.z);
+      const syA = f.catchYaw != null ? f.catchYaw : destYawA;
+      const dyawA = Math.atan2(Math.sin(destYawA - syA), Math.cos(destYawA - syA));
+      const armA = clamp(amA.arm || 0, 0, 1);
+      const tuA = clamp((armA - 0.14) / 0.56, 0, 1);
+      const teA = tuA * tuA * (3 - 2 * tuA);
+      yaw = syA + dyawA * teA;
+      pose = "throw"; aimPose = true;
+      infieldThrow = (i <= 3 || i === 7 || i === -2);   // rttsStartThrow 의 인필드 판정과 동일(인필드=3/4 콤팩트 · 외야=오버핸드)
+      armVal = armA;
+      gazeOff = Math.atan2(Math.sin(destYawA - f.drawYaw), Math.cos(destYawA - f.drawYaw));
     }
     else if (isHolder && p.throwTarget) {
       const tp = throwDestPos(p);
@@ -373,6 +393,7 @@ function syncFielders(now, dt) {
     }
     // 17차: 실제 이동 중(spdNow > 0.20m/s)에는 wait_catch·ready_field·ready·idle 같은 '다리 멈춘 자세'를 절대 그리지 않는다 — 무조건 run.
     if (p && p.kind === "hit" && (p.stage === "air" || p.stage === "ground") && spdNow > 0.20 &&
+        !(S.mode === "rtts" && S.rttsAim && i === rttsMyIdx()) &&
         (pose === "wait_catch" || pose === "ready_field" || pose === "ready" || pose === "idle")) {
       f._waitCatch = false;
       pose = "run";
@@ -441,7 +462,7 @@ function syncFielders(now, dt) {
       const closeK = clamp(1 - bdS / 13, 0, 1);
       recvStretch = (f.receiveT > 0) ? closeK * clamp(f.receiveT / 0.40, 0, 1) : closeK * closeK * 0.55;
     }
-    poseFielder(rig, pose, { arm: armVal, dive: diveT, diveReady: diveReady, tagUp: pose === "dive" && !!p && !!p.diveTag, now: now, seed: i * 1.7, dt: dt, runPhase: runPhase, stride: stride, infield: infieldThrow, throwStyle: (pose === "throw" || pose === "ground_throw") && p && p.throwStyle ? p.throwStyle : null, holdBlend: holdBlend, holdPose: holdPose, recvRetime: recvRetime, stretch: recvStretch, gaze: ((pose === "throw" && infieldThrow) || pose === "ground_throw") ? gazeOff : runGaze, gazePitch: runGazePitch, gazeLim: runGazeLim, gloveUp: gloveUpRun, tag: tagProg, groundScoop: groundThrow, scoopBall: scoopBall, scoopTl: groundThrow && p && p.groundScoop ? p.groundScoop.tl : null, entry: scoopEntry, prevPose: rig._localPose, hipSep: groundThrow ? 0.85 : 0.20, catchRetime: catchRetime, windupDur: (p && p.windupDur) || 0.42, catchEl0: (p && p._catchEl0) || 0, fadeFrom: fadeFrom, fadeW: fadeW, fadeLegs: !(pose === "run" && spdNow > 0.20) });   // 17차: 달리기 중엔 cross-fade에서 다리(하체)만 빼고 상체·팔만 블렌드 — 다리 얼어붙은 이동 0
+    poseFielder(rig, pose, { arm: armVal, dive: diveT, diveReady: diveReady, tagUp: pose === "dive" && !!p && !!p.diveTag, now: now, seed: i * 1.7, dt: dt, runPhase: runPhase, stride: stride, infield: infieldThrow, throwStyle: !aimPose && (pose === "throw" || pose === "ground_throw") && p && p.throwStyle ? p.throwStyle : null, holdBlend: holdBlend, holdPose: holdPose, recvRetime: recvRetime, stretch: recvStretch, gaze: ((pose === "throw" && infieldThrow) || pose === "ground_throw") ? gazeOff : runGaze, gazePitch: runGazePitch, gazeLim: runGazeLim, gloveUp: gloveUpRun, tag: tagProg, groundScoop: groundThrow, scoopBall: scoopBall, scoopTl: groundThrow && p && p.groundScoop ? p.groundScoop.tl : null, entry: scoopEntry, prevPose: rig._localPose, hipSep: groundThrow ? 0.85 : 0.20, catchRetime: catchRetime, windupDur: (p && p.windupDur) || 0.42, catchEl0: (p && p._catchEl0) || 0, fadeFrom: fadeFrom, fadeW: fadeW, fadeLegs: !(pose === "run" && spdNow > 0.20) });   // 17차: 달리기 중엔 cross-fade에서 다리(하체)만 빼고 상체·팔만 블렌드 — 다리 얼어붙은 이동 0
     if (ftFollow) f._ftSnap = rig._localPose;
     // cache the rendered glove & throwing-hand world positions (keeps the ball glued to the hand on dive-stop throws)
     if (rig.handLocalL) { rigWorld(rig, rig.handLocalL[0], rig.handLocalL[1], rig.handLocalL[2], _V7); f._gloveW = { x: _V7.x, y: _V7.y, z: _V7.z }; }
@@ -483,6 +504,11 @@ function syncPitcher(now, dt) {
     const mvC = Math.hypot(p.tx - p.x, p.tz - p.z) > 0.5 || Math.hypot(p.vx || 0, p.vz || 0) > 0.10;
     if (mvC) { pose = "run"; yaw = Math.atan2(p.tx - p.x, p.tz - p.z); } else { pose = "ready"; yaw = Math.atan2(-p.x, -p.z); }
   }
+  else if (S.phase === "play" && S.mode === "rtts" && S.rttsAim && S.rttsPos === "P" && S.play && S.play.kind === "hit" && !S.play.ended && ((S.play.stage === "hold" && S.play.holder === 7) || (S.play.stage === "caught" && S.play.caughtBy === 7))) {
+    // 39차: 투수(내 선수) 정밀 송구 조준 중 천천히 송구 준비 동작
+    mode = "field"; pose = "throw";
+    const tbP = basePos(S.rttsAim.base); yaw = Math.atan2(tbP.x - p.x, tbP.z - p.z);
+  }
   else if (S.phase === "play" && S.play && S.play.kind === "hit" && S.play.stage === "hold" && S.play.holder === 7) { mode = "field"; if (moving && S.mode === "rtts") { pose = "run"; yaw = Math.atan2(p.tx - p.x, p.tz - p.z); } else { pose = "ready"; yaw = Math.atan2(-p.x, -p.z); } }
   else if (S.phase === "play" && S.play && S.play.stage === "windup" && S.play.holder === 7) {
     mode = "field"; pose = "throw";
@@ -498,9 +524,11 @@ function syncPitcher(now, dt) {
     posePitcher(rig, anim, { now: now, form: (typeof sigPitcherFormFor === "function") ? sigPitcherFormFor(pe.name) : null });
   } else {
     if (pose === "run") p.runPh = (p.runPh || 0) + (dt || 0.016) * 9.6;
+    const _pAimP = !!(S.mode === "rtts" && S.rttsAim && S.rttsPos === "P" && S.play && ((S.play.stage === "hold" && S.play.holder === 7) || (S.play.stage === "caught" && S.play.caughtBy === 7)));
     const pThrowArm = (pose === "throw")
-      ? ((S.phase === "play" && S.play && S.play.stage === "windup" && S.play.holder === 7)
-        ? S.throwAnim : 1.0 + (1 - clamp(p.throwFollowT / 0.30, 0, 1)) * 0.35)
+      ? (_pAimP ? clamp(S.rttsAim.arm || 0, 0, 1)
+        : ((S.phase === "play" && S.play && S.play.stage === "windup" && S.play.holder === 7)
+          ? S.throwAnim : 1.0 + (1 - clamp(p.throwFollowT / 0.30, 0, 1)) * 0.35))
       : 0;
     // 14차: 투수 포구 직후 자세 전환(wait_catch → ready) 짧은 cross-fade (시각 전용)
     let pFadeFrom = null, pFadeW = 1;
@@ -513,7 +541,7 @@ function syncPitcher(now, dt) {
       pFadeFrom = p._wcSnap; pFadeW = kP * kP * (3 - 2 * kP);
       if (kP >= 1) { p._wcSnap = null; p._wcT = null; }
     }
-    poseFielder(rig, pose, { arm: pThrowArm, dive: p.diveT > 0 ? 1 - p.diveT / (p.diveDur || 0.62) : 0, now: now, seed: 3.1, dt: dt, runPhase: pose === "run" ? p.runPh : null, infield: pose === "throw" && !!(S.play && S.play.quickThrow), throwStyle: (pose === "throw" && S.play && S.play.holder === 7) ? S.play.throwStyle : null, fadeFrom: pFadeFrom, fadeW: pFadeW });
+    poseFielder(rig, pose, { arm: pThrowArm, dive: p.diveT > 0 ? 1 - p.diveT / (p.diveDur || 0.62) : 0, now: now, seed: 3.1, dt: dt, runPhase: pose === "run" ? p.runPh : null, infield: pose === "throw" && (_pAimP || !!(S.play && S.play.quickThrow)), throwStyle: (pose === "throw" && !_pAimP && S.play && S.play.holder === 7) ? S.play.throwStyle : null, fadeFrom: pFadeFrom, fadeW: pFadeW });
     if (rig.glove) rig.glove.visible = true;
     // cache the pitcher's posed glove / throwing-hand world positions too (holdBallAtFielder glues the ball to them while he is the throw holder)
     if (rig.handLocalL) { rigWorld(rig, rig.handLocalL[0], rig.handLocalL[1], rig.handLocalL[2], _V7); p._gloveW = { x: _V7.x, y: _V7.y, z: _V7.z }; }
@@ -912,7 +940,20 @@ function syncBallAndTrail(now, dt) {
     }
   }
   const _stealVis = (!S.replay && S.mode === "rtts" && S.rttsSteal && S.rttsSteal.ballShow) ? S.rttsSteal : null;
-  if (_stealVis) { bx = _stealVis.bx; by = _stealVis.by; bz = _stealVis.bz; show = true; }
+  // 39차: 정밀 송구 조준 중 — 미리 재생하는 송구 준비 동작(am.arm)에 맞춰 공을 글러브 → (0.04~0.18) 오른손 전환 → 오른손에 붙인다
+  let _aimBall = null;
+  if (!S.replay && S.mode === "rtts" && S.rttsAim && _pl0 && _pl0.kind === "hit" && !_pl0.ended && (S.phase === "play" || S.phase === "dead") && _pl0.holder === rttsMyIdx() && (_pl0.stage === "hold" || _pl0.stage === "caught")) {
+    const _ah = getDefender(_pl0.holder);
+    if (_ah && (_ah.diveT || 0) <= 0 && _ah._gloveW && _ah._handW) {
+      const _armA = clamp(S.rttsAim.arm || 0, 0, 1);
+      const _g = _ah._gloveW, _h = _ah._handW;
+      if (_armA < 0.04) _aimBall = { x: _g.x, y: _g.y, z: _g.z };
+      else if (_armA < 0.18) { const _u = (_armA - 0.04) / 0.14, _e = _u * _u * (3 - 2 * _u); _aimBall = { x: lerp(_g.x, _h.x, _e), y: lerp(_g.y, _h.y, _e), z: lerp(_g.z, _h.z, _e) }; }
+      else _aimBall = { x: _h.x, y: _h.y, z: _h.z };
+    }
+  }
+  if (_aimBall) { bx = _aimBall.x; by = _aimBall.y; bz = _aimBall.z; show = true; }
+  else if (_stealVis) { bx = _stealVis.bx; by = _stealVis.by; bz = _stealVis.bz; show = true; }
   else if (tossOn) {
     if (ts0.released) {
       if (ts0.p0Pending) {
@@ -1381,15 +1422,15 @@ function syncAimZone(now) {
   // 38차: 구간 색(선형 변환) — 채움/테두리 링. MISS 면 외곽 테두리·빔이 빨강으로 바뀐다
   z.okRing.material.color.setHex(miss ? 0xef4444 : 0xf97316);
   if (z.okRing.material.color.convertSRGBToLinear) z.okRing.material.color.convertSRGBToLinear();
-  // 38차: 구간별 채움(초록/노랑/주황) — NormalBlending 반투명, 현재 구간만 살짝 밝게
-  z.backing.material.opacity = miss ? 0.26 : 0.34;
-  z.perfDisc.material.opacity = (perfect ? 0.78 : 0.68) + 0.04 * pulse;
-  z.goodBand.material.opacity = (good ? 0.74 : 0.64) + 0.04 * pulse;
-  z.okBand.material.opacity = (ok ? 0.74 : 0.64) + 0.04 * pulse;
-  // 경계 테두리 링 — 불투명하게. MISS 면 맨 바깥 외곽 테두리가 빨강으로 즉시 반응
-  z.perfRing.material.opacity = perfect ? 1.0 : 0.85;
-  z.goodRing.material.opacity = good ? 1.0 : 0.88;
-  z.okRing.material.opacity = miss ? 0.72 + 0.28 * pulse : 0.96;
+  // 39차(v0.37): 구간별 채움(초록/노랑/주황) — NormalBlending 반투명, 불투명도를 대폭 낮춰(기본 0.13~0.16 · 활성 0.24~0.27) 뒤 야수·베이스가 선명하게 비친다
+  z.backing.material.opacity = miss ? 0.06 : 0.08;
+  z.perfDisc.material.opacity = (perfect ? 0.24 : 0.13) + 0.03 * pulse;
+  z.goodBand.material.opacity = (good ? 0.24 : 0.13) + 0.03 * pulse;
+  z.okBand.material.opacity = (ok ? 0.24 : 0.13) + 0.03 * pulse;
+  // 경계 테두리 링 — 39차에도 0.86~0.92 로 또렷하게 유지(구간 색 구분 100% 담당). MISS 면 맨 바깥 외곽 테두리가 빨강으로 즉시 반응
+  z.perfRing.material.opacity = perfect ? 0.92 : 0.86;
+  z.goodRing.material.opacity = good ? 0.92 : 0.86;
+  z.okRing.material.opacity = miss ? 0.78 + 0.14 * pulse : 0.90;
   // 앵커 빔(베이스 바닥 → 존 중심) + 바닥 링 — 현재 구간 색을 따라간다
   const gy = 0.04;
   z.beam.visible = true;

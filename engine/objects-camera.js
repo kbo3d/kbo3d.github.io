@@ -157,6 +157,7 @@ function buildBallAndFx() {
 //   · 38차: 구간별 색상 구분(더쇼 스타일) — PERFECT 초록 · GOOD 노랑 · OK 주황 · MISS 빨강
 //     단위 반경(1) 메시를 두고 scene-sync 의 syncAimZone 이 리그별 T.perfect / T.good / T.ok 로 스케일한다.
 //   · 채움(원판·도넛 띠)은 NormalBlending 반투명(가산 눈부심 제거 · 뒤 잔디·야수 비침), 경계 링은 불투명에 가깝게.
+//   · 39차(v0.37): 채움·받침 불투명도를 대폭 낮춰(받침 0.08 · 채움 0.13~0.27) 뒤 야수·베이스·잔디가 선명하게 비치게 하고, 경계 테두리 링(0.86~0.92)이 구간 색을 담당한다.
 //   · 전부 저폴리 MeshBasicMaterial(depthWrite/depthTest off) — 조준 중에만 visible, 평시 드로우콜 0
 //   · 좌표·회전·크기·구간 스케일·색은 scene-sync 의 syncAimZone 이 매 프레임 갱신
 // ═════════════════════════════════════════════════════════════
@@ -169,16 +170,16 @@ function buildAimZone3D() {
   const g = new T3.Group(); g.visible = false;
   worldGroup.add(g);
   const z = { grp: g, shapeKey: "" };
-  // 받침(어두운 반투명) — 잔디는 비치되 초록/노랑/주황이 또렷하게 보이도록 뒤를 살짝 가라앉힌다
-  z.backing = new T3.Mesh(new T3.CircleGeometry(1, 40), mkMat(0x06121f, 0.30)); z.backing.renderOrder = 10; g.add(z.backing);
-  // 구간 채움(단위 반경 1 → scale = T.perfect / T.good / T.ok)
-  z.perfDisc = new T3.Mesh(new T3.CircleGeometry(1, 36), mkMat(0x22c55e, 0.52)); z.perfDisc.renderOrder = 11; g.add(z.perfDisc);
-  z.goodBand = new T3.Mesh(new T3.RingGeometry(0.5, 1, 48), mkMat(0xfacc15, 0.46)); z.goodBand.renderOrder = 11; g.add(z.goodBand);
-  z.okBand = new T3.Mesh(new T3.RingGeometry(0.7, 1, 48), mkMat(0xf97316, 0.46)); z.okBand.renderOrder = 11; g.add(z.okBand);
-  // 경계 테두리 링(선명하게)
-  z.perfRing = new T3.Mesh(new T3.RingGeometry(0.86, 1, 44), mkMat(0x15803d, 0.95)); z.perfRing.renderOrder = 14; g.add(z.perfRing);
-  z.goodRing = new T3.Mesh(new T3.RingGeometry(0.92, 1, 44), mkMat(0xfacc15, 0.98)); z.goodRing.renderOrder = 14; g.add(z.goodRing);
-  z.okRing = new T3.Mesh(new T3.RingGeometry(0.94, 1, 48), mkMat(0xf97316, 0.98)); z.okRing.renderOrder = 14; g.add(z.okRing);
+  // 받침(어두운 반투명) — 39차: 거의 투명(0.08)으로 낮춰 뒤 잔디·베이스가 그대로 비친다
+  z.backing = new T3.Mesh(new T3.CircleGeometry(1, 40), mkMat(0x06121f, 0.08)); z.backing.renderOrder = 10; g.add(z.backing);
+  // 구간 채움(단위 반경 1 → scale = T.perfect / T.good / T.ok) — 39차: 기본 0.13~0.16(활성 0.24~0.27)
+  z.perfDisc = new T3.Mesh(new T3.CircleGeometry(1, 36), mkMat(0x22c55e, 0.16)); z.perfDisc.renderOrder = 11; g.add(z.perfDisc);
+  z.goodBand = new T3.Mesh(new T3.RingGeometry(0.5, 1, 48), mkMat(0xfacc15, 0.16)); z.goodBand.renderOrder = 11; g.add(z.goodBand);
+  z.okBand = new T3.Mesh(new T3.RingGeometry(0.7, 1, 48), mkMat(0xf97316, 0.16)); z.okBand.renderOrder = 11; g.add(z.okBand);
+  // 경계 테두리 링(선명하게 — 구간 색 구분은 이 링이 담당 · 0.86~0.92)
+  z.perfRing = new T3.Mesh(new T3.RingGeometry(0.86, 1, 44), mkMat(0x15803d, 0.88)); z.perfRing.renderOrder = 14; g.add(z.perfRing);
+  z.goodRing = new T3.Mesh(new T3.RingGeometry(0.92, 1, 44), mkMat(0xfacc15, 0.90)); z.goodRing.renderOrder = 14; g.add(z.goodRing);
+  z.okRing = new T3.Mesh(new T3.RingGeometry(0.94, 1, 48), mkMat(0xf97316, 0.90)); z.okRing.renderOrder = 14; g.add(z.okRing);
   z.beam = new T3.Mesh(new T3.CylinderGeometry(0.012, 0.16, 1, 10, 1, true), mkGlow(0xffd166, 0.22)); z.beam.renderOrder = 9; z.beam.visible = false; worldGroup.add(z.beam);
   z.groundRing = new T3.Mesh(new T3.RingGeometry(0.62, 0.74, 28), mkGlow(0xffd166, 0.5)); z.groundRing.rotation.x = -Math.PI / 2; z.groundRing.renderOrder = 9; z.groundRing.visible = false; worldGroup.add(z.groundRing);
   z.dot = new T3.Mesh(new T3.SphereGeometry(1, 12, 8), mkMat(0x4ade80, 1.0)); z.dot.renderOrder = 16; z.dot.visible = false; worldGroup.add(z.dot);

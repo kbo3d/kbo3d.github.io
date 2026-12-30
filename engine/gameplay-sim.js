@@ -310,7 +310,8 @@ function moveFielders(dt) {
       // 다이빙 후 기상 중: 조이스틱 이동은 잠그되, 다이빙 도중 포구해 아직 잔디를 미끄러지는 구간(dp<0.62)은
       // 다이빙 관성으로 계속 미끄러진다 — 포즈는 슬라이드인데 루트만 얼음처럼 멈춰 서지 않게. (13차)
       const dpG = rttsGetupDp(f);
-      if (dpG < 0.62 && f.diveVx != null && f.diveVz != null) {
+      // 39차: 정밀 송구 조준 중에는 기상 애니메이션만 유지하고 위치 이동은 완전 잠금(슬라이딩 관성도 0)
+      if (!S.rttsAim && dpG < 0.62 && f.diveVx != null && f.diveVz != null) {
         const damp = Math.max(0.15, 1 - dpG * 1.4);
         f.x += f.diveVx * damp * dt; f.z += f.diveVz * damp * dt;
         clampToStadium(f);
