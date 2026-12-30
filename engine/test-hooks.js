@@ -614,3 +614,27 @@ if (window.__BB) {
     careerForm: function () { const c = career || (S && S.career) || null; return c ? { batForm: c.batForm || "default", pitchForm: c.pitchForm || "default" } : null; }
   };
 }
+
+// ── 42차 테스트 훅: 커리어 멀티 슬롯 (최대 5개 · 전환 · 생성 · 삭제 · 레거시 자동 마이그레이션) ──
+if (window.__BB) {
+  window.__BB.slots = {
+    max: function () { return CAREER_MAX_SLOTS; },
+    keys: function () { return { meta: CAREER_META_KEY, prefix: CAREER_SLOT_PREFIX, legacy: CAREER_KEY }; },
+    list: careerListSlots,
+    active: function () { return careerActiveSlot; },
+    meta: function () { return careerMetaRead(); },
+    summary: function (c) { return careerSlotSummary(c || career); },
+    select: careerSelectSlot,
+    create: careerCreateInSlot,
+    newInSlot: careerNewInSlot,
+    startNew: careerStartNewFlow,
+    del: careerDeleteSlot,
+    firstEmpty: careerFirstEmptySlot,
+    filled: careerSlotFilledCount,
+    resetRuntime: function (c) { careerResetRuntimeForSlot(c === undefined ? career : c); return true; },
+    modalOpen: function () { return (typeof careerSlotsModalOpen === "function") ? careerSlotsModalOpen() : false; },
+    openModal: function (reason) { if (typeof openCareerSlotsModal === "function") openCareerSlotsModal(reason || ""); return true; },
+    closeModal: function () { if (typeof closeCareerSlotsModal === "function") closeCareerSlotsModal(); return true; },
+    renderModal: function () { if (typeof renderCareerSlotsModal === "function") renderCareerSlotsModal(); return true; }
+  };
+}

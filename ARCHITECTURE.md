@@ -1359,3 +1359,55 @@ CSS 2건 (HTML/JS 어디에도 등장하지 않는 셀렉터): `.dock-top`(1줄)
 - `python3 /workspace/tmp/task41/verify41.py [--live]` → `verify41.result.json` · before 스냅샷 `/workspace/tmp/task41/before`(v0.38 b54bff6).
 - 회귀: verify40(적응형) · verify38b(적응형) · verify17_fly 0 FAIL.
 - 백업 `/workspace/backups/baseball-3d_41st_stable` · 태그 `v0.39-stable`(v0.38-stable 보존) · 미러 `/workspace/tmp/kbo3d_deploy` → `kbo3d/kbo3d.github.io` · 라이브 3곳 SHA-256 일치.
+
+## 31. 42차 — 커리어 멀티 슬롯: 동시 최대 5개 저장·전환·생성·삭제·자동 마이그레이션 (v0.40)
+
+유진님 요청(2026-12-30 20:02): `"커리어 동시에 여러게 할 수 있게 해줘"`. 기존 단일 키(`baseball3d_v26_career`) 하나에 덮어쓰던 커리어 세이브를 **슬롯 1~5** 로 분리해, 투수/타자·고교/KBO 커리어를 동시에 키울 수 있게 했다. **게임플레이 로직·수치 0-diff**(`engine/gameplay-sim.js`·`fielding-play.js`·`rtts-defense.js`·`career-sim.js`·`poses-anim.js`·`scene-sync.js` 등 v0.39-stable 대비 변경 0).
+
+### 저장 계층 (`ui/career-core.js`)
+- 상수: `CAREER_MAX_SLOTS = 5` · `CAREER_META_KEY = "baseball3d_v26_career_meta"` · `CAREER_SLOT_PREFIX = "baseball3d_v26_career_slot_"` · 레거시 `CAREER_KEY = "baseball3d_v26_career"` 는 그대로 보존.
+- 메타: `{ version: 1, activeId, updatedAt, slots: [{ id, updatedAt, summary }] }` (`summary` = 이름·포지션·리그·구단·연차·경기·OVR·등급 등).
+- 슬롯 본문: `baseball3d_v26_career_slot_{1..5}` — 기존 career JSON 객체 그대로 + `slotId`, `updatedAt`.
+- **레거시 자동 마이그레이션**: 메타 키가 없을 때(`metaRaw == null`) 딱 1회 `CAREER_KEY` → `careerSanitize` → `slot_1` 복사 + 메타 `{ version:1, activeId:1 }` 생성. **원본 레거시 키는 삭제하지 않고 보존**. 메타가 이미 있으면 레거시 키로 되돌아가지 않으므로 삭제한 슬롯이 되살아나지 않는다.
+- `loadCareer()`: 메타가 있으면 `activeId` 슬롯을 읽고, 없거나 본문이 사라졌으면 남은 슬롯 중 최신 `updatedAt` 슬롯을 활성화.
+- `saveCareer()`: 현재 `careerActiveSlot` 에 저장(+`slotId`·`updatedAt`·메타 갱신). `career` 가 `null` 이면 **해당 슬롯만** 제거.
+- `careerListSlots()`: 1~5번 상태(빈 슬롯 포함 · `id, empty, active, updatedAt, name, pos, posName, league, leagueName, leagueShort, club, clubName, clubShort, year, games, seasonLen, ovr, grade, stage`).
+- `careerSelectSlot(id)`: 전환 전 현재 슬롯 저장 → 대상 슬롯을 `localStorage` 에서 **새 `JSON.parse` 객체**로 로드해 교체(참조 공유 0) → `careerResetRuntimeForSlot(c)`.
+- `careerResetRuntimeForSlot(c)`: 결과 카드/선수단·시뮬·커뮤/메시지 모달/liveSim 종료 · `careerXpLog`·`careerTrainLast`·`careerPitchUnlockLast` 초기화 · `careerResult = pending || null` · `S.career`, `S.careerOn=false` · `RTTS_POS` · `careerApplyTeamsForMatch()`(타이틀 기본 팀·구장) · `refreshTitleUI/renderCareerStatus/updateCareerHUD/syncSettingsUI/renderCareerHub/renderCareerSlotsModal` 재동기화.
+- `careerCreateInSlot(id, name, pos, club)`: 새 커리어를 지정 슬롯에 저장·활성화(테스트/내부용).
+- `careerNewInSlot(id)`: **빈 슬롯만** 대상(`careerSlotBodyRaw(id)` 가 있으면 `{ ok:false, occupied:true }` — 찬 슬롯 덮어쓰기 금지) → 생성 모달(`setup`)로 이동(`careerNewSlotTarget`). 생성 완료(`#setup-start-btn`) 시 그 슬롯에 저장·활성화 후 허브 입장. 5/5 가득이면 생성 모달을 열지 않고 슬롯 관리 모달 안내(`openCareerSlotsModal("full")`).
+- `careerStartNewFlow()`: 빈 슬롯이 있으면 첫 빈 슬롯으로 `careerNewInSlot`, 5/5 면 `{ ok:false, full:true }`.
+- `careerDeleteSlot(id)`: 그 슬롯만 삭제. 활성 슬롯이면 남은 슬롯 중 최신 `updatedAt` 자동 활성화, 남은 게 없으면 `career = null`·활성 `null`·빈 상태 복귀(허브 열려 있으면 닫음).
+- `careerFirstEmptySlot()` · `careerSlotFilledCount()` · `careerSlotSummary(c)` · `careerSlotBodyRaw(id)`.
+- 테스트 훅: `window.__BB.slots = { max, keys, list, active, meta, summary, select, create, newInSlot, startNew, del, firstEmpty, filled, resetRuntime, modalOpen, openModal, closeModal, renderModal }`.
+
+### UI (`index.html`, `ui/title-ui.js`, `ui/career-hub.js`, `assets/styles.css`, `engine/quality-boot.js`)
+- **타이틀**: 메인 버튼(`#t-career-btn`)은 그대로 `커리어 이어하기/커리어 시작`. 바로 아래 컴팩트 **`#t-slots-btn` — 💾 슬롯 관리 (N/5)** (N = 찬 슬롯 수 · `#t-slots-count`), 작은 줄에 현재 슬롯 요약(`#t-slots-sub`).
+- **슬롯 관리 모달** `#career-slots-modal` (`#app` 직속 · z-index 96 — 타이틀·허브 공용): `#sl-list` 에 5개 슬롯 카드.
+  - 찬 슬롯: `슬롯 N` + `활성` 배지 · 구단 컬러칩·구단명 · 리그·연차(`stage`) · 이름 · `SS 유격수` · `OVR n (등급)` · `경기/시즌경기` · 저장 시각 + `[이어하기]`(활성 슬롯은 `[현재 슬롯]`) + `[삭제]`.
+  - 삭제는 **2단계 인라인 확인**: 첫 클릭 → `[정말 삭제?]` + `[취소]`, 확정 클릭 시에만 `careerDeleteSlot`.
+  - 빈 슬롯: `슬롯 N · 비어 있음` + `[＋ 새 커리어 시작]` → `careerNewInSlot(N)`.
+  - 하단 `[＋ 새 커리어]`(`#sl-new-btn`): 빈 슬롯 있으면 그 슬롯 생성 모달로, 5/5 면 비활성 + 경고 문구(`#sl-note.warn`).
+- **허브**: 헤더 `.hub-actions` 에 작은 **`#hub-slots-btn` 💾 슬롯** 버튼 1개(4탭·홈 레이아웃 변경 0) → 같은 모달. 허브에서 전환하면 새 슬롯 허브로, 빈 슬롯 새 커리어는 허브 닫고 생성 모달로.
+- **생성 모달**: `#setup-slot-note` 에 `💾 슬롯 N에 새 커리어를 만듭니다 — 다른 슬롯은 그대로 유지됩니다.` 표시. 빈 슬롯 새 커리어는 기본값(박선우 · SS)으로 시작.
+- **설정 초기화**(`#set-reset-btn` → `#set-reset-confirm` → `#set-reset-yes`): 전체 삭제 대신 **현재 활성 슬롯만** `careerDeleteSlot(careerActiveSlot)` — 확인 문구(`#set-reset-text`)에 `현재 슬롯 N (포지션 이름 · 구단)` 표시.
+- ESC: `careerSlotsModalOpen()` 이면 슬롯 모달부터 닫음(`quality-boot.js` 키다운).
+- CSS: `.ts-slot-btn` · `.slots-modal/.sl-card/.sl-slot/.sl-btn/.sl-new-btn/.sl-note` · `.hub-slots-btn` · `.tp-slot-note` + `max-width:600px`·`min-width:900px`·`max-height:480px` 반응형.
+
+### 불변식 / 건드리지 않은 것
+- 게임플레이 로직·수치 0-diff: 41차(스텟 배율·contact `1 +`·`careerStarBatRoll` 밴드)·40차(타격 밸런스·마찰 0.85/0.59·0.82/0.55·고교 mov 0.50)·39차(존 투명도·조준 잠금·×0.16 슬로우·예약 송구)·36차(`RTTS_DEF_TUNE`·`PRECISE_THROW_TS 0.16`)·rttsAssistTarget null·시그니처 폼 6+5종 그대로.
+- `CAREER_KEY` 삭제 호출 0 — 레거시 세이브는 언제나 원본 그대로 남는다.
+- 슬롯 간 참조 공유 0 — 전환 시 항상 `JSON.parse` 새 객체, 런타임 상태 전부 리셋.
+
+### 검증 · 산출물 (`tmp/task42/verify42.py`)
+- 정적: esprima 0 · `scope_check.py` unresolved 0 · 패치노트 v0.40(latest 1개·v0.39 해제) · index.html `v0.40`·`v0.1 → v0.40` · ARCHITECTURE 31장 · 게임플레이 12파일 v0.39-stable 0-diff.
+- ① 레거시 자동 마이그레이션: `CAREER_KEY` 단일 세이브(49개 필드) → `slot_1` 복사 · 레거시 원본 문자열 그대로 · 전 필드 100% 일치 · 마지막 슬롯 삭제 후 새로고침에도 레거시 재마이그레이션 0.
+- ② 슬롯 1(SS 박도윤·두산·KBO 12/144경기) · 2(P 강민재·KIA·arsenal 3종·pitchForm submarine) · 3(CF 최준혁·고교 1/3경기) 동시 생성·전환·`page.reload()` 영속성.
+- ③ 오염 0: 슬롯 2·3 의 `batForm/pitchForm/trainPts/arsenal/club/games/stats/messages/community/xp/season` 변조 후 슬롯 1 스냅샷·본문(updatedAt 제외) 바이트 불변 · 이전 객체 참조 영향 0 · 변조값 개별 보존.
+- ④ 빈 슬롯 4 `[＋ 새 커리어 시작]` → 생성 모달(슬롯 4 안내·기본값 박선우/SS) → `새투수 P` 생성 → 슬롯 4 저장·허브 진입·기존 슬롯 1~3 바이트 불변 · 허브 `[💾 슬롯]` 모달 · `[＋ 새 커리어]` 첫 빈 슬롯 5 이동·취소 시 미생성.
+- ⑤ 5/5 가득: `[＋ 새 커리어]` 비활성 + 경고 · `careerStartNewFlow → { ok:false, full:true }` · 찬 슬롯 `occupied` 차단·바이트 불변 · 슬롯 6 키 0.
+- ⑥ 삭제: 비활성 슬롯 2 — 1차 클릭 `정말 삭제?`+`취소` → 취소 시 유지 → 확정 시 `slot_2` 제거·활성 1 유지 · 활성 슬롯 4 삭제 → 남은 슬롯 중 최신 `updatedAt` 자동 활성 · 마지막까지 삭제 → `career=null`·빈 상태·새로고침 유지.
+- ⑦ 설정 초기화: 확인 문구에 `현재 슬롯 1 (RF 유지선수 · 경기고)` · 취소 유지 · 확정 시 활성 슬롯만 삭제·다른 슬롯 자동 활성·레거시 키 미생성.
+- ⑧ 스크린샷 3장: `tmp/task42/shots/slots_title_1280.png` · `slots_modal_1280.png` · `slots_modal_390.png` (390px: 카드 370×629 뷰포트 안 · 가로 넘침 0 · 버튼 최소 34px · 이름 14px).
+- ⑨ pageerrors 0 · consoleErrors 0 (전 컨텍스트) · 회귀 verify41(적응형) + verify17_fly 0 FAIL.
+- 커밋 `v0.40-stable` 태그 · 백업 `/workspace/backups/baseball-3d_42nd_stable` · 미러 `/workspace/tmp/kbo3d_deploy` → `kbo3d/kbo3d.github.io` · 라이브 3곳(kbo3d.github.io · kbo-baseball-3d.vercel.app · ierem123.github.io/baseball-3d) SHA-256 일치.

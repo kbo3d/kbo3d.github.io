@@ -268,6 +268,11 @@
         <span class="tb-txt"><b id="t-career-main">커리어 시작</b><small id="t-career-sub">고교야구 → KBO → MLB</small></span>
         <span class="tb-arrow">›</span>
       </button>
+      <!-- 42차: 커리어 멀티 슬롯(최대 5개) — 컴팩트 슬롯 관리 버튼 -->
+      <button class="ts-slot-btn" id="t-slots-btn" type="button" aria-label="커리어 슬롯 관리">
+        <span class="tsb-main">💾 슬롯 관리 <b id="t-slots-count">0/5</b></span>
+        <small id="t-slots-sub">빈 슬롯에서 투수·타자 커리어를 따로 시작</small>
+      </button>
       <button class="ts-btn" id="t-quick-btn">
         <span class="tb-txt"><b>바로 한 판</b><small>타격 · 투구 · 수비(RTTS)</small></span>
         <span class="tb-arrow">›</span>
@@ -286,6 +291,7 @@
       <div class="tp-card">
         <div class="tp-pane hidden" id="panel-setup">
           <div class="tp-head"><div class="tp-title">커리어 시작</div><button class="tp-x" data-close-panel aria-label="닫기">✕</button></div>
+          <div class="tp-slot-note hidden" id="setup-slot-note"></div>
           <p class="tp-desc">이름과 포지션을 정하면 고교야구부터 출발합니다. 고교 → KBO → MLB, 승급 조건을 못 채우면 못 올라갑니다.</p>
           <label class="tp-label" for="setup-name">선수 이름</label>
           <input class="tp-input" id="setup-name" type="text" maxlength="8" placeholder="박선우" autocomplete="off" spellcheck="false" />
@@ -353,7 +359,7 @@
             <button class="reset-btn" id="set-reset-btn">초기화</button>
           </div>
           <div class="reset-confirm hidden" id="set-reset-confirm">
-            <span>커리어 기록(리그·포지션·성적)을 모두 지웁니다. 계속할까요?</span>
+            <span id="set-reset-text">현재 슬롯의 커리어 기록(리그·포지션·성적)을 지웁니다. 다른 슬롯은 유지됩니다. 계속할까요?</span>
             <div class="modal-switch"><button class="ghost-btn" id="set-reset-yes">초기화</button><button class="ghost-btn" id="set-reset-no">취소</button></div>
           </div>
           <div class="modal-switch"><button class="ghost-btn" data-close-panel>닫기</button></div>
@@ -362,13 +368,13 @@
     </div>
 
     <!-- 14차: 타이틀 구석 초소형 패치노트 버튼 (flex 흐름 — 메뉴 아래 오른쪽 구석) -->
-    <button class="title-patch-btn" id="title-patch-btn" type="button" aria-label="패치노트 열기"><span class="tpb-ver">v0.39</span><span class="tpb-dot">·</span>패치노트</button>
+    <button class="title-patch-btn" id="title-patch-btn" type="button" aria-label="패치노트 열기"><span class="tpb-ver">v0.40</span><span class="tpb-dot">·</span>패치노트</button>
 
     <!-- 14차: 전체 개발 히스토리 모달 (최신순 · 다크 글래스) -->
     <div id="patch-notes-modal" role="dialog" aria-modal="true" aria-label="패치노트">
       <div class="pn-card">
         <div class="pn-head">
-          <div class="pn-title">패치노트<small>KBO 야구 3D · 전체 개발 히스토리 v0.1 → v0.39</small></div>
+          <div class="pn-title">패치노트<small>KBO 야구 3D · 전체 개발 히스토리 v0.1 → v0.40</small></div>
           <button class="pn-x" id="pn-close-btn" type="button" aria-label="패치노트 닫기">✕</button>
         </div>
         <div class="pn-list" id="pn-list"></div>
@@ -390,6 +396,7 @@
           <span class="hub-chip hub-ovr">OVR <b id="hub-ovr">57</b><em id="hub-ovr-grade" class="g-d">D</em></span>
         </div>
         <div class="hub-actions">
+          <button class="hub-slots-btn" id="hub-slots-btn" type="button" aria-label="커리어 슬롯 전환">💾 슬롯</button>
           <button class="hub-msg-btn" id="hub-msg-btn" type="button" aria-label="메시지 열기">💬 메시지<b class="hub-msg-badge hidden" id="hub-msg-badge">0</b></button>
           <button class="hub-rot-btn" id="hub-rot-btn" type="button" aria-label="화면 가로로 회전"><span class="rb-ico" aria-hidden="true">↻</span><span class="rot-txt">가로</span></button>
           <button class="hub-play-btn" id="hub-play-btn" type="button">⭐ 핵심 경기 시작 ▶</button>
@@ -407,6 +414,21 @@
         <section class="hub-pane" id="hub-pane-train" data-tab="train" role="tabpanel"></section>
         <section class="hub-pane" id="hub-pane-stand" data-tab="stand" role="tabpanel"></section>
         <section class="hub-pane" id="hub-pane-comm" data-tab="comm" role="tabpanel"></section>
+      </div>
+    </div>
+  </div>
+
+  <!-- 42차: 커리어 슬롯 관리 모달 (최대 5개 · 전환/생성/삭제 · 타이틀·허브 공용 z-index 96) -->
+  <div class="slots-modal" id="career-slots-modal" role="dialog" aria-modal="true" aria-label="커리어 슬롯 관리">
+    <div class="sl-card">
+      <div class="sl-head">
+        <div class="sl-title">💾 커리어 슬롯<small id="sl-count-label">저장 0 / 5 · 최대 5개까지 동시에</small></div>
+        <button class="sl-x" id="sl-close-btn" type="button" aria-label="닫기">✕</button>
+      </div>
+      <div class="sl-list" id="sl-list"></div>
+      <div class="sl-foot">
+        <button class="sl-new-btn" id="sl-new-btn" type="button">＋ 새 커리어</button>
+        <span class="sl-note" id="sl-note">슬롯을 골라 이어서 플레이하거나, 빈 슬롯에서 새로 시작하세요.</span>
       </div>
     </div>
   </div>

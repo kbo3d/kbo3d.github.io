@@ -1,5 +1,5 @@
 /**
- * data/patch-notes.js — 패치노트 히스토리 데이터 (v0.1 ~ v0.39) + 타이틀 패치노트 모달(#pn-list) 렌더
+ * data/patch-notes.js — 패치노트 히스토리 데이터 (v0.1 ~ v0.40) + 타이틀 패치노트 모달(#pn-list) 렌더
  *   · PATCH_NOTES: 최신순 배열. 각 항목 { v, date, latest, newLabel, items[] } — items는 <li> 안에 들어가는 HTML.
  *   · 새 차수 추가: PATCH_NOTES 맨 앞에 항목을 넣고 이전 항목의 latest를 지운다.
  *   · index.html의 #patch-notes-modal > #pn-list 에 로드 직후 innerHTML로 그려진다.
@@ -8,7 +8,20 @@
 "use strict";
 const PATCH_NOTES = [
   {
-    v: "v0.39", date: "2026.12.30", latest: true, newLabel: "최신",
+    v: "v0.40", date: "2026.12.30", latest: true, newLabel: "최신",
+    items: [
+      "<b>💾 커리어 멀티 슬롯 — 커리어를 동시에 최대 5개까지 저장·전환·생성·삭제 (42차 · v0.40)</b> — 유진님 \"커리어 동시에 여러게 할 수 있게 해줘\": 이제 하나의 기기에 투수 커리어·타자 커리어·고교/ KBO 커리어를 <b>슬롯 1~5</b>에 따로따로 만들어 동시에 키울 수 있습니다. 기존에 하던 커리어는 <b>슬롯 1</b>로 자동 이어집니다(데이터 100% 그대로).",
+      "<b>🔑 저장 구조</b> — <code>CAREER_MAX_SLOTS = 5</code> · 메타 <code>baseball3d_v26_career_meta</code> <code>{ version:1, activeId, slots:[{ id, updatedAt, summary }] }</code> · 슬롯 본문은 <code>baseball3d_v26_career_slot_1</code> ~ <code>baseball3d_v26_career_slot_5</code> 로 분리 저장(키 오염·용량 안전). <b>레거시 단일 키 <code>baseball3d_v26_career</code> 자동 마이그레이션</b>: 메타가 없을 때 딱 1회 <code>slot_1</code>로 복사하고 <b>원본 레거시 키는 삭제하지 않고 보존</b>합니다. 메타가 이미 있으면 삭제한 슬롯이 레거시에서 되살아나지 않습니다.",
+      "<b>🔄 슬롯 전환·생성·삭제</b> — <code>careerListSlots</code>(1~5번 빈 슬롯 포함 이름·포지션·리그·구단·연차/경기·OVR·등급·최근 저장 시각) · <code>careerSelectSlot</code>(전환 전 현재 슬롯 저장 → 대상 슬롯을 localStorage 에서 새 JSON 객체로 로드 · <code>careerResult</code>·XP 로그·훈련 결과·구종 배너·라이브 시뮬·카드/오버레이·<code>RTTS_POS</code>·팀/구장 전부 리셋 = <b>슬롯 간 데이터 누수 0</b>) · <code>careerCreateInSlot</code>/<code>careerNewInSlot</code>(빈 슬롯만 · 찬 슬롯 덮어쓰기 금지) · <code>careerDeleteSlot</code>(그 슬롯만 삭제 · 활성 슬롯을 지우면 남은 슬롯 중 <b>가장 최근 저장본 자동 활성</b>, 없으면 빈 상태).",
+      "<b>🖥 타이틀 · 슬롯 관리 모달 · 허브</b> — 타이틀 메인 버튼은 그대로 <b>커리어 이어하기</b>, 바로 아래 컴팩트한 <b>💾 슬롯 관리 (N/5)</b> 버튼 추가. 슬롯 관리 모달에서 찬 슬롯은 <b>활성 배지 · 구단 · 리그 · 포지션 · 이름 · OVR(등급) · 연차/경기 · 저장 시각</b> + [이어하기]/[현재 슬롯] · [삭제(정말 삭제? <b>2단계 인라인 확인</b> + 취소)], 빈 슬롯은 <b>슬롯 N · 비어 있음</b> + [＋ 새 커리어 시작]. 모달의 <b>[＋ 새 커리어]</b> 버튼은 <b>빈 슬롯에만</b> 생성 모달을 열어 기존 슬롯을 덮어쓰지 않으며, <b>5/5 꽉 차면</b> 경고 문구와 함께 차단하고 삭제/전환을 안내합니다. 커리어 허브 헤더에도 작은 <b>💾 슬롯</b> 전환 버튼 1개 추가(기존 4탭·홈 레이아웃 유지).",
+      "<b>🧹 설정 초기화 안전화</b> — <code>#set-reset-btn</code> 은 전체 삭제가 아니라 <b>현재 활성 슬롯만</b> 초기화·삭제합니다(확인 문구에 현재 슬롯 번호·선수명 표시 · 다른 슬롯은 그대로 유지 · 남은 슬롯이 있으면 가장 최근 슬롯 자동 활성).",
+      "<b>🔎 검증</b> — <code>verify42.py</code>: ① 레거시 단일 키만 있는 상태 → <code>slot_1</code> 자동 마이그레이션 + 레거시 키 원본 보존 + 전 필드 100% 일치 + 마지막 슬롯 삭제 후 새로고침에도 레거시 재마이그레이션 0 ② 슬롯 1(SS 두산)·슬롯 2(P KIA)·슬롯 3(CF 고교) 동시 생성·개별 저장·전환·새로고침 영속성 ③ 슬롯 2·3 변조 후 슬롯 1 바이트 불변(오염 0)·이전 객체 참조 영향 0 ④ 빈 슬롯 4 [＋ 새 커리어 시작] → 생성 모달 → 슬롯 4 저장(기존 1~3 바이트 불변) · 허브 [슬롯] 버튼 ⑤ 5/5 에서 6번째 생성 차단(안내 모달·경고·찬 슬롯 덮어쓰기 0) ⑥ 비활성 삭제 2단계 확인/취소 · 활성 삭제 → 최근 슬롯 자동 활성 · 마지막 삭제 후 빈 상태 + 새로고침 ⑦ 설정 초기화 = 활성 슬롯만 삭제 ⑧ 390px 모바일 레이아웃 실측 + 스크린샷 3장 ⑨ esprima·scope_check 0 · pageerrors 0 / consoleErrors 0 · 게임플레이 로직 파일 0-diff.",
+      "<b>백업 완료</b> — 기존 <b>v0.39-stable</b>(877ab03) 태그는 그대로 두었고(건드리지 않음), 작업 후 <b>/workspace/backups/baseball-3d_42nd_stable</b> 저장본도 남겼습니다. 라이브 3곳(kbo3d.github.io · kbo-baseball-3d.vercel.app · ierem123.github.io/baseball-3d)에 동일 v0.40 반영.",
+      "기존 기능 100% 보존(41차 KBO 스텟 체감 배율·contact 1+ 부호 수정·careerStarBatRoll 현실 타율 밴드 · 40차 타격 밸런스·지면 마찰 0.85/0.59·0.82/0.55·고교 mov 0.50 · 39차 타깃 존 투명도·조준 잠금·×0.16 슬로우 송구 준비·예약 송구 정밀 진입 · 38차 구간 색 4종·sRGB 보정·NormalBlending · 37차 상하 반전 수정·크기·원형 · 36차 RTTS_DEF_TUNE 11수치·PRECISE_THROW_TS 0.16 · rttsAssistTarget null · 타자 폼 마크 3 · 투수 폼 704b38e · 시그니처 폼 6+5종 · 32차 송구 8종+스파크 0개 · 34차 투구 모션·매투구 등장 방지·수비 REPLAY 차단 · 35차 2루 선착 세이프 · 30차 커뮤/카톡 이벤트 · 19차 10구장) · 60fps 저소사양·태블릿 최적화 유지 · 검증 verify42.py + verify41(적응형) + verify17_fly 0 FAIL · 패치노트 v0.40 · 타이틀 버전 동기화"
+    ]
+  },
+  {
+    v: "v0.39", date: "2026.12.30", latest: false, newLabel: "",
     items: [
       "<b>⚡ KBO 상대 투수·타자 스텟 체감 폭 대폭 확대 (41차 · v0.39)</b> — 유진님 \"스텟에 따른 성능 변화 존재하지?\" → \"반영 잘 된다고 생각해?\": KBO 실제 선수 스텟(tat)이 커리어 KBO 경기에서만 반영되는데 그 배율이 너무 좁아 체감이 거의 안 되던 것을 확 넓혔습니다. <b>바로 한 판 · 고교 · MLB · 유저 본인 투구/타격은 100% 그대로(변화 0)</b>.",
       "<b>🔥 상대 투수 (제구·구위·구속)</b> — <code>careerStarPitchKmh</code>: <code>clamp((vel−65)×0.26, −4, +9)</code> → <b><code>clamp((vel−65)×0.42, −8, +14)</code> km/h</b>(pk 없는 투수) · <code>careerStarPitchScalars</code>: <b>제구 <code>ctl</code> 0.0022/0.90~1.10 → <code>0.0055 · 0.78~1.24</code></b>(±22~24%) · <b>변화구 <code>brk</code> 0.0025/0.88~1.12 → <code>0.0065 · 0.72~1.28</code></b>(±28%). 에이스는 보더라인 칼제구 + 묵직하게 꺾이는 변화구, 약한 투수는 볼·실투가 확 늘고 변화구가 밋밋해집니다. KBO 구종별 실측 구속(pk)이 있는 로스터 투수는 실제 구속 그대로 두고 제구·구위 스텟이 크게 작용합니다.",

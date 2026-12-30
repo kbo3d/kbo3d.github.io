@@ -412,9 +412,10 @@ function initInput() {
   window.addEventListener("keydown", (e) => {
     if (!e) return;
     if (titleActive) {
-      // 14차: 패치노트 모달이 열려 있으면 ESC는 모달부터 닫는다
+      // 14차: 패치노트 모달이 열려 있으면 ESC는 모달부터 닫는다 (42차: 슬롯 관리 모달 먼저)
       if (e.key === "Escape") {
-        if (patchNotesOpen()) { if (e.preventDefault) e.preventDefault(); playSound("ui"); closePatchNotes(); }
+        if (typeof careerSlotsModalOpen === "function" && careerSlotsModalOpen()) { if (e.preventDefault) e.preventDefault(); playSound("ui"); closeCareerSlotsModal(); }
+        else if (patchNotesOpen()) { if (e.preventDefault) e.preventDefault(); playSound("ui"); closePatchNotes(); }
         else if (titlePanel) { if (e.preventDefault) e.preventDefault(); closeTitlePanel(); }
       }
       return;

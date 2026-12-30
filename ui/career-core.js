@@ -16,6 +16,12 @@
 //     (바로 한 판은 항상 ×1.00 = 기존 밸런스 그대로)
 // ═════════════════════════════════════════════════════════════
 const CAREER_KEY = "baseball3d_v26_career";
+// ── 42차(v0.40): 커리어 멀티 슬롯 — 최대 5개 동시 저장 · 전환 · 생성 · 삭제 · 레거시 자동 마이그레이션 ──
+const CAREER_MAX_SLOTS = 5;
+const CAREER_META_KEY = "baseball3d_v26_career_meta";        // { version: 1, activeId, updatedAt, slots: [{ id, updatedAt, summary }] }
+const CAREER_SLOT_PREFIX = "baseball3d_v26_career_slot_";    // 슬롯 본문: baseball3d_v26_career_slot_{1..5}
+let careerActiveSlot = null;      // 현재 활성 슬롯 ID (1~5 · 커리어가 없으면 null)
+let careerNewSlotTarget = null;   // '새 커리어 시작' 모달에서 입단할 빈 슬롯 ID
 const CAREER_POS = ["SS", "2B", "3B", "1B", "LF", "CF", "RF", "P", "C"];
 const CAREER_POS_NAME = { SS: "유격수", "2B": "2루수", "3B": "3루수", "1B": "1루수", LF: "좌익수", CF: "중견수", RF: "우익수", P: "투수", C: "포수" };
 const CAREER_LEAGUES = {
@@ -228,19 +234,267 @@ function careerSanitize(c) {
   c.v = 2;
   return c;
 }
+// ═════════════════════════════════════════════════════════════
+// 42차(v0.40): 커리어 멀티 슬롯 저장 계층 (최대 5개)
+//   · 메타: CAREER_META_KEY { version:1, activeId, updatedAt, slots:[{id, updatedAt, summary}] }
+//   · 본문: CAREER_SLOT_PREFIX + {id} — 기존 career JSON 그대로 + slotId · updatedAt
+//   · 레거시 단일 키(CAREER_KEY)는 meta 가 없을 때 slot_1 로 1회 복사(원본 키는 삭제하지 않고 보존)
+// ═════════════════════════════════════════════════════════════
+function careerSlotKey(id) { return CAREER_SLOT_PREFIX + String(id); }
+function careerSlotValidId(id) {
+  const n = Number(id);
+  return (isFinite(n) && Math.floor(n) === n && n >= 1 && n <= CAREER_MAX_SLOTS) ? n : null;
+}
+function careerEmptyMeta() { return { version: 1, activeId: null, updatedAt: 0, slots: [] }; }
+function careerMetaRead() {
+  try {
+    const raw = localStorage.getItem(CAREER_META_KEY);
+    if (raw == null) return null;
+    const m = JSON.parse(raw || "null");
+    if (!m || typeof m !== "object") return careerEmptyMeta();
+    const out = careerEmptyMeta();
+    out.activeId = careerSlotValidId(m.activeId);
+    out.updatedAt = Number(m.updatedAt) || 0;
+    const seen = {};
+    if (Array.isArray(m.slots)) m.slots.forEach(function (s) {
+      const id = s ? careerSlotValidId(s.id) : null; if (!id || seen[id]) return; seen[id] = 1;
+      out.slots.push({ id: id, updatedAt: Number(s.updatedAt) || 0, summary: (s.summary && typeof s.summary === "object") ? s.summary : null });
+    });
+    return out;
+  } catch (e) { return careerEmptyMeta(); }
+}
+function careerMetaWrite(meta) { try { localStorage.setItem(CAREER_META_KEY, JSON.stringify(meta)); } catch (e) {} }
+function careerSlotSummary(c) {
+  if (!c || typeof c !== "object") return null;
+  const L = CAREER_LEAGUES[c.league] || null;
+  let ovr = 50; try { ovr = careerOvr(c); } catch (e) { ovr = 50; }
+  return {
+    name: String(c.name || ""), pos: String(c.pos || ""), posName: CAREER_POS_NAME[c.pos] || "",
+    league: String(c.league || ""), leagueName: L ? L.name : "", leagueShort: L ? L.short : "",
+    club: String(c.club || ""), clubName: careerClubName(c.club), clubShort: careerClubShort(c.club),
+    year: Math.max(1, Math.floor(Number(c.year) || 1)), games: Math.max(0, Math.floor(Number(c.games) || 0)),
+    seasonLen: L ? careerSeasonLen(c) : 0, ovr: ovr, grade: careerOvrGrade(ovr),
+    stage: (typeof careerStageText === "function") ? careerStageText(c) : ""
+  };
+}
+function careerSlotMetaUpsert(meta, id, c, at) {
+  const entry = { id: id, updatedAt: at || Number(c && c.updatedAt) || Date.now(), summary: careerSlotSummary(c) };
+  let found = false;
+  for (let i = 0; i < meta.slots.length; i++) if (meta.slots[i].id === id) { meta.slots[i] = entry; found = true; break; }
+  if (!found) meta.slots.push(entry);
+  meta.slots.sort(function (a, b) { return a.id - b.id; });
+  meta.version = 1; meta.activeId = id; meta.updatedAt = entry.updatedAt;
+}
+function careerSlotBodyRaw(id) {
+  try {
+    const b = JSON.parse(localStorage.getItem(careerSlotKey(id)) || "null");
+    return (b && typeof b === "object" && CAREER_LEAGUES[b.league]) ? b : null;
+  } catch (e) { return null; }
+}
+function careerSlotFilledCount() {
+  let n = 0;
+  for (let id = 1; id <= CAREER_MAX_SLOTS; id++) if (careerSlotBodyRaw(id)) n++;
+  return n;
+}
+function careerFirstEmptySlot() {
+  for (let id = 1; id <= CAREER_MAX_SLOTS; id++) if (!careerSlotBodyRaw(id)) return id;
+  return null;
+}
+// 1~5번 슬롯 상태(빈 슬롯 포함 · 이름·포지션·리그·구단·연차/경기·OVR·등급·최근 저장 시각)
+function careerListSlots() {
+  const out = [];
+  for (let id = 1; id <= CAREER_MAX_SLOTS; id++) {
+    const b = careerSlotBodyRaw(id);
+    const s = b ? careerSlotSummary(b) : null;
+    out.push({
+      id: id, empty: !b, active: !!(b && careerActiveSlot === id),
+      updatedAt: b ? (Number(b.updatedAt) || 0) : 0,
+      name: s ? s.name : "", pos: s ? s.pos : "", posName: s ? s.posName : "",
+      league: s ? s.league : "", leagueName: s ? s.leagueName : "", leagueShort: s ? s.leagueShort : "",
+      club: s ? s.club : "", clubName: s ? s.clubName : "", clubShort: s ? s.clubShort : "",
+      year: s ? s.year : 0, games: s ? s.games : 0, seasonLen: s ? s.seasonLen : 0,
+      ovr: s ? s.ovr : 0, grade: s ? s.grade : "", stage: s ? s.stage : ""
+    });
+  }
+  return out;
+}
 function loadCareer() {
   try {
-    const parsed = JSON.parse(localStorage.getItem(CAREER_KEY) || "null");
-    const wasOld = !!(parsed && (parsed.v !== 2 || !parsed.stats || !parsed.club || !parsed.year || !Array.isArray(parsed.history)));
-    const c = careerSanitize(parsed);
-    if (c && wasOld) {
-      try { localStorage.setItem(CAREER_KEY, JSON.stringify(c)); } catch (e) {}   // 옛 세이브 자동 마이그레이션 저장
+    const metaRaw = localStorage.getItem(CAREER_META_KEY);
+    if (metaRaw == null) {
+      // ── 레거시 단일 세이브 자동 마이그레이션: CAREER_KEY → slot_1 (원본 레거시 키는 삭제하지 않고 보존) ──
+      let legacyC = null;
+      try { legacyC = careerSanitize(JSON.parse(localStorage.getItem(CAREER_KEY) || "null")); } catch (e) { legacyC = null; }
+      if (!legacyC) { careerActiveSlot = null; return null; }
+      const now = Date.now();
+      legacyC.slotId = 1; legacyC.updatedAt = now;
+      try { localStorage.setItem(careerSlotKey(1), JSON.stringify(legacyC)); } catch (e) {}
+      const meta = careerEmptyMeta();
+      careerSlotMetaUpsert(meta, 1, legacyC, now);
+      careerMetaWrite(meta);
+      careerActiveSlot = 1;
+      return legacyC;
+    }
+    const meta = careerMetaRead();
+    let activeId = meta ? careerSlotValidId(meta.activeId) : null;
+    let body = activeId ? careerSlotBodyRaw(activeId) : null;
+    if (!body) {
+      // 활성 슬롯이 없거나 본문이 사라졌으면 남은 슬롯 중 가장 최근에 저장한 슬롯을 활성화
+      let bestId = null, bestT = -1;
+      for (let id = 1; id <= CAREER_MAX_SLOTS; id++) {
+        const b = careerSlotBodyRaw(id); if (!b) continue;
+        const t = Number(b.updatedAt) || 0;
+        if (t > bestT) { bestT = t; bestId = id; }
+      }
+      if (bestId == null) { careerActiveSlot = null; if (meta && meta.activeId != null) { meta.activeId = null; careerMetaWrite(meta); } return null; }
+      activeId = bestId; body = careerSlotBodyRaw(bestId);
+    }
+    const wasOld = !!(body && (body.v !== 2 || !body.stats || !body.club || !body.year || !Array.isArray(body.history)));
+    const c = careerSanitize(body);
+    if (!c) { careerActiveSlot = null; return null; }
+    c.slotId = activeId;
+    careerActiveSlot = activeId;
+    if (wasOld) { c.updatedAt = Number(c.updatedAt) || Date.now(); try { localStorage.setItem(careerSlotKey(activeId), JSON.stringify(c)); } catch (e) {} }
+    if (meta) {
+      const prev = meta.slots.find(function (s) { return s.id === activeId; });
+      if (!prev || meta.activeId !== activeId) { careerSlotMetaUpsert(meta, activeId, c, Number(c.updatedAt) || Date.now()); careerMetaWrite(meta); }
     }
     return c;
   } catch (e) { return null; }
 }
 function saveCareer() {
-  try { if (career) localStorage.setItem(CAREER_KEY, JSON.stringify(career)); else localStorage.removeItem(CAREER_KEY); } catch (e) {}
+  try {
+    if (career) {
+      const meta = careerMetaRead() || careerEmptyMeta();
+      let id = careerSlotValidId(careerActiveSlot);
+      if (!id) { id = careerFirstEmptySlot(); if (id == null) id = 1; careerActiveSlot = id; }
+      const now = Date.now();
+      career.slotId = id; career.updatedAt = now;
+      localStorage.setItem(careerSlotKey(id), JSON.stringify(career));
+      careerSlotMetaUpsert(meta, id, career, now);
+      careerMetaWrite(meta);
+    } else if (careerSlotValidId(careerActiveSlot)) {
+      // career 가 null 이면 해당 슬롯만 제거 (다른 슬롯·레거시 키는 보존)
+      const id = careerSlotValidId(careerActiveSlot);
+      try { localStorage.removeItem(careerSlotKey(id)); } catch (e) {}
+      const meta = careerMetaRead();
+      if (meta) {
+        meta.slots = meta.slots.filter(function (s) { return s.id !== id; });
+        if (meta.activeId === id) meta.activeId = null;
+        meta.updatedAt = Date.now();
+        careerMetaWrite(meta);
+      }
+    }
+  } catch (e) {}
+}
+// 슬롯 전환·생성·삭제 시 슬롯 종속 런타임 상태 전부 리셋 (슬롯 간 데이터 누수 0)
+function careerResetRuntimeForSlot(c) {
+  if (typeof hideCareerResult === "function") hideCareerResult();
+  if (typeof closeRosterModal === "function") closeRosterModal();
+  if (typeof closeSimSummaryModal === "function") closeSimSummaryModal();
+  if (typeof commModalClose === "function") commModalClose();
+  if (typeof msgModalClose === "function") msgModalClose();
+  try { if (typeof liveSim !== "undefined" && liveSim) { if (liveSim.timer) clearTimeout(liveSim.timer); liveSim = null; const lm = document.getElementById("live-sim-modal"); if (lm) lm.classList.remove("show"); } } catch (e) {}
+  try { if (typeof careerXpLog !== "undefined") careerXpLog = []; } catch (e) {}
+  try { if (typeof careerTrainLast !== "undefined") careerTrainLast = null; } catch (e) {}
+  try { if (typeof careerPitchUnlockLast !== "undefined") careerPitchUnlockLast = null; } catch (e) {}
+  careerResult = (c && c.pending) ? c.pending : null;
+  if (typeof S !== "undefined") { S.career = c || null; S.careerOn = false; }
+  try { if (typeof RTTS_POS !== "undefined") RTTS_POS = c ? c.pos : "SS"; } catch (e) {}
+  if (typeof careerApplyTeamsForMatch === "function") careerApplyTeamsForMatch();   // 타이틀 구장은 기본 LIONS/EAGLES 로 복귀
+  if (typeof refreshTitleUI === "function") refreshTitleUI();
+  if (typeof renderCareerStatus === "function") renderCareerStatus();
+  if (typeof updateCareerHUD === "function") updateCareerHUD();
+  if (typeof syncSettingsUI === "function") syncSettingsUI();
+  try { if (typeof hubOpenFlag !== "undefined" && hubOpenFlag && c && typeof renderCareerHub === "function") renderCareerHub(); } catch (e) {}
+  if (typeof renderCareerSlotsModal === "function") renderCareerSlotsModal();
+}
+// 활성 슬롯 전환 — 대상 슬롯을 localStorage 에서 완전히 새 JSON 객체(JSON.parse)로 읽어 교체
+function careerSelectSlot(id) {
+  const sid = careerSlotValidId(id);
+  if (!sid) return { ok: false, reason: "bad-slot" };
+  if (career && careerSlotValidId(careerActiveSlot)) saveCareer();   // 전환 전 현재 슬롯 저장
+  const raw = careerSlotBodyRaw(sid);
+  const loaded = careerSanitize(raw);
+  if (!loaded) return { ok: false, empty: true, id: sid };
+  loaded.slotId = sid;
+  if (!loaded.updatedAt) loaded.updatedAt = Date.now();
+  careerActiveSlot = sid;
+  career = loaded;   // 새 객체 — 다른 슬롯과 참조 공유 0
+  try { localStorage.setItem(careerSlotKey(sid), JSON.stringify(loaded)); } catch (e) {}
+  const meta = careerMetaRead() || careerEmptyMeta();
+  careerSlotMetaUpsert(meta, sid, loaded, Number(loaded.updatedAt) || Date.now());
+  careerMetaWrite(meta);
+  careerNewSlotTarget = null;
+  careerResetRuntimeForSlot(loaded);
+  return { ok: true, id: sid, empty: false };
+}
+// 지정 슬롯에 새 커리어를 생성해 저장·활성화 (기존 내용은 교체 — UI 는 빈 슬롯에서만 호출)
+function careerCreateInSlot(id, name, pos, club) {
+  const sid = careerSlotValidId(id);
+  if (!sid) return null;
+  if (career && careerSlotValidId(careerActiveSlot)) saveCareer();
+  const c = newCareer(name, pos, club);
+  c.slotId = sid; c.updatedAt = Date.now();
+  careerActiveSlot = sid; career = c;
+  saveCareer();
+  careerNewSlotTarget = null;
+  careerResetRuntimeForSlot(c);
+  return c;
+}
+// 빈 슬롯을 선택해 새 커리어 생성 모달(setup)로 이동 — 생성 완료 시 그 슬롯에 저장·활성화 (찬 슬롯 덮어쓰기 금지)
+function careerNewInSlot(id) {
+  const sid = careerSlotValidId(id);
+  if (!sid) return { ok: false, reason: "bad-slot" };
+  if (careerSlotBodyRaw(sid)) return { ok: false, occupied: true, id: sid };
+  if (typeof closeTitlePanel === "function") closeTitlePanel();
+  try { if (typeof hubOpenFlag !== "undefined" && hubOpenFlag && typeof closeCareerHub === "function") closeCareerHub(); } catch (e) {}
+  if (typeof closeCareerSlotsModal === "function") closeCareerSlotsModal();
+  careerNewSlotTarget = sid;
+  if (typeof openTitlePanel === "function") openTitlePanel("setup");
+  return { ok: true, id: sid };
+}
+// '새 커리어' 버튼 — 빈 슬롯이 있으면 그 슬롯으로(기존 슬롯 유지), 5/5 꽉 차면 full 반환
+function careerStartNewFlow() {
+  const emptyId = careerFirstEmptySlot();
+  if (emptyId != null) return careerNewInSlot(emptyId);
+  return { ok: false, full: true };
+}
+// 슬롯 삭제 — 활성 슬롯이면 남은 슬롯 중 가장 최근 것을 자동 활성화(없으면 career = null)
+function careerDeleteSlot(id) {
+  const sid = careerSlotValidId(id);
+  if (!sid) return { ok: false, reason: "bad-slot" };
+  const had = !!careerSlotBodyRaw(sid);
+  const wasActive = (careerActiveSlot === sid);
+  try { localStorage.removeItem(careerSlotKey(sid)); } catch (e) {}
+  const meta = careerMetaRead() || careerEmptyMeta();
+  meta.slots = meta.slots.filter(function (s) { return s.id !== sid; });
+  meta.updatedAt = Date.now();
+  if (wasActive) meta.activeId = null;
+  careerMetaWrite(meta);
+  let nextId = null;
+  if (wasActive) {
+    career = null; if (typeof S !== "undefined") { S.career = null; S.careerOn = false; }
+    careerResult = null; careerActiveSlot = null;
+    let bestT = -1;
+    for (let i = 1; i <= CAREER_MAX_SLOTS; i++) {
+      if (i === sid) continue;
+      const b = careerSlotBodyRaw(i); if (!b) continue;
+      const t = Number(b.updatedAt) || 0;
+      if (t > bestT) { bestT = t; nextId = i; }
+    }
+    if (nextId != null) careerSelectSlot(nextId);
+    else {
+      try { if (typeof hubOpenFlag !== "undefined" && hubOpenFlag && typeof closeCareerHub === "function") closeCareerHub(); } catch (e) {}
+      careerResetRuntimeForSlot(null);
+    }
+  } else {
+    if (typeof refreshTitleUI === "function") refreshTitleUI();
+    if (typeof renderCareerStatus === "function") renderCareerStatus();
+    if (typeof syncSettingsUI === "function") syncSettingsUI();
+    if (typeof renderCareerSlotsModal === "function") renderCareerSlotsModal();
+  }
+  return { ok: true, id: sid, had: had, activeDeleted: wasActive, nextActive: nextId };
 }
 
 // ── 5차: 선수 스텟 · OVR · 플레이 배율 ───────────────────────

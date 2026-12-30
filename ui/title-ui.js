@@ -46,6 +46,9 @@ function refreshTitleUI() {
   const c = career;
   const main = document.getElementById("t-career-main"), sub = document.getElementById("t-career-sub"), ssub = document.getElementById("t-status-sub");
   if (!main) return;
+  // 42차: 슬롯 관리 버튼 카운트 + 현재 슬롯 요약
+  { const sc = document.getElementById("t-slots-count"); if (sc) sc.textContent = careerSlotFilledCount() + "/" + CAREER_MAX_SLOTS;
+    const sbs = document.getElementById("t-slots-sub"); if (sbs) sbs.textContent = c ? ("현재 슬롯 " + (careerActiveSlot || "?") + " · " + careerClubShort(c.club) + " " + c.pos + " " + c.name) : "빈 슬롯에서 투수·타자 커리어를 따로 시작"; }
   if (c) {
     const L = CAREER_LEAGUES[c.league];
     main.textContent = "커리어 이어하기";
@@ -293,7 +296,7 @@ function fillSetupClubs() {
 }
 
 function openTitlePanel(kind) {
-  if (kind === "setup" && career) { openCareerHub("home"); return; }   // 9차: 기존 커리어가 있으면 소속 고교(클럽) 재선택 불가 — 새 커리어 만들 때만
+  if (kind === "setup" && career && careerNewSlotTarget == null) { openCareerHub("home"); return; }   // 9차: 기존 커리어가 있으면 소속 고교(클럽) 재선택 불가 — 42차: 빈 슬롯 '새 커리어'일 때만 연다
   titlePanel = kind;
   const wrap = document.getElementById("title-panel"); if (!wrap) return;
   wrap.classList.remove("hidden");
@@ -301,19 +304,84 @@ function openTitlePanel(kind) {
   const card = wrap.querySelector && wrap.querySelector(".tp-card");
   if (card && card.classList) card.classList.toggle("wide", kind === "status" || kind === "setup");   // 5차: 넓은 화면에서 2단 현황/입단 설정
   if (kind === "setup") {
-    setupPos = (career && CAREER_POS.indexOf(career.pos) >= 0) ? career.pos : (setupPos || "SS");
-    const inp = document.getElementById("setup-name"); if (inp) inp.value = (career && career.name) || "박선우";
+    const baseC = (careerNewSlotTarget == null) ? career : null;   // 42차: 빈 슬롯 새 커리어는 기본값으로 시작
+    setupPos = (baseC && CAREER_POS.indexOf(baseC.pos) >= 0) ? baseC.pos : (setupPos || "SS");
+    const inp = document.getElementById("setup-name"); if (inp) inp.value = (baseC && baseC.name) || "박선우";
     fillSetupClubs();
-    setupClub = (career && career.league === "hs" && careerClub(career.club)) ? career.club : (setupClub || CAREER_DEFAULT_CLUB.hs);
+    setupClub = (baseC && baseC.league === "hs" && careerClub(baseC.club)) ? baseC.club : (setupClub || CAREER_DEFAULT_CLUB.hs);
     const sel = document.getElementById("setup-club"); if (sel) sel.value = setupClub;
     syncSetupPosUI();
+    const sn = document.getElementById("setup-slot-note");
+    if (sn) { sn.textContent = (careerNewSlotTarget != null) ? ("💾 슬롯 " + careerNewSlotTarget + "에 새 커리어를 만듭니다 — 다른 슬롯은 그대로 유지됩니다.") : ""; sn.classList.toggle("hidden", careerNewSlotTarget == null); }
   } else if (kind === "status") renderCareerStatus();
   else if (kind === "settings") syncSettingsUI();
   if (kind === "quick" || kind === "settings") fillStadiumSelects();   // 19차: 구장 드롭다운 채우기
 }
 function closeTitlePanel() {
   titlePanel = null;
+  careerNewSlotTarget = null;
   const w = document.getElementById("title-panel"); if (w) w.classList.add("hidden");
+}
+// ── 42차: 커리어 슬롯 관리 모달 (타이틀·허브 공용 · #app 직속 z-index 96) ──────
+let slotsDelPending = null;
+let slotsFullNotice = false;
+function careerSlotsModalOpen() { const m = document.getElementById("career-slots-modal"); return !!(m && m.classList && m.classList.contains("show")); }
+function closeCareerSlotsModal() {
+  const m = document.getElementById("career-slots-modal"); if (m) m.classList.remove("show");
+  slotsDelPending = null; slotsFullNotice = false;
+}
+function careerSlotTimeText(t) {
+  if (!t) return "저장 기록 없음";
+  const d = new Date(t); const p = function (n) { return (n < 10 ? "0" : "") + n; };
+  return d.getFullYear() + "." + p(d.getMonth() + 1) + "." + p(d.getDate()) + " " + p(d.getHours()) + ":" + p(d.getMinutes()) + " 저장";
+}
+function renderCareerSlotsModal() {
+  const list = document.getElementById("sl-list"); if (!list) return;
+  const slots = careerListSlots();
+  const filled = slots.filter(function (s) { return !s.empty; }).length;
+  const cnt = document.getElementById("sl-count-label"); if (cnt) cnt.textContent = "저장 " + filled + " / " + CAREER_MAX_SLOTS + " · 최대 " + CAREER_MAX_SLOTS + "개까지 동시에";
+  const full = filled >= CAREER_MAX_SLOTS;
+  const note = document.getElementById("sl-note");
+  if (note) {
+    note.textContent = (full || slotsFullNotice) ? "슬롯이 가득 찼어요 — 기존 슬롯을 [삭제]한 뒤 새로 시작하거나 [이어하기]로 전환하세요." : "슬롯을 골라 이어서 플레이하거나, 빈 슬롯에서 새로 시작하세요.";
+    note.classList.toggle("warn", full || slotsFullNotice);
+  }
+  const nb = document.getElementById("sl-new-btn"); if (nb) { nb.disabled = full; nb.classList.toggle("disabled", full); }
+  list.innerHTML = slots.map(function (s) {
+    if (s.empty) {
+      return `<div class="sl-slot empty" data-slot="${s.id}">` +
+        `<div class="sl-num"><b>슬롯 ${s.id}</b><em>비어 있음</em></div>` +
+        `<div class="sl-main"><div class="sl-empty-txt">새 선수로 커리어를 시작할 수 있어요</div></div>` +
+        `<div class="sl-btns"><button class="sl-btn new" data-act="new" data-slot="${s.id}" type="button">＋ 새 커리어 시작</button></div>` +
+      `</div>`;
+    }
+    const pending = (slotsDelPending === s.id);
+    const posTxt = (s.pos || "") + (s.posName ? " " + s.posName : "");
+    const progTxt = s.league === "mlb" ? ("MLB " + s.games + "경기") : (s.games + "/" + (s.seasonLen || 0) + "경기");
+    return `<div class="sl-slot filled${s.active ? " active" : ""}" data-slot="${s.id}">` +
+      `<div class="sl-num"><b>슬롯 ${s.id}</b>${s.active ? `<span class="sl-badge">활성</span>` : ""}</div>` +
+      `<div class="sl-main">` +
+        `<div class="sl-line1"><span class="sl-club"><i style="background:${careerClubColor(s.club)}"></i>${commEsc(s.clubName)}</span><span class="sl-league">${commEsc(s.leagueName || s.league)} · ${commEsc(s.stage || ((s.year || 1) + "년차"))}</span></div>` +
+        `<div class="sl-line2"><b class="sl-name">${commEsc(s.name)}</b><span class="sl-pos">${commEsc(posTxt)}</span><span class="sl-ovr">OVR <b>${s.ovr}</b><em class="sl-grade ${careerGradeClass(s.grade)}">${commEsc(s.grade)}</em></span></div>` +
+        `<div class="sl-line3"><span>${commEsc(progTxt)}</span><span>${commEsc(careerSlotTimeText(s.updatedAt))}</span></div>` +
+      `</div>` +
+      `<div class="sl-btns">` +
+        `<button class="sl-btn go${s.active ? " is-active" : ""}" data-act="select" data-slot="${s.id}" type="button">${s.active ? "현재 슬롯" : "이어하기"}</button>` +
+        (pending
+          ? `<button class="sl-btn del confirm" data-act="del-confirm" data-slot="${s.id}" type="button">정말 삭제?</button><button class="sl-btn cancel" data-act="del-cancel" data-slot="${s.id}" type="button">취소</button>`
+          : `<button class="sl-btn del" data-act="del" data-slot="${s.id}" type="button">삭제</button>`) +
+      `</div>` +
+    `</div>`;
+  }).join("");
+}
+function openCareerSlotsModal(reason) {
+  const m = document.getElementById("career-slots-modal"); if (!m) return;
+  if (titlePanel) closeTitlePanel();
+  slotsDelPending = null;
+  slotsFullNotice = (reason === "full");
+  renderCareerSlotsModal();
+  m.classList.add("show");
+  if (typeof playSound === "function") playSound("ui");
 }
 // ── 14차: 타이틀 패치노트 모달 (열기 / 닫기 / 열림 여부) ──────────
 function patchNotesOpen() {
@@ -349,6 +417,45 @@ function setSoundFromMenu(on) {
 function initTitleUI() {
   const on = (id, fn) => { const el = document.getElementById(id); if (el) el.addEventListener("click", (e) => { if (e && e.preventDefault) e.preventDefault(); fn(e); }); };
   on("t-career-btn", () => { playSound("ui"); if (!career) openTitlePanel("setup"); else openCareerHub("home"); });   // 6차: 커리어 → 전용 허브
+  // 42차: 슬롯 관리 모달 — 타이틀 컴팩트 버튼 · 허브 헤더 [슬롯] 버튼 · 모달 내부 [새 커리어]/[이어하기]/[삭제 2단계 확인]
+  on("t-slots-btn", () => { openCareerSlotsModal(""); });
+  on("hub-slots-btn", () => { playSound("ui"); openCareerSlotsModal(""); });
+  on("sl-close-btn", () => { playSound("ui"); closeCareerSlotsModal(); });
+  const slModal = document.getElementById("career-slots-modal");
+  if (slModal) slModal.addEventListener("click", (e) => { if (e && e.target === slModal) { playSound("ui"); closeCareerSlotsModal(); } });
+  on("sl-new-btn", () => {
+    if (careerFirstEmptySlot() == null) { slotsFullNotice = true; renderCareerSlotsModal(); playSound("boo"); return; }
+    const r = careerStartNewFlow();
+    if (r && r.ok && typeof playSound === "function") playSound("ui");
+  });
+  const slList = document.getElementById("sl-list");
+  if (slList) slList.addEventListener("click", (e) => {
+    const b = (e && e.target && e.target.closest) ? e.target.closest("button[data-act]") : null;
+    if (!b) return;
+    if (e.preventDefault) e.preventDefault();
+    const act = b.dataset.act, id = Number(b.dataset.slot);
+    if (act === "new") { playSound("ui"); const r = careerNewInSlot(id); if (!r || !r.ok) renderCareerSlotsModal(); return; }
+    if (act === "select") {
+      playSound("ui");
+      if (careerActiveSlot === id && career) { closeCareerSlotsModal(); return; }
+      const r = careerSelectSlot(id);
+      if (r && r.ok) {
+        closeCareerSlotsModal();
+        if (typeof hubOpenFlag !== "undefined" && hubOpenFlag) { if (typeof careerHubSetTab === "function") careerHubSetTab("home"); }
+        else if (typeof refreshTitleUI === "function") refreshTitleUI();
+      } else renderCareerSlotsModal();
+      return;
+    }
+    if (act === "del") { playSound("tick"); slotsDelPending = id; renderCareerSlotsModal(); return; }
+    if (act === "del-cancel") { playSound("ui"); slotsDelPending = null; renderCareerSlotsModal(); return; }
+    if (act === "del-confirm") {
+      slotsDelPending = null; slotsFullNotice = false;
+      const r = careerDeleteSlot(id);
+      if (r && r.ok) { playSound("boo"); if (typeof hubOpenFlag !== "undefined" && hubOpenFlag && career && typeof careerHubSetTab === "function") careerHubSetTab("home"); }
+      renderCareerSlotsModal();
+      return;
+    }
+  });
   on("t-quick-btn", () => { playSound("ui"); openTitlePanel("quick"); });
   on("t-status-btn", () => { playSound("ui"); openTitlePanel("status"); });
   on("t-settings-btn", () => { playSound("ui"); openTitlePanel("settings"); });
@@ -365,13 +472,17 @@ function initTitleUI() {
   const selC0 = document.getElementById("setup-club"); if (selC0) selC0.addEventListener("change", () => { if (selC0.value) setupClub = selC0.value; });
   on("setup-start-btn", () => {
     if (!titleActive) return;
-    if (career) { closeTitlePanel(); openCareerHub("home"); return; }   // 9차: 시즌 중/기존 커리어 덮어쓰기·소속 변경 불가
+    if (career && careerNewSlotTarget == null) { closeTitlePanel(); openCareerHub("home"); return; }   // 9차: 시즌 중/기존 커리어 덮어쓰기·소속 변경 불가
+    // 42차: 빈 슬롯에만 새 커리어 생성 — 찬 슬롯 덮어쓰기 금지 · 5/5 꽉 차면 슬롯 관리 모달 안내
+    let target = careerSlotValidId(careerNewSlotTarget);
+    if (target != null && careerSlotBodyRaw(target)) target = null;
+    if (target == null) target = careerFirstEmptySlot();
+    if (target == null) { closeTitlePanel(); openCareerSlotsModal("full"); return; }
     const inp = document.getElementById("setup-name");
     const nm = (inp && inp.value ? inp.value : "").replace(/[<>"&]/g, "").trim().slice(0, 8) || "박선우";
     const selC = document.getElementById("setup-club");
     const sc = selC && selC.value ? selC.value : setupClub;
-    career = newCareer(nm, setupPos, sc);
-    S.career = career; saveCareer();
+    careerCreateInSlot(target, nm, setupPos, sc);
     playSound("nice");
     closeTitlePanel();
     openCareerHub("home");   // 6차: 새 커리어도 바로 경기가 아니라 커리어 허브로 입장
@@ -382,11 +493,18 @@ function initTitleUI() {
   document.querySelectorAll("#set-sound button").forEach((b) => b.addEventListener("click", (e) => { if (e && e.preventDefault) e.preventDefault(); setSoundFromMenu(b.dataset.s === "1"); }));
   // 20차: 정밀 송구 ON/OFF 토글 (설정 모달)
   document.querySelectorAll("#set-precise-throw button").forEach((b) => b.addEventListener("click", (e) => { if (e && e.preventDefault) e.preventDefault(); if (typeof preciseThrowSet === "function") preciseThrowSet(b.dataset.p === "1"); if (typeof playSound === "function") playSound("tick"); }));
-  on("set-reset-btn", () => { if (!career) return; const cf = document.getElementById("set-reset-confirm"); if (cf) cf.classList.remove("hidden"); playSound("tick"); });
+  on("set-reset-btn", () => {
+    if (!career) return;
+    const cf = document.getElementById("set-reset-confirm"); if (cf) cf.classList.remove("hidden");
+    const tx = document.getElementById("set-reset-text");
+    if (tx) tx.textContent = "현재 슬롯 " + (careerActiveSlot || "?") + " (" + career.pos + " " + career.name + " · " + careerClubShort(career.club) + ")의 커리어 기록을 지웁니다. 다른 슬롯은 그대로 유지됩니다. 계속할까요?";
+    playSound("tick");
+  });
   on("set-reset-no", () => { const cf = document.getElementById("set-reset-confirm"); if (cf) cf.classList.add("hidden"); playSound("ui"); });
   on("set-reset-yes", () => {
-    career = null; S.career = null; S.careerOn = false;
-    try { localStorage.removeItem(CAREER_KEY); } catch (e) {}
+    // 42차: 전체 삭제가 아니라 현재 활성 슬롯만 초기화·삭제 (남은 슬롯이 있으면 가장 최근 슬롯 자동 활성화)
+    if (careerSlotValidId(careerActiveSlot)) careerDeleteSlot(careerActiveSlot);
+    else { career = null; S.career = null; S.careerOn = false; }
     refreshTitleUI(); syncSettingsUI(); renderCareerStatus(); hideCareerResult();
     playSound("boo");
   });
