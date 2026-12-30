@@ -210,7 +210,7 @@ if (window.__BB) {
     aim: function () { return S.rttsAim ? { base: S.rttsAim.base, t: S.rttsAim.t, dur: S.rttsAim.dur, ax: S.rttsAim.ax, ay: S.rttsAim.ay, fromGetup: !!S.rttsAim.fromGetup, kneelThrow: !!S.rttsAim.kneelThrow, getupReady: !!S.rttsAim.getupReady } : null; },
     aimSet: function (ax, ay) { if (S.rttsAim) { S.rttsAim.ax = ax; S.rttsAim.ay = ay; } },
     aimAccOf: function (ax, ay) { return rttsAimAccuracy({ ax: ax, ay: ay }); },
-    aimCommit: function () { rttsAimCommit(); },
+    aimCommit: function (force) { return rttsAimCommit(force); },
     aimCancel: function () { rttsAimCancel(); },
     timeScale: function () { return S.timeScale; },
     precise: function () { return !!S.preciseThrow; },

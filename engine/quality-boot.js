@@ -341,6 +341,7 @@ function initInput() {
       if (S.walkup && typeof walkupSkip === "function") { walkupSkip(); return; }
       if (S.replay && typeof replaySkip === "function") { replaySkip(); return; }
       // 30차: RTTS 정밀 송구 조준 중 마우스 클릭/터치 탭 → 현재 조준점으로 즉시 송구 확정 (PC 완벽 지원)
+      // 43차: 조준 진입 0.25초 잠금(AIM_COMMIT_LOCK) 중에는 rttsAimCommit 이 무시 — 연타/더블탭 방지(그래도 이 탭은 소비하고 return)
       if (S.mode === "rtts" && S.rttsAim && typeof rttsAimCommit === "function") { rttsAimCommit(); return; }
       // 13차: RTTS 수비 카메라 수동 드래그 회전 시작 (마우스 왼쪽 버튼·터치·펜 — 조이스틱/버튼은 다른 요소라 여기 오지 않는다)
       if (e && (e.pointerType !== "mouse" || e.button == null || e.button === 0)) {

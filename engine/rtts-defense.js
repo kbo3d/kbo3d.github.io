@@ -33,9 +33,10 @@ const rttsThrowBtns = {};
 const RTTS_DEF_TUNE = {
   //              포구 반경(m)          정밀 송구 — 조준 시간(s) · 존 경계(조준 반경 r: 0~1.15) · 조준 속도 · 시작 반경
   // 36차(유진님 "수비 어렵대 수비 조금 더 쉽게 해주셈"): 전체 한 단계 완화 — 포구 반경 +0.28~0.35m · 다이빙 반경 +0.30~0.40m · 조준 시간 +0.25~0.35초 · 존 +0.06~0.08 · 조준 속도 -0.10~-0.18 · 시작 반경 -0.08~-0.14 (HS → KBO → MLB 단계감 유지)
-  hs:  { key: "hs",  label: "고교", tier: "쉬움",   catchR: 1.90, foulCatchR: 1.75, diveAirR: 3.25, diveGroundR: 3.10, aimDur: 2.00, perfect: 0.38, good: 0.76, ok: 1.02, aimSpeed: 0.95, startR0: 0.58, startR1: 0.76 },
-  kbo: { key: "kbo", label: "KBO",  tier: "보통",   catchR: 1.55, foulCatchR: 1.42, diveAirR: 2.95, diveGroundR: 2.80, aimDur: 1.55, perfect: 0.32, good: 0.68, ok: 0.95, aimSpeed: 1.12, startR0: 0.64, startR1: 0.80 },
-  mlb: { key: "mlb", label: "MLB",  tier: "어려움", catchR: 1.28, foulCatchR: 1.18, diveAirR: 2.70, diveGroundR: 2.55, aimDur: 1.20, perfect: 0.25, good: 0.60, ok: 0.88, aimSpeed: 1.32, startR0: 0.70, startR1: 0.86 }
+  // 43차(유진님 "그냥 연타 두번해서 송구 잘 되는 버그있음"): 시작 조준점을 바깥 가장자리(>= GOOD 경계 밖)로 — 조준 없이 바로 발사하면 OK 끝자리/MISS
+  hs:  { key: "hs",  label: "고교", tier: "쉬움",   catchR: 1.90, foulCatchR: 1.75, diveAirR: 3.25, diveGroundR: 3.10, aimDur: 2.00, perfect: 0.38, good: 0.76, ok: 1.02, aimSpeed: 0.95, startR0: 0.92, startR1: 1.08 },
+  kbo: { key: "kbo", label: "KBO",  tier: "보통",   catchR: 1.55, foulCatchR: 1.42, diveAirR: 2.95, diveGroundR: 2.80, aimDur: 1.55, perfect: 0.32, good: 0.68, ok: 0.95, aimSpeed: 1.12, startR0: 0.95, startR1: 1.12 },
+  mlb: { key: "mlb", label: "MLB",  tier: "어려움", catchR: 1.28, foulCatchR: 1.18, diveAirR: 2.70, diveGroundR: 2.55, aimDur: 1.20, perfect: 0.25, good: 0.60, ok: 0.88, aimSpeed: 1.32, startR0: 0.98, startR1: 1.14 }
 };
 function rttsDefenseLeagueKey() {
   if (S.careerOn && S.career && S.career.league && RTTS_DEF_TUNE[S.career.league]) return S.career.league;
@@ -108,6 +109,7 @@ function rttsKeydown(e) {
   // 31차: RTTS REPLAY 재생 중 Space/Enter 즉시 스킵
   if (S.replay && (c === "Space" || e.key === " " || c === "Enter" || e.key === "Enter")) { if (e.preventDefault) e.preventDefault(); if (typeof replaySkip === "function") replaySkip(); return true; }
   // 30차: PC 정밀 송구 조준 중 — Space/Enter 로 즉시 확정 (숫자키 1~4 는 아래 rttsThrowInput → rttsAimCommit)
+  // 43차: 확정 잠금(AIM_COMMIT_LOCK 0.25초)은 rttsAimCommit 내부 가드가 담당 — 연타/더블탭은 무시된다
   if (S.rttsAim && (c === "Space" || e.key === " " || c === "Enter" || c === "NumpadEnter" || e.key === "Enter")) { if (e.preventDefault) e.preventDefault(); rttsAimCommit(); return true; }
   if (c === "Space" || e.key === " ") { rttsDive(); return true; }
   if (c === "Digit1" || e.key === "1") { rttsThrowInput(1); return true; }
@@ -187,6 +189,9 @@ function rttsBindInput() {
 
 // ── AI 타구 분포: 수비 모드에서만 내 구역으로 오는 타구를 ~46%로 편향 ──
 function rttsBiasHit(exit, launch, spray, q, barrel) {
+  // 43차: 투수(P) 모드 — 타구를 투수 정면으로 강제로 몰던 46% 편향(약한 땅볼·강습 정면타)을 제거한다
+  //   유진님 "투수가 수비 참여 잘 안나어게 해줘" · "이상한 공 하지 말고": P 모드는 일반 타구 분포를 그대로 쓴다
+  if (S.mode === "rtts" && S.rttsPos === "P") return { exit: exit, launch: launch, spray: spray };
   if (S.mode === "rtts" && S.rttsPos !== "P") {
     const ch = S.rttsChance;
     if (!ch || ch.kind === "steal") { S.rttsChanceUsed = null; return { exit: exit, launch: launch, spray: spray }; }
@@ -204,9 +209,6 @@ function rttsBiasHit(exit, launch, spray, q, barrel) {
   if (pos === "C") {
     if (Math.random() < 0.62) { sp = j() * 26; la = 52 + Math.random() * 14; ex = 10 + Math.random() * 11; }
     else { sp = j() * 28; la = -12 + Math.random() * 12; ex = 8 + Math.random() * 9; }
-  } else if (pos === "P") {
-    if (Math.random() < 0.5) { sp = j() * 9; la = -12 + Math.random() * 8; ex = 9 + Math.random() * 10; }
-    else { sp = j() * 10; la = -6 + Math.random() * 12; ex = 22 + Math.random() * 12; }
   } else if (pos === "SS" || pos === "2B" || pos === "3B" || pos === "1B") {
     const baseAng = pos === "SS" ? -13.7 : pos === "2B" ? 13.7 : pos === "3B" ? -37.3 : 37.3;
     const jit = pos === "SS" || pos === "2B" ? 10 : 8.5;
@@ -670,10 +672,17 @@ function rttsReachOnGround(ent) {
   }
   return best;
 }
+// 43차: 투수 땅볼 처리 범위 대폭 축소 — 기존 '2.8초·마운드 반경 13m'는 내야 땅볼 대부분을 투수가 가로챘다(유진님 "투수가 수비 참여하게 계속 시킨다")
+//   · 마운드 정면으로 오는 강습/약한 굴림(포수-마운드 사이 짧은 거리, 마운드 중심 반경 4.2m 이내)
+//   · 그리고 그 지점에서 내야수보다 확실히 가까운 경우에만 투수에게 배정한다. 나머지 내야 땅볼은 전부 야수(0~3) 몫.
 function rttsPitcherGroundReach() {
   const g = rttsReachOnGround(S.pitcher);
   if (!g) return null;
-  if (g.t > 2.8 || Math.hypot(g.x, g.z - MOUND_Z) > 13) return null;
+  if (g.t > 1.6) return null;                                        // 늦게 도달하는 굴림은 야수 몫
+  if (Math.hypot(g.x, g.z - MOUND_Z) > 4.2) return null;            // 마운드 부근(전후 포함)만
+  let minF = 1e9;
+  for (let i = 0; i < 4; i++) { const f = S.fielders[i]; const d = Math.hypot(f.x - g.x, f.z - g.z); if (d < minF) minF = d; }
+  if (Math.hypot(S.pitcher.x - g.x, S.pitcher.z - g.z) >= minF - 0.5) return null;   // 내야수보다 명확히 가까울 때만
   return g;
 }
 function rttsCatcherGroundReach() {
@@ -1109,6 +1118,7 @@ function rttsThrowInput(base) {
 // ═════════════════════════════════════════════════════════════
 const PRECISE_THROW_LS_KEY = "baseball3d_v26_precise_throw";
 const PRECISE_THROW_TS = 0.16;           // 36차: ×0.19 → ×0.16 (조준 중 슬로우 모션 여유 소폭 확대 · 수동 확정은 그대로)
+const AIM_COMMIT_LOCK = 0.25;            // 43차: 정밀 송구 조준 진입 후 실시간 0.25초 — 실수 더블탭/연타로 바로 발사되지 않게
 // 39차: 조준 중 천천히 공을 빼서 백스윙·코킹·던지기 직전까지 — 실제 윈드업 0.42초를 ×0.16 슬로우 모션으로 재생(실시간 약 0.38/초), 릴리스 직전(0.64)에서 멈춘다
 const AIM_ARM_DUR = 0.42, AIM_ARM_CAP = 0.64;
 function preciseThrowLoad() {
@@ -1133,7 +1143,7 @@ function preciseThrowSet(on) {
 function rttsAimBegin(base, fromAir, ground, extra) {
   const play = S.play; if (!play || play.ended) return false;
   const _dt = rttsDefenseTuning();
-  const r0 = _dt.startR0 + Math.random() * (_dt.startR1 - _dt.startR0);   // 시작 조준점은 골드 존 바깥(무작위 방향 · 리그별 0.58~0.86)
+  const r0 = _dt.startR0 + Math.random() * (_dt.startR1 - _dt.startR0);   // 43차: 시작 조준점은 바깥 가장자리(무작위 방향 · 고교 0.92~1.08 · KBO 0.95~1.12 · MLB 0.98~1.14)
   const a0 = Math.random() * Math.PI * 2;
   extra = extra || {};
   S.rttsAim = { base: base, t: 0, dur: _dt.aimDur, ax: Math.cos(a0) * r0, ay: Math.sin(a0) * r0, fromAir: !!fromAir, ground: !!ground,
@@ -1208,8 +1218,10 @@ function rttsAimTick(rawDt) {
   // 31차: 자동 발사(타이머 자동 확정) 폐지 — 조준점을 가운데 맞춘 뒤 유저가 직접 클릭/탭/Space/Enter/베이스 버튼으로 발사한다.
   //   오래 끌면 슬로우 중에도 타자주자가 계속 달려(타임스케일 × dt) 베이스를 먼저 밟는다 → 세이프.
 }
-function rttsAimCommit() {
-  const am = S.rttsAim; if (!am) return;
+function rttsAimCommit(force) {
+  const am = S.rttsAim; if (!am) return false;
+  // 43차: 조준 진입 직후 AIM_COMMIT_LOCK(0.25초 실시간) 동안은 확정 무시 — 송구 버튼/화면/Space 연타(더블탭)로 바로 발사되던 버그 방지
+  if (!force && am.t < AIM_COMMIT_LOCK) return false;
   const ctr = (typeof rttsAimCenter === "function") ? rttsAimCenter({ x: 0, y: 0 }) : null;
   const ac = rttsAimAccuracy(am);
   // 21차: 확정 순간 플래시 + 링 수축 펄스 + LASER!/GOOD/WILD! 배지 (조준 UI 가 사라진 뒤에도 그 자리에서 재생)
@@ -1225,10 +1237,11 @@ function rttsAimCommit() {
     if (me) { if ((me.diveT || 0) > 0) { me.diveT = 0; me._diveRecover = 1; } me._rttsGetUp = 0; }
     S.rttsWasDiving = false;
     rttsStartThrow(rttsMyIdx(), am.base, { fromAir: am.fromAir, ground: am.ground, prebuffered: false, pivot: false, fromGetup: true, getupReady: (am.getupReady != null) ? !!am.getupReady : true, kneelThrow: !!am.kneelThrow, aimAcc: ac.acc, aimGrade: ac.grade, aimArm: am.arm || 0 });
-    return;
+    return true;
   }
   // 39차: 조준 중 미리 재생한 송구 준비 동작(aimArm) 지점에서 이어 윈드업 → 릴리스 → 팔로우스루
   rttsStartThrow(rttsMyIdx(), am.base, { fromAir: am.fromAir, ground: am.ground, prebuffered: false, pivot: false, aimAcc: ac.acc, aimGrade: ac.grade, aimArm: am.arm || 0 });
+  return true;
 }
 // 37차: 3D 타깃 존 화면 반경(px) — 모바일 세로/가로 390 → 85.8px(짧은 변의 22%) · 데스크톱 1280×720 → 140px.
 //   이전 64*clamp(min/620, 0.82, 1.35) 는 모바일 52.5px·데스크톱 74.3px 로 너무 작았다(유진님 "존나 작아서 안보여").

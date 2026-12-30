@@ -881,9 +881,10 @@ function decideAiBatter(info) {
   const _lc = leagueContactMul();   // 15차: 리그별 상대 타자 컨택(고교 0.85 · KBO 1.00 · MLB 1.12)
   contactProb *= _lc;
   // 22차: 포수 사인 일치 + 코스 완벽 → 헛스윙/약한 타구 유도 소폭 보정(컨택 확률 ↓)
+  // 43차(유진님 "포수 사인에 던졌을때도 쳐지게 해줘"): 사인 일치 시 타자가 거의 못 치던 것을 완화 — 0.89→0.97 · 0.95→0.99
   if (info.sign) {
-    if (info.sign.both) contactProb *= 0.89;
-    else if (info.sign.pitch || info.sign.course) contactProb *= 0.95;
+    if (info.sign.both) contactProb *= 0.97;
+    else if (info.sign.pitch || info.sign.course) contactProb *= 0.99;
   }
   contactProb = clamp(contactProb, 0.12, 0.93);
   if (Math.random() > contactProb) return { swing: true, contact: false, inZ: inZ, foul: false };
@@ -902,7 +903,7 @@ function decideAiBatter(info) {
     if (_sb) q += _sb.pow;
     q += (_lc - 1) * 0.45;   // 15차: 리그별 상대 타자 컨택(MLB +0.054 · 고교 −0.0675)
   }
-  if (info.sign && info.sign.both) q *= 0.84;   // 22차: 사인·코스 일치 시 약한 타구 유도(타구 질 ↓)
+  if (info.sign && info.sign.both) q *= 0.96;   // 22차: 사인·코스 일치 시 약한 타구 유도(타구 질 ↓) · 43차: 0.84 → 0.96 완화
   q = clamp(q, 0, 1);
   if (!inZ) return { swing: true, contact: true, foul: true, q: q, inZ: false };
   if (q < 0.4 && Math.random() < 0.32) return { swing: true, contact: true, foul: true, q: q, inZ: true };

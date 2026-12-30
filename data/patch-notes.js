@@ -1,5 +1,5 @@
 /**
- * data/patch-notes.js — 패치노트 히스토리 데이터 (v0.1 ~ v0.40) + 타이틀 패치노트 모달(#pn-list) 렌더
+ * data/patch-notes.js — 패치노트 히스토리 데이터 (v0.1 ~ v0.41) + 타이틀 패치노트 모달(#pn-list) 렌더
  *   · PATCH_NOTES: 최신순 배열. 각 항목 { v, date, latest, newLabel, items[] } — items는 <li> 안에 들어가는 HTML.
  *   · 새 차수 추가: PATCH_NOTES 맨 앞에 항목을 넣고 이전 항목의 latest를 지운다.
  *   · index.html의 #patch-notes-modal > #pn-list 에 로드 직후 innerHTML로 그려진다.
@@ -8,7 +8,19 @@
 "use strict";
 const PATCH_NOTES = [
   {
-    v: "v0.40", date: "2026.12.30", latest: true, newLabel: "최신",
+    v: "v0.41", date: "2026.12.30", latest: true, newLabel: "최신",
+    items: [
+      "<b>🎯 정밀 송구 연타 버그 수정 + 투수 수비 축소 + 포수 사인 타격 허용 (43차 · v0.41)</b> — 유진님 \"그냥 연타 두번해서 송구 잘 되는 버그있음\" · \"투수 플레이 할때 투수가 수비 참여하게 계속 시킨대 그러니까 이상한 공 하지 말고 투수가 수비 참여 잘 안나어게 해줘\" · \"포수 사인에 던졌을때도 쳐지게 해줘\": 세 가지를 한 번에 고쳤습니다.",
+      "<b>⏱ 정밀 송구 더블탭/연타 차단</b> — 조준에 들어간 직후 <b>실시간 0.25초(<code>AIM_COMMIT_LOCK = 0.25</code>)</b> 동안은 <b>모든 확정 경로</b>(송구 버튼 1·2·3·홈 · 키보드 Space/Enter · 화면 클릭/터치 탭)를 무시합니다. <code>rttsAimCommit()</code> 안에 가드를 둔 것이라 두 번 연타해도 발사되지 않고 조준이 그대로 유지됩니다. 또 시작 조준점을 바깥 가장자리로 옮겼습니다 — <b>고교 0.92~1.08 · KBO 0.95~1.12 · MLB 0.98~1.14</b>(기존 0.58~0.76 · 0.64~0.80 · 0.70~0.86). 이제 <b>조준 없이 바로 발사하면 100% OK 끝자리/MISS</b>이고 가운데로 맞춰야 GOOD/PERFECT가 나옵니다(500회 샘플 PERFECT 0% · GOOD 0%). 39차의 존 투명도·조준 중 이동 잠금·슬로우 송구 준비·예약 송구 정밀 진입은 그대로입니다.",
+      "<b>🧤 투수(P) 수비 찬스 대폭 축소 — '이상한 공' 제거</b> — ① <b>투수 모드 타구 편향 제거</b>: <code>rttsBiasHit</code> 이 투수(P)일 때 46% 확률로 타구를 투수 정면(약한 땅볼·강습 정면타)으로 강제로 몰던 분기를 삭제하고 일반 타구 분포를 그대로 쓰게 했습니다. ② <b>뜬공</b>: <code>pd0 ≤ 8.5 &amp;&amp; pd0 ≤ minD + 2.0</code> → <b><code>pd0 ≤ 3.8 &amp;&amp; pd0 &lt; minD − 0.5</code></b> — 마운드 바로 위 팝플라이이면서 내야수보다 0.5m 이상 확실히 가까울 때만 투수. ③ <b>땅볼</b> <code>rttsPitcherGroundReach</code>: <code>2.8초 · 마운드 반경 13m</code> → <b><code>1.6초 · 마운드 중심 4.2m 이내 · 내야수보다 0.5m 이상 가까울 때만</code></b>. 500타구 실측: <b>땅볼 투수 chaser 배정 61/119(51.3%) → 0/104(0%)</b>, 투수가 공을 잡은 타구 <b>35/165(21.2%) → 11/165(6.7%)</b>. 마운드 정면 땅볼·팝업은 여전히 투수가 잡고, 옆으로 빠지는 땅볼은 전부 내야수가 처리합니다.",
+      "<b>🥎 포수 사인 일치 투구도 타자가 친다</b> — 사인 일치 시 헛스윙/약한 타구 유도 보정을 완화했습니다: <code>contactProb</code> 사인+코스 <b>0.89 → 0.97</b> · 사인 또는 코스 <b>0.95 → 0.99</b> · 타구 질 <code>q</code> <b>0.84 → 0.96</b>. 2,000구 실측 <b>사인+코스 모두 일치</b>: 컨택률 <b>63.61% → 68.30%</b> · 인플레이율 <b>40.45% → 44.45%</b> · 평균 타구질 <b>0.577 → 0.649</b> · 배럴(강타) <b>3.2% → 21.5%</b> · 장타성 타구 <b>36.8% → 47.2%</b>. 사인 불일치(70.12% / 44.00%)와는 자연스러운 소폭 차이만 남습니다. 사인 표시(에메랄드 마크·배지·콜아웃)와 XP 보너스는 그대로.",
+      "<b>🔎 검증</b> — <code>verify43.py</code>: ① 조준 진입 t=0.00/0.05/0.15/0.24초에서 송구 버튼·Space·Enter·캔버스 탭·직접 호출 전부 <b>발사 0(조준 유지 · timeScale 0.16)</b>, t≥0.25초에서 5개 경로 모두 정상 발사(등급 ok/miss) ② 시작 반경 500회 샘플 고교·KBO·MLB 모두 <b>PERFECT 0 · GOOD 0</b> ③ 투수 수비 전/후 500타구 비교표(뜬공·땅볼 분리) + 마운드 팝업/정면 땅볼 여전히 투수 포구 실측 ④ 포수 사인 2,000구 전/후 컨택·인플레이·배럴 비교표 ⑤ 회귀 verify41(적응형) 79/0 · verify17_fly 0 FAIL · 멀티 슬롯 확인 · esprima 0 · scope_check 0 · pageerrors 0 · consoleErrors 0.",
+      "<b>백업 완료</b> — 기존 <b>v0.40-stable</b>(d49544b) 태그는 그대로 두었고(건드리지 않음), 작업 후 <b>/workspace/backups/baseball-3d_43rd_stable</b> 저장본도 남겼습니다. 라이브 3곳(kbo3d.github.io · kbo-baseball-3d.vercel.app · ierem123.github.io/baseball-3d)에 동일 v0.41 반영.",
+      "기존 기능 100% 보존(42차 멀티 슬롯 CAREER_MAX_SLOTS 5 · 레거시 자동 마이그레이션 · 41차 KBO 스텟 배율·contact 1+·careerStarBatRoll 현실 타율 밴드 · 40차 타격 밸런스·지면 마찰 0.85/0.59·0.82/0.55·고교 mov 0.50 · 39차 타깃 존 투명도·조준 잠금·×0.16 슬로우 송구 준비·예약 송구 정밀 진입 · 36차 포구/다이빙 반경·조준 시간·존 경계·감도·PRECISE_THROW_TS 0.16 · rttsAssistTarget null · 타자 폼 마크 3 · 투수 폼 704b38e · 시그니처 폼 6+5종 · 32차 송구 8종+스파크 0개 · 30차 커뮤/카톡 이벤트 · 19차 10구장) · 60fps 저소사양·태블릿 최적화 유지 · 검증 verify43.py + verify41(적응형) + verify17_fly 0 FAIL · 패치노트 v0.41 · 타이틀 버전 동기화"
+    ]
+  },
+  {
+    v: "v0.40", date: "2026.12.30", latest: false, newLabel: "",
     items: [
       "<b>💾 커리어 멀티 슬롯 — 커리어를 동시에 최대 5개까지 저장·전환·생성·삭제 (42차 · v0.40)</b> — 유진님 \"커리어 동시에 여러게 할 수 있게 해줘\": 이제 하나의 기기에 투수 커리어·타자 커리어·고교/ KBO 커리어를 <b>슬롯 1~5</b>에 따로따로 만들어 동시에 키울 수 있습니다. 기존에 하던 커리어는 <b>슬롯 1</b>로 자동 이어집니다(데이터 100% 그대로).",
       "<b>🔑 저장 구조</b> — <code>CAREER_MAX_SLOTS = 5</code> · 메타 <code>baseball3d_v26_career_meta</code> <code>{ version:1, activeId, slots:[{ id, updatedAt, summary }] }</code> · 슬롯 본문은 <code>baseball3d_v26_career_slot_1</code> ~ <code>baseball3d_v26_career_slot_5</code> 로 분리 저장(키 오염·용량 안전). <b>레거시 단일 키 <code>baseball3d_v26_career</code> 자동 마이그레이션</b>: 메타가 없을 때 딱 1회 <code>slot_1</code>로 복사하고 <b>원본 레거시 키는 삭제하지 않고 보존</b>합니다. 메타가 이미 있으면 삭제한 슬롯이 레거시에서 되살아나지 않습니다.",

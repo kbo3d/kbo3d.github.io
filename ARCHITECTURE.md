@@ -1411,3 +1411,50 @@ CSS 2건 (HTML/JS 어디에도 등장하지 않는 셀렉터): `.dock-top`(1줄)
 - ⑧ 스크린샷 3장: `tmp/task42/shots/slots_title_1280.png` · `slots_modal_1280.png` · `slots_modal_390.png` (390px: 카드 370×629 뷰포트 안 · 가로 넘침 0 · 버튼 최소 34px · 이름 14px).
 - ⑨ pageerrors 0 · consoleErrors 0 (전 컨텍스트) · 회귀 verify41(적응형) + verify17_fly 0 FAIL.
 - 커밋 `v0.40-stable` 태그 · 백업 `/workspace/backups/baseball-3d_42nd_stable` · 미러 `/workspace/tmp/kbo3d_deploy` → `kbo3d/kbo3d.github.io` · 라이브 3곳(kbo3d.github.io · kbo-baseball-3d.vercel.app · ierem123.github.io/baseball-3d) SHA-256 일치.
+
+## 32. 43차 — 정밀 송구 연타 방지 · 투수(P) 수비 찬스 축소 · 포수 사인 타격 허용 (v0.41)
+
+유진님 요청(2026-12-30 20:29): `"그냥 연타 두번해서 송구 잘 되는 버그있음"` · `"투수 플레이 할때 투수가 수비 참여하게 계속 시킨대 그러니까 이상한 공 하지 말고 투수가 수비 참여 잘 안나어게 해줘"` · `"포수 사인에 던졌을때도 쳐지게 해줘"`. 세 항목 정밀·최소 변경. 42차 멀티 슬롯 저장 계층·41차 KBO 스텟 배율·40차 타격/마찰·36차 수비 난이도 나머지 값 전부 보존.
+
+### 1) 정밀 송구 연타(더블탭) 차단 + 시작 조준점 바깥 가장자리 (`engine/rtts-defense.js`, `engine/quality-boot.js`, `engine/test-hooks.js`)
+- 원인: `rttsThrowInput`(1066행 부근)·`rttsKeydown`(Space/Enter)·`quality-boot.js` canvas pointerdown 이 `S.rttsAim` 진입 직후 쿨타임 없이 `rttsAimCommit()`을 호출 → 0.05초 더블탭에도 바로 발사. 또 `RTTS_DEF_TUNE.startR0~startR1` 이 고교 0.58~0.76 · KBO 0.64~0.80 · MLB 0.70~0.86 이라 조준을 안 해도 GOOD/OK 가 대부분이었다.
+- 수정:
+  - `const AIM_COMMIT_LOCK = 0.25;` — `rttsAimCommit(force)` 내부 가드 `if (!force && am.t < AIM_COMMIT_LOCK) return false;` (am.t = `rttsAimTick(rawDt)` 실시간 경과). 모든 확정 경로(송구 버튼 1~4 · Space/Enter · 캔버스 클릭/탭 · 직접 호출)가 이 가드를 통과해야 발사된다. 잠금 중에는 조준 UI·timeScale 0.16·이동 잠금이 그대로 유지. 테스트 훅 `__BB.rtts20.aimCommit(force)` 로 force 검증 가능.
+  - `RTTS_DEF_TUNE` 시작 반경: **hs 0.92~1.08 · kbo 0.95~1.12 · mlb 0.98~1.14** — 모든 리그에서 `>= good` 경계 밖(고교 0.76 · KBO 0.68 · MLB 0.60), 조준 없이 발사 시 100% OK 끝자리/MISS.
+  - 39차 투명도·이동 잠금·슬로우 송구 준비(`AIM_ARM_DUR 0.42 / AIM_ARM_CAP 0.64`)·예약 송구 정밀 진입·`PRECISE_THROW_TS 0.16` 그대로.
+
+### 2) 투수(`P`) 수비 찬스 대폭 축소 (`engine/rtts-defense.js`, `engine/fielding-play.js`)
+- 원인: ① `rttsBiasHit` 이 `S.rttsPos === "P"` 일 때 46% 확률로 타구를 투수 정면(약한 땅볼 exit 9~19 / 강습 정면타 exit 22~34)으로 강제 편향 → "이상한 공". ② 뜬공 `if (pd0 <= 8.5 && pd0 <= minD + 2.0) chaser = 7;` — 내야수보다 2m 멀어도 8.5m 안이면 투수가 뺏음. ③ `rttsPitcherGroundReach()` — `g.t > 2.8 || Math.hypot(g.x, g.z - MOUND_Z) > 13` → 내야 땅볼 대부분을 투수가 가로챔.
+- 수정:
+  - `rttsBiasHit` 맨 앞에 `if (S.mode === "rtts" && S.rttsPos === "P") return { exit, launch, spray };` + P 전용 편향 분기 삭제 → P 모드는 일반 타구 분포 그대로.
+  - 뜬공: **`if (pd0 <= 3.8 && pd0 < minD - 0.5) chaser = 7;`** — 마운드 바로 위 팝플라이이면서 내야수보다 0.5m 이상 확실히 가까울 때만.
+  - 땅볼 `rttsPitcherGroundReach()`: **`g.t > 1.6` → null · `Math.hypot(g.x, g.z - MOUND_Z) > 4.2` → null · 투수 거리 `>= minF - 0.5` → null** (내야수 0~3 거리 최소값 minF). 마운드 부근으로 오는 강습/약한 정면 굴림만 투수, 나머지는 전부 야수.
+- 실측(동일 시드 500타구, RTTS P · quick KBO): in-play 165타구(뜬공 61 · 땅볼 104)
+
+| 구분 | before v0.40 | after v0.41 |
+|---|---|---|
+| 땅볼 chaser===7 | 61/119 (51.3%) | **0/104 (0%)** |
+| 뜬공 chaser===7 (무작위 500표본) | 0/46 (0%) | 0/61 (0%) |
+| 투수가 공을 잡은 타구(포구/포획) | 35/165 (21.2%) | **11/165 (6.7%)** |
+| 마운드 정면 땅볼(크래프트 ex 24~38 · spray 0~3°) | chaser 7 (넓은 범위) | **chaser 7 + 포구 유지** |
+| 마운드 팝업(크래프트 ex 18 · launch 38~44° · spray 0~4°) | chaser 7 | **chaser 7 + 포구 유지** |
+| 옆으로 빠지는 땅볼(자연 구속 ex 38~46 · spray 6~10°) | 일부 투수 | **투수 0 (내야수 처리)** |
+
+### 3) 포수 사인 일치 투구도 타자가 치게 완화 (`engine/gameplay-sim.js`)
+- 22차 사인 페널티 완화: `contactProb` both **0.89 → 0.97** · pitch||course **0.95 → 0.99** · `q` both **0.84 → 0.96**. 사인 표시(에메랄드 마크·배지·콜아웃)·`swingProb *= 1.04`·XP 보너스 그대로.
+- 실측(2,000구/조건 · 동일 시드 · quick KBO · AI 타자 5유형 교대):
+
+| 조건 | 컨택률(swing 대비) before→after | 인플레이율 before→after | 평균 q before→after | 배럴(q≥0.90) before→after | 장타성(launch≥12·exit≥40) before→after |
+|---|---|---|---|---|---|
+| sign.both | 63.61% → **68.30%** | 40.45% → **44.45%** | 0.577 → **0.649** | 3.21% → **21.48%** | 36.84% → **47.24%** |
+| sign.pitch / course | 67.58% → **69.56%** | 42.70% → 43.70% | 0.672 → 0.669 | 26.58% → 26.32% | 50.59% → 49.89% |
+| sign 없음(불변) | 70.12% → 70.12% | 44.00% → 44.00% | 0.668 → 0.668 | 26.25% → 26.25% | 49.77% → 49.77% |
+
+### 검증 · 산출물 (`tmp/task43/verify43.py`)
+- 정적: esprima 0 · `scope_check.py` unresolved 0 · 패치노트 v0.41(latest 1개·v0.40 해제) · index.html `v0.41`·`v0.1 → v0.41` · ARCHITECTURE 32장 · 변경 파일 8개(v0.40-stable 대비) 확인 · 42차 저장 계층·41차·40차·39차·36차 불변식 보존.
+- ① 조준 잠금: 3리그 × 5경로(송구 버튼·Space·Enter·캔버스 탭·직접 호출) × t=0.00/0.05/0.15/0.24초 전부 `S.rttsAim` 유지·stage `hold`·timeScale 0.16, t≥0.25초에서 전부 발사(stage `windup`·timeScale 1·등급 ok/miss). 연속 더블탭(송구→0.03초 재탭→Space→탭) 시나리오도 차단 확인.
+- ② 시작 반경: 3리그 500회 샘플 PERFECT 0 · GOOD 0 · 전부 OK/MISS(고교 OK 60%대 · KBO/MLB MISS) · 실측 최소/최대 = startR0/startR1.
+- ③ 투수 수비: before(v0.40 스냅샷 `/workspace/tmp/task43/before`) vs after 500타구 표(위) + 크래프트 팝업/정면 땅볼/옆 땅볼.
+- ④ 포수 사인: before vs after 2,000구 × 4조건 표(위).
+- ⑤ 회귀: verify41_adapted43.py 79/0 · verify17_fly.py 0 FAIL · 멀티 슬롯 훅/리스트 확인 · pageerrors 0 · consoleErrors 0.
+- 커밋 + 태그 `v0.41-stable` · 백업 `/workspace/backups/baseball-3d_43rd_stable` · 미러 `/workspace/tmp/kbo3d_deploy` → `kbo3d/kbo3d.github.io` · 라이브 3곳 SHA-256 일치.
