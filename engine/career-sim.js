@@ -220,28 +220,51 @@ function careerApplyPitcherNames(c, homeId, awayId) {
     team.pitchers[0] = Object.assign({}, team.pitchers[0], { name: pool[rows[k][2]] });
   }
 }
-// KBO 스타 스텟 — 커리어 KBO 경기에서만 "소폭" 반영 (바로 한 판 0)
+// KBO 스타 스텟 — 커리어 KBO 경기에서만 반영 (바로 한 판 0)
+// 41차(v0.39): 체감 폭 대폭 확대 — 에이스 구속/제구/구위 vs 약한 투수, 거포/컨택형 vs 하위 타자 격차
 function careerStarPitchKmh(p) {
   if (!(S.careerOn && S.career && S.career.league === "kbo")) return 0;
   const t = p && p.tat; if (!t || t.vel == null) return 0;
-  return clamp((t.vel - 65) * 0.26, -4, 9);
+  return clamp((t.vel - 65) * 0.42, -8, 14);
 }
-// 15차: KBO 실제 투수 스텟(제구·구위)을 AI 투구에 소폭 반영 — 커리어 KBO에서만(바로 한 판 0)
+// 15차: KBO 실제 투수 스텟(제구·구위)을 AI 투구에 반영 — 커리어 KBO에서만(바로 한 판 0)
+// 41차(v0.39): ctl ±22~24%(0.78~1.24) · brk ±28%(0.72~1.28) 로 확대
 function careerStarPitchScalars(p) {
   if (!(S.careerOn && S.career && S.career.league === "kbo")) return null;
   const t = p && p.tat; if (!t || t.ctl == null) return null;
-  return { ctl: clamp(1 + (t.ctl - 65) * 0.0022, 0.90, 1.10), brk: clamp(1 + (t.brk - 65) * 0.0025, 0.88, 1.12) };
+  return { ctl: clamp(1 + (t.ctl - 65) * 0.0055, 0.78, 1.24), brk: clamp(1 + (t.brk - 65) * 0.0065, 0.72, 1.28) };
 }
+// 41차(v0.39): contact 부호 버그 수정 — 6차 이후 `1 - ...` 라 con·eye 높은 타자일수록 컨택 확률이 낮아지던(헛스윙↑) 역방향을
+//   `1 + ...` 로 바로잡음(decideAiBatter: contactProb *= _sb.contact → 클수록 컨택↑·헛스윙↓). 폭도 con/eye ±14~22% · pow ±9~14% 로 확대.
 function careerStarBatScalars(bat) {
   const t = bat && bat.tat; if (!t || t.con == null) return null;
-  return { contact: clamp(1 - clamp((t.con - 65) * 0.0010 + (t.eye - 65) * 0.0004, -0.05, 0.10), 0.90, 1.06), pow: clamp((t.pow - 65) * 0.0011, -0.03, 0.05) };
+  return { contact: clamp(1 + clamp((t.con - 65) * 0.0030 + (t.eye - 65) * 0.0012, -0.14, 0.22), 0.86, 1.22), pow: clamp((t.pow - 65) * 0.0032, -0.09, 0.14) };
 }
+// 41차(v0.39): KBO 시뮬 타석(rttsSimOnePA) — con·eye·pow 로 타율·삼진·볼넷·장타율을 현실 KBO 범위로 직접 정한다.
+//   유진님 "실제 타율 나올 정도는 되야해": S급(con/eye/pow 85~92) .300~.345 · 평균(65) .255~.280 · 하위(45~52) .200~.240 밴드.
+//   rttsSimOnePA 구간 [볼넷 .085 | 1루타 .285 | 2루타 .345 | 3루타 .355 | 홈런 .395 | 땅볼 .635 | 뜬공 .805 | 삼진 1.0] 에
+//   원하는 결과 확률의 누적 경계를 조각별 선형으로 대응시킨다(난수 소비 1개 그대로 · 유저 본인 타자 제외 · 커리어 KBO 만).
 function careerStarBatRoll(bat, r) {
   if (!(S.careerOn && S.career && S.career.league === "kbo") || !bat || !bat.tat) return r;
   if (careerIsUserBatter(bat)) return r;
   const t = bat.tat;
-  const f = clamp(1 - (t.con - 65) * 0.0011 - (t.pow - 65) * 0.0007 - (t.eye - 65) * 0.0004, 0.86, 1.10);
-  return clamp(r * f, 0.0005, 0.9995);
+  const con = t.con != null ? t.con : 65, pow = t.pow != null ? t.pow : 65, eye = t.eye != null ? t.eye : 65;
+  const pBB = clamp(0.080 + (eye - 65) * 0.0018, 0.050, 0.130);
+  const pK  = clamp(0.205 - (con - 65) * 0.0022 - (eye - 65) * 0.0008, 0.100, 0.300);
+  const pHR = clamp(0.026 + (pow - 65) * 0.0014, 0.008, 0.060);
+  const p2B = clamp(0.050 + (pow - 60) * 0.0007, 0.025, 0.085);
+  const p3B = 0.004;
+  const ba  = clamp(0.267 + (con - 65) * 0.0020 + (eye - 65) * 0.0008 + (pow - 65) * 0.0004, 0.200, 0.345);   // 목표 타율 = 안타 / 타수
+  const p1B = Math.max(0.02, ba * (1 - pBB) - pHR - p2B - p3B);
+  const c1 = pBB, c2 = c1 + p1B, c3 = c2 + p2B, c4 = c3 + p3B, c5 = c4 + pHR;
+  const cEnd = 1 - pK, c6 = c5 + (cEnd - c5) * (24 / 41);   // 땅볼:뜬공 = 기존 구간 비율 0.24 : 0.17
+  const C = [c1, c2, c3, c4, c5, c6, cEnd, 1], T = [0.085, 0.285, 0.345, 0.355, 0.395, 0.635, 0.805, 1];
+  let lo = 0, tl = 0;
+  for (let i = 0; i < 8; i++) {
+    if (r < C[i]) return clamp(tl + (T[i] - tl) * ((r - lo) / Math.max(1e-9, C[i] - lo)), 0.0005, 0.9995);
+    lo = C[i]; tl = T[i];
+  }
+  return 0.9995;
 }
 
 // ── 순위표 · 일정 (현재 리그) ─────────────────────────────────
