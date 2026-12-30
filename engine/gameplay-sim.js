@@ -652,7 +652,8 @@ function releaseAiPitch() {
   const _hasPk = !!(p.pk && p.pk[key] != null);
   const kmh = Math.round(pitchBaseKmh(p, key, def) * leaguePitchMul() * stamMul + (_hasPk ? 0 : careerStarPitchKmh(p)) + (Math.random() * 4 - 2));   // 15차: KBO 구종별 실제 구속(pk) · 6차 스타 투수 보정은 pk 없을 때만
   const mps = kmh / 3.6;
-  const _lb = leagueBrkMul();                                               // 15차: 리그 변화구/제구 배율(고교 0.82 · KBO 1.00 · MLB 1.14)
+  const _lb = leagueBrkMul();                                               // 15차: 리그 변화구/제구 배율(고교 0.82 · KBO 1.00 · MLB 1.14) — 제구(_ctlK)
+  const _lm = (typeof leagueMovMul === "function") ? leagueMovMul() : _lb;   // 40차: 리그 투수 변화구 무브먼트 스텟(고교 0.50 · KBO 1.00 · MLB 1.14 · 바로 한 판 1.00)
   const _ps = (typeof careerStarPitchScalars === "function") ? careerStarPitchScalars(p) : null;   // 15차: KBO 실제 투수 제구·구위 스텟
   const _ctlK = _lb * (_ps ? _ps.ctl : 1);
   let inZoneProb = 0.58 * _ctlK;
@@ -685,7 +686,7 @@ function releaseAiPitch() {
   const b = S.ball;
   const rp = pitcherReleasePoint();
   b.x = rp.x; b.y = rp.y; b.z = rp.z; b.trail = []; b.visible = true; b.bounces = 0;
-  const brk = (0.85 + Math.random() * 0.3) * (0.72 + 0.28 * stam01) * _lb * (_ps ? _ps.brk : 1);
+  const brk = (0.85 + Math.random() * 0.3) * (0.72 + 0.28 * stam01) * _lm * (_ps ? _ps.brk : 1);
   b.backSpin = 0; b.sideSpin = 0; b.qSpin = false;   // 새 투구는 기존 투구 스핀 회전(rotation)으로
   computePitchVelocities(b, tx, ty, def.ax * brk, def.ay * brk, mps);
   S.phase = "pitch";
@@ -943,7 +944,8 @@ function pitchCrossPointAt(b) {
 }
 // shared timing windows — the visual ring and the swing judgment read the exact same numbers
 function swingWindows(guessHit, inZ) {
-  let wPerf = 0.045, wGreat = 0.075, wGood = 0.115, wContact = inZ ? 0.175 : 0.125;
+  // 40차(v0.38) 유진님 "좀 치기 쉽게" — 컨택 창을 넓혀 헛스윙을 줄인다(존 안 0.175→0.215 · 보더라인 0.125→0.155 · GOOD/GREAT/PERFECT 도 소폭 확대)
+  let wPerf = 0.048, wGreat = 0.082, wGood = 0.128, wContact = inZ ? 0.215 : 0.155;
   if (guessHit) { wContact += 0.025; wGood += 0.012; }
   // 7차: 커리어 하이라이트 내 타석에서만 선구안(eye)이 타이밍 창을 소폭 보정 (기준 60 = ×1.00 · 바로 한 판 ×1.000)
   if (hlBatOn()) {
@@ -1030,7 +1032,7 @@ function judgeUserSwing() {
     const dyOut = Math.max(ZONE.yB - py, py - ZONE.yT, 0);
     const outDist = Math.hypot(dxOut, dyOut);
     const _zoneEye = hlBatOn() ? hlStatMul("eye") : 1;   // 7차→8차: 커리어 하이라이트 타석 — 선구안 존 경계 보정(커브)
-    if (outDist > 0.08 * _zoneEye) {
+    if (outDist > 0.10 * _zoneEye) {   // 40차: 보더라인 허용 폭 0.08→0.10 (그보다 먼 볼은 여전히 헛스윙)
       S.whiffPending = true;
       if (typeof careerXpEvent === "function") careerXpEvent("chase_ball");
       showCallout("헛스윙!", "존에서 너무 먼 볼", "#ff6b6b", 800);
@@ -1049,7 +1051,8 @@ function judgeUserSwing() {
   const _conShift = hlConQShift();
   const q = clamp(quality + (guessHit ? 0.06 : 0) + _conShift, 0, 1.05);
   let forceFoul = false;
-  if (q < 0.4 && Math.random() < 0.42 / (1 + _conShift * 2.2)) forceFoul = true;
+  // 40차: 약타구(q<0.4) 파울 확률 0.42→0.24 — 파울 도배 대신 인플레이 땅볼/뜬공 아웃이 실제로 나오게
+  if (q < 0.4 && Math.random() < 0.24 / (1 + _conShift * 2.2)) forceFoul = true;
   // 20차: 실시간 스텟 XP — 파울 커트 / 정타(PERFECT·GREAT·GOOD) 이벤트
   if (typeof careerXpEvent === "function") careerXpEvent(forceFoul ? "foul_cut" : (grade === "PERFECT" ? "perfect_contact" : (grade === "GREAT" ? "great_contact" : "good_contact")));
   showCallout(grade + (guessHit ? " · 적중!" : ""), guessHit ? "게스 적중 보너스!" : "타이밍 타격", gradeColor(grade), 800);
@@ -1084,22 +1087,42 @@ function makeBattedBall(opts) {
   const pyv = opts.py != null ? opts.py : 0.9;
   const pbias = clamp((pyv - 0.9) * 14, -7, 7);
   let exit, launch;
-  const barrel = inZ && (type === "ai" ? q >= 0.90 : q >= 0.84);
+  const _ai = (type === "ai");   // 40차: AI 타격(type==="ai")은 이번 밸런스 변경에서 100% 제외 — 기존 그대로
+  const barrel = inZ && (_ai ? q >= 0.90 : q >= 0.84);
   const _hlDisp = (hlBatOn() && type !== "ai") ? hlConSpread() : 1;   // 8차 후속: 커리어 하이라이트 타석 — con 낮으면 발사각·방향 분산 확대(정타여도 야수 정면·뜬공 아웃 증가) · 바로 한 판 = 1.000
   // 13차: 커리어 하이라이트 타석 — con 낮을 때의 발사각 보정은 ± 분산(평균 0)으로만 쓴다. 예전엔 +14~18° 일방 상승이라
   //   맞히는 공 대부분이 뜬공·팝업이 됐다. 저스텟 난이도는 타이밍 창(eye)·출구속도(pow)·분산(disp)이 그대로 유지한다. 바로 한 판 = 0
   const _hlLift = ((hlBatOn() && type !== "ai") ? hlConLift() * (Math.random() * 2 - 1) : 0);
+  let gapSpray = null;   // 40차: 갭 라인드라이브·땅볼 아웃 전용 방향(실측 갭 ±8~±18° · 내야 처리권 ±3~±22°) — null 이면 기존 spray 공식
   if (!inZ) {
     exit = 16 + Math.random() * 11;
     launch = -8 + Math.random() * 56;
   } else if (barrel) {
-    // 배럴 정타: q(배럴 품질)와 발사각이 모두 좋을 때만 담장을 넘긴다 — 약한 배럴·낮은 발사각은 워닝트랙/펜스 직격/2루타로!
-    // (기존엔 PERFECT ~39%·GREAT ~22%가 홈런이라 너무 잦았음 → 400타구 소크에서 전체 홈런 ~50% 감소: PERFECT ~28%, GREAT ~6%)
-    // (2026-12-26 유진님 "홈런 잘 안나오게": 실제 측정은 PERFECT 33%·게스 적중 69%·GREAT+게스 29%로 여전히 잦았음 → 출구속도를 낮은 쪽으로 더 쏠리게(기본 31.6→29.8·지수 1.65→3.0·폭 7.0→9.0·bq 보정 2.6→2.2) 조정.
-    //  400타구 소크 HR: PERFECT 33→11% · PERFECT+게스 69→31% · GREAT 4→1.5% · GREAT+게스 29→12.5% (전체 ≈1/3~1/2), 최고 구속(177km/h·쭉 뻗은 정타)은 그대로 — 홈런은 평균 166km/h·발사각 23~25° 정타만)
     const bq = clamp((q - 0.84) / 0.21, 0, 1);
-    exit = 29.8 + Math.pow(Math.random(), 3.0) * 9.0 * (0.62 + 0.38 * bq) + bq * 2.2;
-    launch = 15.3 + 4.5837 + (Math.pow(Math.random(), 1.4) - 0.4167) * _hlDisp * 11.0 + pbias * 0.8 + (bq - 0.5) * 2.4 + _hlLift;
+    // 40차: GREAT/PERFECT 배럴 정타 — 좌중간·우중간 갭을 가르는 강한 라인드라이브 비중 확대 → 2루타↑ · 홈런은 늘리지 않는다
+    //   실전 엔진 스윕 실측: CF 0° · 코너 외야수 ±26.6° 라서 진짜 갭은 ±8~±18° · 그 방향에서 raw exit 32~36 · launch 11~17° 가 2루타 62% · 홈런 0% (brief 의 34.5~40.5·±16~30 은 엔진에서 뜬공/홈런으로 확인되어 실측 2루타 구간으로 보정)
+    //   남은 확률은 기존 배럴 분포(높은 발사각·최고 구속 포함) 그대로 — 홈런 비율은 기존 이하 유지
+    if (!_ai && Math.random() < 0.24) {
+      gapSpray = (Math.random() < 0.5 ? -1 : 1) * (8 + Math.random() * 10);
+      exit = 32.0 + Math.random() * 4.0;
+      launch = 11.0 + Math.random() * 6.0;
+    } else {
+      exit = 29.8 + Math.pow(Math.random(), 3.0) * 9.0 * (0.62 + 0.38 * bq) + bq * 2.2;
+      launch = 15.3 + 4.5837 + (Math.pow(Math.random(), 1.4) - 0.4167) * _hlDisp * 11.0 + pbias * 0.8 + (bq - 0.5) * 2.4 + _hlLift;
+    }
+  } else if (!_ai && q < 0.52) {
+    // 40차: 타이밍 어긋난 약타구(EARLY/LATE 등 q<0.52 비배럴) — 두 갈래로 명확히: 땅볼 아웃 55% / 뜬공·팝업 아웃 45%
+    //   땅볼: launch -10°~+5° · exit 21~27 m/s(스윕 OUT 94%) · 내야수가 처리할 수 있는 방향 ±3~±22°
+    //   뜬공: launch +36°~+58° · exit 27~31 m/s(스윕 FLY 99%) · 야수 정면으로 여유 있게 포구
+    if (Math.random() < 0.55) {
+      exit = 21.0 + Math.random() * 6.0;
+      launch = -10.0 + Math.random() * 15.0;
+      gapSpray = (Math.random() < 0.5 ? -1 : 1) * (3 + Math.random() * 19);
+    } else {
+      exit = 27.0 + Math.random() * 4.0;
+      launch = 36.0 + Math.random() * 22.0;
+      gapSpray = (Math.random() < 0.5 ? -1 : 1) * (1 + Math.random() * 24);
+    }
   } else {
     // GOOD/EARLY/LATE: line drives, grounders and flares — mostly 40–80m in play, not automatic popups
     // 비배럴 타구는 담장을 넘지 않도록 상한을 살짝 낮춰(구 q=0.8 exit 58.8→56.0) 배럴 정타만 홈런이 되게 한다
@@ -1126,6 +1149,8 @@ function makeBattedBall(opts) {
   } else if (opts.forceFoul) {
     const sign = Math.random() < 0.5 ? -1 : 1;
     spray = sign * (47 + Math.random() * 16);
+  } else if (gapSpray != null) {
+    spray = clamp(gapSpray + (Math.random() - 0.5) * 4, -42, 42);   // 40차: 갭 라인드라이브(±8~±18°) · 땅볼(내야 처리권 ±3~±22°) · 뜬공(±1~±25°) 고정 방향
   } else {
     const sprayBase = clamp(-tErr * 110 + (px / ZONE.xR) * -10, -30, 30);
     spray = clamp(sprayBase + (Math.random() - 0.5) * (34 - clamp(q, 0, 1) * 8) * _hlDisp, -42, 42);

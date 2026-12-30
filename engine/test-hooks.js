@@ -53,7 +53,7 @@ window.__BB.career = {
   apply: careerApplyGame, showResult: showCareerResult, hideResult: hideCareerResult,
   lastResult: function () { return careerResult; },
   muls: function () { return { pitch: leaguePitchMul(), brk: leagueBrkMul(), contact: leagueContactMul(), power: leaguePowerMul(), field: leagueFieldMul(), run: leagueRunMul(), vel: careerStatMul("vel"), ctl: careerStatMul("ctl"), brkStat: careerStatMul("brk"), sta: careerStatMul("sta"), spd: careerStatMul("spd"), arm: careerStatMul("arm"), fld: careerStatMul("fld"), con: careerStatMul("con"), pow: careerStatMul("pow"), eye: careerStatMul("eye") }; },
-  leagueMuls: function () { return { pitch: leaguePitchMul(), brk: leagueBrkMul(), contact: leagueContactMul(), power: leaguePowerMul(), field: leagueFieldMul(), run: leagueRunMul() }; },
+  leagueMuls: function () { return { pitch: leaguePitchMul(), brk: leagueBrkMul(), mov: (typeof leagueMovMul === "function") ? leagueMovMul() : null, contact: leagueContactMul(), power: leaguePowerMul(), field: leagueFieldMul(), run: leagueRunMul() }; },
   kboSeasons: function () { return career ? careerKboSeasons(career) : 0; },
   kboTeam: function (id, games) { const cc = career || { pos: "SS", name: "테스트", year: 1, games: 0 }; const c2 = Object.assign({}, cc, { games: games != null ? games : (cc.games || 0) }); return careerTeamObject(id, false, c2); },
   teamsRef: function () { return TEAMS; },

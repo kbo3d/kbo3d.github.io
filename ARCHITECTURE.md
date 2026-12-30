@@ -1204,3 +1204,76 @@ CSS 2건 (HTML/JS 어디에도 등장하지 않는 셀렉터): `.dock-top`(1줄)
 - ⑥ 39차 신규 동작: 조준 중 이동 잠금(WASD+조이스틱 60틱 x/z 0.000m·조준점만 이동) × 3포지션(SS/1B/P? → SS·3B·CF) · am.arm 0→0.64 단조 증가·cap · 조준 중 `pose=throw`·공-오른손 거리 ≤ 0.01m · 확정 시 `S.throwAnim === aimArm` 에서 이어 릴리스(stage "throw")·팔로우스루 · 예약 송구 3경로(공중·땅볼·기상 종료) 정밀 진입(`S.rttsAim !== null`) · 정밀 OFF·병살 피벗은 즉시 송구 유지.
 - ⑦ 회귀: 36차 튜닝 11개 수치 · 실제 포구 경계 · `rttsAssistTarget() === null` · `PRECISE_THROW_TS 0.16` · 자동 발사 없음 · 수동 확정 · `verify36_adapted38b.py` · `verify17_fly.py` 0 FAIL.
 - ⑧ 스크린샷: `/workspace/tmp/task38b/shots/aim38b_perfect_1280.png` · `aim38b_miss_1280.png` · `aim38b_mobile_390.png` (+ 조준 준비 동작 `arm39_060/100/commit09/release.png`).
+
+## 29. 40차 — 타격 밸런스 개편(치기 쉽게·빗맞으면 땅볼/플라잉 아웃·2루타↑) + 지면 마찰력 25% 완화 + 고교 투구 무브먼트 스텟 완화 (v0.38)
+
+> 작업 전 백업: git 태그 `v0.37-stable`(595a066) 그대로 보존 · 작업 후 `/workspace/backups/baseball-3d_40th_stable`. 수정 범위: `engine/gameplay-sim.js`(`swingWindows`·`judgeUserSwing` outDist/forceFoul·`makeBattedBall`·`releaseAiPitch` leagueMovMul) · `engine/fielding-play.js`(`GROUND_DIRT`/`GROUND_GRASS`) · `engine/rtts-defense.js`(`releaseRttsPitch` leagueMovMul) · `ui/career-core.js`(`CAREER_LEAGUES.hs.mov` · `leagueMovMul()`) · `engine/test-hooks.js`(`leagueMuls.mov`) · `data/patch-notes.js` · `index.html` · `ARCHITECTURE.md`.
+
+### 유진님 요청 (2026-12-30)
+- 15:05 `"좀 치기 쉽게 해주는 대신에 좀 타이밍 잘 못맞추면 땅볼아웃 되거나 플라잉 아웃 되게 해주는 대신에 2루타좀 잘 나오게 해줘"`.
+- 15:14 `"공 마찰력좀 줄이고 그 고교때는 공 휘는것좀 줄여"`.
+- 15:14 (정정) `"그 스텟 자체를 줄여"` — `ax`/`ay` 에 억지 하드코딩 배율을 곱하지 말고 고교 투수들의 실제 변화구 스텟(`brk`/`mov`/구위) 자체를 낮춰 `ax`/`ay` 가 그 스텟을 반영하게.
+
+### 변경 내용
+1. **치기 쉽게 — 스윙 창 확대 (`gameplay-sim.js` `swingWindows`·`judgeUserSwing`)** — 존 안 `wContact 0.175→0.215` · 존 밖 보더라인 `0.125→0.155` · `wPerf 0.045→0.048` · `wGreat 0.075→0.082` · `wGood 0.115→0.128` (게스 적중 보너스 `+0.025/+0.012` 그대로). 존 밖 보더라인 허용 거리 `outDist 0.08→0.10` (그보다 먼 볼은 여전히 헛스윙). 약타구 파울 `forceFoul` 확률 `0.42→0.24` (q<0.4 · `_conShift` 보정 그대로).
+2. **EARLY/LATE 약타구 → 확실한 땅볼 아웃 / 뜬공 아웃 (`gameplay-sim.js` `makeBattedBall`, non-AI `q<0.52` 비배럴)** — `Math.random()<0.55` 땅볼(`launch -10°~+5°` · `exit raw 21~27 m/s` = 실제 32~42 m/s · 방향 `±3°~±22°`, 내야수 처리권) / `45%` 뜬공(`launch +36°~+58°` · `exit raw 27~31 m/s` = 실제 42~48 m/s · 방향 `±1°~±25°`). 두 갈래 모두 전용 `gapSpray` 로 외야 정면·홈런이 되지 않게 고정.
+3. **2루타↑ — GREAT/PERFECT 갭 라인드라이브 (`makeBattedBall` barrel, non-AI)** — 배럴 정타의 `24%` 확률로 `gapSpray = ±(8°~18°)` · `exit raw 32~36 m/s`(= 실제 49.3~55.4 m/s · 표시 약 142~160 km/h) · `launch 11°~17°`. 나머지 76% 는 기존 배럴 분포(높은 발사각·최고 구속 포함) 그대로 → 홈런은 그대로/소폭 이하.
+   - 실전 엔진 스윕 실측으로 보정: CF 0° · 코너 외야수 ±26.6° 라서 **진짜 갭은 ±8~±18°** (brief 예시 ±16~30° 는 코너 외야수 정면이 되어 뜬공), 그리고 `raw exit 34.5~40.5` 는 삼각대상 56~62 m/s 구간으로 투수진이 잡거나 홈런이 급증 → **`32~36` 이 2루타 62% · 홈런 0% 구간**(스윕 160타구). `launch 11~17°` 도 실측(62% 2루타).
+4. **지면 마찰력 25% 추가 완화 (`fielding-play.js`)** — `GROUND_DIRT {bounce:0.80, roll:0.49} → {0.85, 0.59}` · `GROUND_GRASS {0.76, 0.45} → {0.82, 0.55}`. 구름 감속 계수 `−ln(roll)` 0.713→0.528/s · 0.799→0.598/s(−25%), 바운드 감속 −20%/−24% → −15%/−18%(−25%). `stepGroundBall` 한 곳만 바꿔 실제 `updatePlay` 와 `computeGroundChaser`·`predictGroundThrough`·`rtts-chance-highlight` 예측이 모두 같은 함수를 쓴다. 담장 충돌·파울 정지 판정·송구 바운드(0.90 고정)는 그대로.
+5. **고교(`hs`) 투구 무브먼트 스텟 완화 (`ui/career-core.js` · `gameplay-sim.js` `releaseAiPitch` · `rtts-defense.js` `releaseRttsPitch`)** — `CAREER_LEAGUES.hs` 에 **변화구 무브먼트 스텟 `mov: 0.50`** 신설(기존 제구/변화구 배율 `brk: 0.82` 는 `_ctlK` 제구·코스에 그대로 유지) + `leagueMovMul()` (`L.mov != null ? L.mov : L.brk`, 바로 한 판은 1). AI 투구의 `brk` 무브먼트 계수만 `_lb → _lm` 으로 교체 — 별도 하드코딩 배율 없이 스텟이 `ax`/`ay` 에 직접 반영된다.
+   - `hs`: `0.50 / 0.82 = 0.6098배` (목표 0.55~0.65배) · `kbo`: `mov` 없음 → `brk 1.00` · `mlb`: `brk 1.14` · `quick`: `1.00` → **KBO·MLB·바로 한 판은 이전과 100% 동일**. 유저 투구(`releaseUserPitch`·`pitchPreviewParams`)는 원래 리그 배율이 아니라 자기 `careerStatMul("brk")` 만 쓰므로 어느 리그든 불변 → 미리보기·ABS 통과점 오차 0.00cm 유지.
+6. **AI 타격 불변** — `makeBattedBall` 의 새 분기는 모두 `!_ai` (`type === "ai"` 는 기존 분기·기존 난수 소비 순서 그대로, 시드 대조 완전 일치).
+
+### 실측 — 4800타구 전(v0.37) vs 후(v0.38) 실제 시뮬 소크 (`verify40.py`, 시드 2종 × 2400 · 실제 `judgeUserSwing → makeBattedBall → startBattedBall → tick` 경로)
+입력: 타이밍 오차 `|tErr| ~ U(0, 0.25)` 부호 50% · 위치 80% 존 안 / 10% 보더라인(0.005~0.12 밖) / 10% 유인구(0.125~0.26 밖) · 게스 없음 · 출력은 공식 카운터(`S.st`).
+
+| 등급 | n(전→후) | 헛스윙%(MISS) | 추격헛스윙% | 파울% | 땅볼아웃% | 플라이아웃% | 1루타% | **2루타%** | **홈런%** |
+|---|---|---|---|---|---|---|---|---|---|
+| PERFECT | 837→895 | 0.0→0.0 | 13.1→11.7 | 6.0→7.7 | 0.0→0.0 | 55.4→44.2 | 13.6→10.6 | **1.2→16.4** | 10.6→9.3 |
+| GREAT | 571→646 | 0.0→0.0 | 11.7→9.6 | 5.4→7.4 | 0.0→0.0 | 50.8→38.7 | 30.1→24.6 | **1.8→19.7** | 0.2→0.0 |
+| GOOD | 772→863 | 0.0→0.0 | 11.9→10.3 | 6.2→8.3 | 8.0→6.1 | 22.4→19.6 | 46.1→42.9 | 5.3→12.7 | 0.0→0.0 |
+| EARLY | 475→735 | 0.0→0.0 | 3.2→3.8 | 41.5→25.0 | **16.0→35.4** | **2.9→32.2** | 36.4→3.4 | 0.0→0.1 | 0.0→0.0 |
+| LATE | 465→728 | 0.0→0.0 | 2.6→5.4 | 37.2→22.9 | **16.1→38.0** | **3.2→31.5** | 40.9→2.2 | 0.0→0.0 | 0.0→0.0 |
+| MISS | 1348→601 | 100→100 | — | — | — | — | — | — | — |
+| **전체** | 4800→4800 | **28.1→12.5** | 6.2→6.7 | 10.4→11.2 | 4.4→12.3 | 19.9→26.7 | 20.9→13.9 | **1.3→8.0 (6.2배)** | **1.9→1.7** |
+
+- EARLY/LATE **인플레이 타구 중 아웃(땅볼+플라이) 비중: EARLY 34.2%→95.0% · LATE 32.1%→96.9%**. (1루타 36.4/40.9% → 3.4/2.2%).
+- 전체 헛스윙(MISS+추격헛스윙) 34.3%→19.2% — 확실히 치기 쉬워짐.
+- 2루타 1.3%→8.0%(6.2배) · 홈런 1.9%→1.7%(소폭↓) · PERFECT/GREAT 홈런 급증 0.
+- 청크 시드 고정(결정론 · 시드 400401·777777 × 2400 = 4800타구, 전/후 같은 입력)으로 재실행 시 동일 표 재현.
+
+### 실측 — 지면 마찰력 (`stepGroundBall`, 같은 초기조건 전/후)
+
+| 조건 (v0=20 m/s, y=0.14 · 12초/0.25m·s⁻¹ 미만 정지) | v0.37 굴림 거리 | v0.38 굴림 거리 | 변화 |
+|---|---|---|---|
+| 내야 흙 · 무스핀 | 26.80m | 35.29m | +31.7% |
+| 내야 흙 · 탑스핀(-800) | 28.80m | 38.70m | +34.4% |
+| 내야 흙 · 백스핀(+800) | 24.94m | 32.20m | +29.1% |
+| 외야 잔디 · 무스핀 | 24.90m | 33.20m | +33.3% |
+| 외야 잔디 · 탑스핀(-800) | 26.77m | 36.42m | +36.1% |
+| 외야 잔디 · 백스핀(+800) | 23.16m | 30.28m | +30.8% |
+| 흙 · v0=12 | 16.57m | 22.33m | +34.7% |
+| 잔디 · v0=12 | 14.81m | 19.75m | +33.4% |
+| 바운드 1스텝 수평 잔존비 | 흙 0.800 · 잔디 0.760 | 흙 0.850 · 잔디 0.820 | 감속 −25% |
+
+### 실측 — 고교(`hs`) vs KBO/MLB/바로 한 판 AI 투구 무브먼트 (`releaseAiPitch`, 시드 12개 × 4리그)
+
+| 리그 | `leagueBrkMul()`(제구) | `leagueMovMul()`(무브먼트) | ax·ay 전/후 | 시드 12/12 완전 동일? |
+|---|---|---|---|---|
+| quick(바로 한 판) | 1.00 | 1.00 | 100% 동일 | 12/12 ✓ |
+| **hs(고교)** | 0.82 (그대로) | **0.50 (신설)** | **×0.6098** (예: fork ax 0.523→0.319 · ay −12.904→−7.868) | 0/12 (의도된 변화) |
+| kbo(KBO) | 1.00 | 1.00 | 100% 동일 | 12/12 ✓ |
+| mlb(MLB) | 1.14 | 1.14 | 100% 동일 | 12/12 ✓ |
+
+- 미리보기 vs 실제 릴리스(굿): quick·hs·kbo 모두 `pitchPreviewParams().ax/ay` = 실제 `S.pitchInfo.ax/ay` (차이 0.000000) · ABS 통과점 = 조준점 오차 **0.00cm** (v0.37 과 동일).
+
+### 검증 — `python3 /workspace/tmp/task40/verify40.py`
+- ① 정적: esprima 0 · scope_check 0 · 패치노트 v0.38 최상단(v0.37 latest 해제 · v0.37 항목 보존) · `index.html` v0.38 · `ARCHITECTURE.md` 28장 보존 + 29장 추가 · 소스 불변식(39차·38차·37차·36차·폼 마크 3·투수 폼 704b38e·PRECISE_THROW_TS 0.16·rttsAssistTarget null·`makeBattedBall` AI 분기 불변).
+- ② 4800타구 전/후 소크 표(위) + EARLY/LATE 인플레이 아웃 비중 · 2루타 배수 · 홈런 비증가 판정.
+- ③ AI 타격 불변: 시드 고정 `makeBattedBall({type:"ai"})` 200샘플 × (q 0.3/0.6/0.92, inZone) 전/후 파라미터(exit·launch·spray·barrel·foulContact) 완전 일치.
+- ④ 마찰: `stepGroundBall` 굴림 거리 전/후 · 바운드 잔존비(위 표).
+- ⑤ 고교 무브먼트: 리그별 `leagueMovMul`·`releaseAiPitch` ax·ay·px·py (위 표) · 미리보기/ABS 오차 0.00cm.
+- ⑥ 라이브: 3곳 HTTP 200 · SHA-256 일치.
+
+### 스크린샷·산출물
+- `/workspace/tmp/task40/verify40.py` · `verify40.result.json` · `phys40.json` · `before_2400.json`/`before_s2_2400.json` · `after_try3_2400.json`/`after_s2_2400.json`.

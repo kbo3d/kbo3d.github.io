@@ -237,6 +237,7 @@ function releaseRttsPitch() {
   const kmh = Math.round(pitchBaseKmh(p, key, def) * leaguePitchMul() * stamMul + (_hasPk ? 0 : careerStarPitchKmh(p)) + (Math.random() * 4 - 2));   // 15차: KBO 구종별 실제 구속(pk)
   const mps = kmh / 3.6;
   const _lb = leagueBrkMul();
+  const _lm = (typeof leagueMovMul === "function") ? leagueMovMul() : _lb;   // 40차: 리그 투수 변화구 무브먼트 스텟(고교 0.50 · KBO/MLB/바로 한 판 기존 그대로)
   const _ps = (typeof careerStarPitchScalars === "function") ? careerStarPitchScalars(p) : null;
   const _ctlK = _lb * (_ps ? _ps.ctl : 1);
   let inZoneProb = 0.58 * _ctlK;
@@ -264,7 +265,7 @@ function releaseRttsPitch() {
   const b = S.ball;
   const rp = pitcherReleasePoint();
   b.x = rp.x; b.y = rp.y; b.z = rp.z; b.trail = []; b.visible = true; b.bounces = 0;
-  const brk = (0.85 + Math.random() * 0.3) * (0.72 + 0.28 * stam01) * _lb * (_ps ? _ps.brk : 1);
+  const brk = (0.85 + Math.random() * 0.3) * (0.72 + 0.28 * stam01) * _lm * (_ps ? _ps.brk : 1);
   b.backSpin = 0; b.sideSpin = 0; b.qSpin = false;
   computePitchVelocities(b, tx, ty, def.ax * brk, def.ay * brk, mps);
   S.phase = "pitch";

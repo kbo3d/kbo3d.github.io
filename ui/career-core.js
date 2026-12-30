@@ -20,7 +20,7 @@ const CAREER_POS = ["SS", "2B", "3B", "1B", "LF", "CF", "RF", "P", "C"];
 const CAREER_POS_NAME = { SS: "유격수", "2B": "2루수", "3B": "3루수", "1B": "1루수", LF: "좌익수", CF: "중견수", RF: "우익수", P: "투수", C: "포수" };
 const CAREER_LEAGUES = {
   // 15차: 리그별 상대 수준 격차 강화 — pitch(구속) · brk(변화구/제구) · contact(상대 타자 컨택) · power(상대 타자 파워) · field(수비) · run(주력)
-  hs:  { key: "hs",  name: "고교야구", short: "고교", next: "kbo", games: 3, pitch: 0.84, brk: 0.82, contact: 0.85, power: 0.85, field: 0.86, run: 0.86, goal: "KBO 드래프트", promo: "KBO 드래프트 지명", fail: "KBO 드래프트 미지명", stay: "고교야구 잔류" },
+  hs:  { key: "hs",  name: "고교야구", short: "고교", next: "kbo", games: 3, pitch: 0.84, brk: 0.82, mov: 0.50, contact: 0.85, power: 0.85, field: 0.86, run: 0.86, goal: "KBO 드래프트", promo: "KBO 드래프트 지명", fail: "KBO 드래프트 미지명", stay: "고교야구 잔류" },   // 40차: mov = 고교 투수 변화구 무브먼트 스텟(ax/ay) 0.50 — 고교 공이 덜 휘게(제구 배율 brk 0.82 는 그대로)
   kbo: { key: "kbo", name: "KBO 리그", short: "KBO",  next: "mlb", games: 144, pitch: 1.00, brk: 1.00, contact: 1.00, power: 1.00, field: 1.00, run: 1.00, goal: "MLB 포스팅", promo: "MLB 포스팅 진출", fail: "MLB 포스팅 불발", stay: "KBO 리그 잔류" },   // 18차: KBO 144경기 정규시즌(10구단 라운드로빈) · 상위 5팀 가을야구
   mlb: { key: "mlb", name: "MLB",     short: "MLB",  next: null,  games: 0, pitch: 1.12, brk: 1.14, contact: 1.12, power: 1.12, field: 1.10, run: 1.10, goal: "", promo: "", fail: "", stay: "" }
 };
@@ -519,6 +519,7 @@ function careerClubPickFromStatus(id) {
 function leagueCfg() { return (S.careerOn && S.career && CAREER_LEAGUES[S.career.league]) ? CAREER_LEAGUES[S.career.league] : null; }
 function leaguePitchMul() { const L = leagueCfg(); return L && L.pitch != null ? L.pitch : 1; }
 function leagueBrkMul() { const L = leagueCfg(); return L && L.brk != null ? L.brk : 1; }        // 15차: 변화구/제구 배율
+function leagueMovMul() { const L = leagueCfg(); return L && L.mov != null ? L.mov : (L && L.brk != null ? L.brk : 1); }   // 40차: 리그 변화구 무브먼트 스텟(ax/ay) — 고교 mov 0.50 · KBO 1.00 · MLB 1.14 · 바로 한 판 1.00
 function leagueContactMul() { const L = leagueCfg(); return L && L.contact != null ? L.contact : 1; }   // 15차: 상대 타자 컨택
 function leaguePowerMul() { const L = leagueCfg(); return L && L.power != null ? L.power : 1; }
 function leagueFieldMul() { const L = leagueCfg(); return L && L.field != null ? L.field : 1; }        // 15차: 수비 스피드
