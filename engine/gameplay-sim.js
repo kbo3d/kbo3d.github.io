@@ -387,7 +387,7 @@ function moveFielders(dt) {
     // smooth acceleration ramp + braking curve as fielder approaches target
     // (chasing a ground ball: sprint right to the ball — the old 2.2m easy-settle brake made him stop ~2m short
     //  and reach for a dive instead of fielding it cleanly in a low ready stance)
-    // 18차(유진님 "예측하는데 근처에 가서는 천천히" — AI 수비수 대상): 공중(air) 뜽공을 자동 추격하는 AI 수비수는
+    // 18차(사용자 "예측하는데 근처에 가서는 천천히" — AI 수비수 대상): 공중(air) 뜽공을 자동 추격하는 AI 수비수는
     //   낙구 예측점 반경 2.4m 안쪽부터 부드럽게 감속 — d=2.4m → 100% · d=0.35m → 30% · d<0.25m → 정지 후 공 밑에서 대기.
     //   (유저 조이스틱 조작(_rttsMove)은 이 분기를 타지 않음 — 기존 풀 반응성 / 17차 달리기 자세 안전망도 그대로)
     let arrive;
@@ -572,7 +572,7 @@ function beginHalf(firstHalf) {
   S.ball.visible = false; S.ball.trail = [];
   S.pitchFollow = 0; S.pitchAnim = 0;   // 새 이닝은 세트 자세에서 시작 (직전 타석의 투구·복귀 클럭 초기화)
   resetFielders(); resetPitcher();
-  // 8차 후속: 8회 자동 투수 교체(불펜·마무리) 제거 — 경기 내내 선발 투수·선발 라인업 그대로 진행(유진님 "막 선수 바뀌고 그런거 없애줘")
+  // 8차 후속: 8회 자동 투수 교체(불펜·마무리) 제거 — 경기 내내 선발 투수·선발 라인업 그대로 진행(사용자 "막 선수 바뀌고 그런거 없애줘")
   // 54차: 체력 하한(40%) 해제 + 현실적 불펜 교체 — 이닝 사이 회복 뒤 체력이 바닥이면 beginAtBat/maybeSubPitcher 가 불펜으로 교체한다
   const _hlHalfNow = hlOn();
   const pitchingSide = fieldingTeam();
@@ -1060,7 +1060,7 @@ function decideAiBatter(info) {
   //   K% 18~26% 대역(실측 18.55%)을 지킨다. 고교 0.985 · KBO 1.000 은 46차 그대로(0-diff).
   if (_lc > 1) contactProb *= 0.94;
   // 22차: 포수 사인 일치 + 코스 완벽 → 헛스윙/약한 타구 유도 소폭 보정(컨택 확률 ↓)
-  // 43차(유진님 "포수 사인에 던졌을때도 쳐지게 해줘"): 사인 일치 시 타자가 거의 못 치던 것을 완화 — 0.89→0.97 · 0.95→0.99
+  // 43차(사용자 "포수 사인에 던졌을때도 쳐지게 해줘"): 사인 일치 시 타자가 거의 못 치던 것을 완화 — 0.89→0.97 · 0.95→0.99
   if (info.sign) {
     if (info.sign.both) contactProb *= 0.97;
     else if (info.sign.pitch || info.sign.course) contactProb *= 0.99;
@@ -1124,7 +1124,7 @@ function pitchCrossPointAt(b) {
 }
 // shared timing windows — the visual ring and the swing judgment read the exact same numbers
 function swingWindows(guessHit, inZ) {
-  // 40차(v0.38) 유진님 "좀 치기 쉽게" — 컨택 창을 넓혀 헛스윙을 줄인다(존 안 0.175→0.215 · 보더라인 0.125→0.155 · GOOD/GREAT/PERFECT 도 소폭 확대)
+  // 40차(v0.38) 사용자 "좀 치기 쉽게" — 컨택 창을 넓혀 헛스윙을 줄인다(존 안 0.175→0.215 · 보더라인 0.125→0.155 · GOOD/GREAT/PERFECT 도 소폭 확대)
   let wPerf = 0.048, wGreat = 0.082, wGood = 0.128, wContact = inZ ? 0.215 : 0.155;
   if (guessHit) { wContact += 0.025; wGood += 0.012; }
   // 7차: 커리어 하이라이트 내 타석에서만 선구안(eye)이 타이밍 창을 소폭 보정 (기준 60 = ×1.00 · 바로 한 판 ×1.000)
@@ -1262,7 +1262,7 @@ function resolveWhiffIfPending() {
   resolveStrike("헛스윙!", sr ? (sr.tErr > 0 ? "EARLY · 타이밍이 빨랐어요" : "LATE · 타이밍이 늦었어요") : null);
 }
 
-// 46차(v0.44): AI 타석 전용 타구 모델 (type === "ai" · inZone) — 유진님 "라이브 AI 타율·MLB 홈런 비율 현실로"
+// 46차(v0.44): AI 타석 전용 타구 모델 (type === "ai" · inZone) — 사용자 "라이브 AI 타율·MLB 홈런 비율 현실로"
 //   decideAiBatter 가 만든 q(타구 질: 컨택·파워 스텟, 리그 컨택/파워, 투구 등급이 이미 반영)를
 //   리그별 현실 타구 분포(약한 땅볼·땅볼 아웃·내야 관통·블룹·라인드라이브 · 2루타 · 뜬공 아웃 · 팝업 · 홈런)로 매핑한다.
 //   · 반환 exit·launch·spray 는 최종 물리 단위(startBattedBall 에 그대로 전달되는 값)
@@ -1559,7 +1559,7 @@ function startBattedBall(params) {
   // punchier, differentiated freeze-frame: PERFECT/barrel 0.095s · GREAT/solid 0.055s · GOOD 0.025s · foul 0.015s
   hitStop = tier === "barrel" ? 0.095 : (tier === "great" ? 0.055 : (tier === "good" ? 0.025 : 0.015));
   S.shake = clamp(params.exit * (tier === "barrel" ? 0.30 : (tier === "great" ? 0.22 : 0.14)), 1.8, 13.5);
-  // 32차: 타격 임팩트 스파크/불꽃/화이트 플래시 제거 (유진님 "스파크 같은거 없애") — 파티클·스파크 선·컴택트 플래시 모두 0
+  // 32차: 타격 임팩트 스파크/불꽃/화이트 플래시 제거 (사용자 "스파크 같은거 없애") — 파티클·스파크 선·컴택트 플래시 모두 0
   // (hitStop·S.shake·사운드·진동·공 궤적 트레일은 그대로 유지)
   // bat at the flush-contact keyframe (swProg 0.42) on impact, then follow through
   S.batSwing = 0.542; S.batRecover = 0; S.swingToContact = 0; S.swingRate = 0;

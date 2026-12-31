@@ -414,7 +414,7 @@ CSS 2건 (HTML/JS 어디에도 등장하지 않는 셀렉터): `.dock-top`(1줄)
 - **`ui/hud-comm.js` `buildPitchGrid/updatePitchGrid`** — 구종명 + 무브먼트 아이콘(`↑↘→⤵↓⇊`, `PITCH_FX_COL` 색) + 예상 구속 + 추천 `사인` 배지. 15차 KBO 실제 투수 `arsenal` 한정 규칙 유지(양현종 #54: four/slider/change/curve 외 버튼 숨김·추천 0·비보유 구종 선택 시 자동 보정).
 - **`engine/test-hooks.js`** — `__BB.pitch22` (`sign/makeSign/preview/previewAll/info/result/resultDom/kFx/pitchFx/gradeOf/cam/camGoal/btnInfo/setSituation/hideResult`).
 
-### 6) 정밀 송구 카메라 자동 회전 (유진님 추가 요구)
+### 6) 정밀 송구 카메라 자동 회전 (사용자 추가 요구)
 - **`engine/rtts-defense.js` `rttsAimCamGoal(hx, hz, tx, tz, out)`** — 내 선수 등 뒤 3/4 어깨너머(뒤 5.0~5.4m, 높이 3.05~3.5m, 옆 11~14°)에서 **카메라→타겟 베이스(레티클 기준 y=1.0) 수평 방향을 시선 축**으로 잡아 베이스가 항상 가로 정중앙에 오게 하고, 세로는 상단 HUD·안내 pill 여백(`aimSafeTop` + `rttsAimRmax`)을 피한 화면 46% 높이에 베이스를 둔다.
 - **`rttsComputeCameraGoal`** — `S.rttsAim` 이면 선택한 베이스(`basePos(am.base)`)로, `stage windup/throw` 이고 `holder === 내 선수` 면 실제 송구 목적지(`throwDestPos`, 컷오프 포함)로 같은 시선을 유지(비행 중 추적). `rttsCamDragAllowed` 는 조준 중 수동 드래그를 막는다.
 - **`engine/objects-camera.js` `updateCamera`** — `S.rttsAim` 중 `followSpd = 18/s`, **`engine/game-loop.js` `tick`** 은 조준 중 카메라에 실시간 `_rawDt` 를 넘겨 슬로우 모션(×0.27)과 무관하게 **실시간 0.08~0.10초 만에 수렴**. 검증에서 SS→1B / CF→Home / 2B→1B 모두 베이스가 화면 (0.5, 0.453), `clamped=false`(왼쪽 구석 화살표 없음), 레티클 Δ0px, yawErr <0.3°.
@@ -431,7 +431,7 @@ CSS 2건 (HTML/JS 어디에도 등장하지 않는 셀렉터): `.dock-top`(1줄)
 
 ## 13. 23차 — 투구 조준 화면 드래그(스크린 터치패드) 방식 전환 (v0.22)
 
-새 파일 없음(기존 모듈 확장). 로드 순서·파일 목록 변화 0. 유진님 원문: **"손 가는대로 하지 말고 손으로 스크린? 하면 되게 바꿔줘 투구"**
+새 파일 없음(기존 모듈 확장). 로드 순서·파일 목록 변화 0. 사용자 원문: **"손 가는대로 하지 말고 손으로 스크린? 하면 되게 바꿔줘 투구"**
 
 ### 1) 상대 드래그(터치패드) 조준 — `engine/objects-camera.js`
 - **`AIM_DRAG`** 상태(`pid, active, lastX, lastY, startX, startY, moved, totalPx, lastTickT`) · **`AIM_DRAG_GAIN = 1.0`**(끌어온 화면 픽셀 = 조준점의 화면 이동 픽셀, 1:1 터치패드).
@@ -461,7 +461,7 @@ CSS 2건 (HTML/JS 어디에도 등장하지 않는 셀렉터): `.dock-top`(1줄)
 ## 14. 24차 — 커리어 리그별 수비 난이도 단계화 (고교 쉬움 → KBO 보통 → MLB 어려움, v0.23)
 
 새 파일 없음(기존 모듈 확장). 로드 순서·파일 목록 변화 0.
-유진님 원문: **"친구의 평으로는 수비가 어렵다는 평이 있음"** · **"커리어 모드에서 그 리그 올라갈수록 어렵게 하자 고등학교는 좀 쉽게!"**
+사용자 원문: **"친구의 평으로는 수비가 어렵다는 평이 있음"** · **"커리어 모드에서 그 리그 올라갈수록 어렵게 하자 고등학교는 좀 쉽게!"**
 추가 요구: **"다이빙이 좀 더 효율적이면 좋겠어 더 어렵잖아"** · **"유격수 같은 데서 플라잉 아웃이 너무 쉬운걸 많이 주진 않았으면 좋겠어 좀 가끔 조금 멀리 있어서 거기까지 뛰어 가야지 잡을 수 있는 어려운 플라잉 아웃만 줬으면해"**
 정정: **"일어나는 시간은 나쁘지 않은 것 같은데"** → 다이빙 기상 시간은 기존 0.96초(fld 연동 0.85~1.10초) 그대로 유지.
 
@@ -519,7 +519,7 @@ CSS 2건 (HTML/JS 어디에도 등장하지 않는 셀렉터): `.dock-top`(1줄)
 ## 15. 25차 — 커리어 허브 집중 훈련 버튼 직접 실행 시스템 (v0.24)
 
 새 파일 없음(기존 모듈 확장). 로드 순서·파일 목록 변화 0.
-유진님 원문: **"시즌 결산때마다 집중 훈련 되는건 좀 너무 빈도가 작지않아?"**
+사용자 원문: **"시즌 결산때마다 집중 훈련 되는건 좀 너무 빈도가 작지않아?"**
 선택 카드 답변: **"커리어 허브에서 훈련 버튼으로 직접 실행 (횟수/쿨타임 제한)"**
 
 ### 1) 훈련 포인트(훈련 기회) 시스템 — `ui/career-core.js`
@@ -625,7 +625,7 @@ CSS 2건 (HTML/JS 어디에도 등장하지 않는 셀렉터): `.dock-top`(1줄)
 새 파일 없음(기존 모듈 확장). 로드 순서·파일 목록 변화 0. 수정 파일: `engine/rtts-chance-highlight.js` · `data/patch-notes.js` · `index.html` · `ARCHITECTURE.md` (그 외 코드 0줄 변경).
 
 ### 1) `rttsRollChance()` 내야 찬스 분포 재편 — `engine/rtts-chance-highlight.js`
-유진님 원문: **"그리고 유격수 같은거 수비할때 플라잉 아웃 조금만 나오게 해줘 계속 나오니까 재미없어 이건 28차로 같이 돌려"**
+사용자 원문: **"그리고 유격수 같은거 수비할때 플라잉 아웃 조금만 나오게 해줘 계속 나오니까 재미없어 이건 28차로 같이 돌려"**
 24차에서 텍사스 42% + 팝플라이 4% = **46%**까지 올려 둔 SS·2B·3B 뜬공을 **13%**로 크게 줄이고, 남은 87%를 땅볼·강습·병살/피벗·직선타로 재배분했다. `chasePos = pos !== "1B"` (SS·2B·3B만) 분기만 바꿨고 **1루수는 기존 임계값 그대로**(`tDp 0.34 · tPiv 0.26 · tGround 0.54 · tHard 0.68 · tLiner 0.83` · texas 없음).
 
 | kind | 24차 (SS/2B/3B) | 28차 (SS/2B/3B) | r 구간 (28차) |
@@ -667,7 +667,7 @@ CSS 2건 (HTML/JS 어디에도 등장하지 않는 셀렉터): `.dock-top`(1줄)
 
 새 파일 없음(기존 모듈 확장). 로드 순서·파일 목록 변화 0. 수정 파일 11개: `engine/gameplay-sim.js` · `engine/scene-sync.js` · `engine/career-sim.js` · `engine/test-hooks.js` · `ui/career-core.js` · `ui/career-hub.js` · `ui/hud-comm.js` · `assets/styles.css` · `data/patch-notes.js` · `index.html` · `ARCHITECTURE.md`.
 
-유진님 원문: **"그 투수 구종 퀄리티좀 올려줘. 커브가 너무 안꺾여"** · **"커리어 모드에서 투수 구종 한정되게 해줘"**
+사용자 원문: **"그 투수 구종 퀄리티좀 올려줘. 커브가 너무 안꺾여"** · **"커리어 모드에서 투수 구종 한정되게 해줘"**
 
 ### 1) 전 구종 무브먼트(가속도) 재설계 — `engine/gameplay-sim.js` `PITCH_BOOK`
 
@@ -724,7 +724,7 @@ CSS 2건 (HTML/JS 어디에도 등장하지 않는 셀렉터): `.dock-top`(1줄)
 
 ## 19. 30차 — 커리어 허브 홈 대청소 + 야갤/엠팍 찐텐 커뮤니티 + 카톡/메시지 이벤트 + 연승 분위기(모멘텀) + 병역 결산 통합 + 기상 중 정밀 송구 (v0.28)
 
-> 30차는 유진님이 직접 던진 6가지 요구를 한 번에 반영했다: ① 홈 화면이 너무 복잡하니 대청소 ② 병역 탭 삭제 → 시즌 결산에서 병역 선택 ③ 팀 OVR 숫자 숨김 + 분위기 타면 전력 상승 ④ 커뮤니티를 진짜 야갤·엠팍 게시판(본문·댓글창·추천)으로 ⑤ MLB 포스팅 심사 박스 삭제 + 중간중간 카톡/메시지 선택지 이벤트 ⑥ 다이빙/슬라이딩 기상 중 선입력 정밀 송구 = 즉시 슬로우 모션 + PC 완벽 지원.
+> 30차는 사용자가 직접 던진 6가지 요구를 한 번에 반영했다: ① 홈 화면이 너무 복잡하니 대청소 ② 병역 탭 삭제 → 시즌 결산에서 병역 선택 ③ 팀 OVR 숫자 숨김 + 분위기 타면 전력 상승 ④ 커뮤니티를 진짜 야갤·엠팍 게시판(본문·댓글창·추천)으로 ⑤ MLB 포스팅 심사 박스 삭제 + 중간중간 카톡/메시지 선택지 이벤트 ⑥ 다이빙/슬라이딩 기상 중 선입력 정밀 송구 = 즉시 슬로우 모션 + PC 완벽 지원.
 
 ### 1) 커리어 허브 홈 대청소 — `ui/career-hub.js` · `index.html` · `assets/styles.css`
 
@@ -760,7 +760,7 @@ CSS 2건 (HTML/JS 어디에도 등장하지 않는 셀렉터): `.dock-top`(1줄)
 
 - **데이터 모델 `community[]`**: `{ id, src(야갤/엠팍/에펨코/뉴스), srcCls(yg/mp/fm/news), tag(개념글/속보/분석/잡담), title, body(\n 문단 ≤900자), time, likes, liked, views, comments(4~7개 · ≤200자) }`. 구 태그(병역·계약·임금 등)는 `careerCommNormTag` 로 4태그에 매핑 → `careerSanitize` 마이그레이션.
 - **`careerCommAdd`**: `views = careerCommViews(likes, seed)` 자동 생성 · `liked` 기본 false · `careerCommPadComments` 로 **댓글 4~7개 보장**(제네릭 댓글 풀 `CAREER_COMM_GENERIC_CMTS` 15종, 기존 호출부의 2~3개 댓글도 자동 패딩) · 최대 24글.
-- **찐텐 생성기 `careerCommAddState`** (시즌 평가 S~F · 연승/연패 · 실책 · 호수비 · 홈런/멀티히트/삼진2+/무안타 · 고타율(ab≥9 avg≥.350)/슬럼프(ab≥12 avg≤.150) · 병역 ask/defer/exempt/done · 드래프트/계약서 루머 · MLB 스카우트) + `careerCommEnsure`(리그별 초기 글 3~4개 · 고교/KBO/MLB) + `careerCommMore`(상태 연동 새 글 풀 10종+, 최근 5글 제목 제외). 유진님 요청 드립 7종 모두 등장: `이새끼는 사람인가?` · `아니 시발 이걸 잡는다고?` · `오늘 타선 개답답하네 ㅅㅂ` · `거품이라 했던 놈들 다 대가리 박아라` · `존나 잘치는데 왜 우리팀임 ㅠㅠ` · `감독 뭐하냐 진짜` · `개쳐맞았네 ㅅㅂ` (혐오·특정집단 비하·성적 표현 없이 야구 플레이 반응만).
+- **찐텐 생성기 `careerCommAddState`** (시즌 평가 S~F · 연승/연패 · 실책 · 호수비 · 홈런/멀티히트/삼진2+/무안타 · 고타율(ab≥9 avg≥.350)/슬럼프(ab≥12 avg≤.150) · 병역 ask/defer/exempt/done · 드래프트/계약서 루머 · MLB 스카우트) + `careerCommEnsure`(리그별 초기 글 3~4개 · 고교/KBO/MLB) + `careerCommMore`(상태 연동 새 글 풀 10종+, 최근 5글 제목 제외). 사용자 요청 드립 7종 모두 등장: `이새끼는 사람인가?` · `아니 시발 이걸 잡는다고?` · `오늘 타선 개답답하네 ㅅㅂ` · `거품이라 했던 놈들 다 대가리 박아라` · `존나 잘치는데 왜 우리팀임 ㅠㅠ` · `감독 뭐하냐 진짜` · `개쳐맞았네 ㅅㅂ` (혐오·특정집단 비하·성적 표현 없이 야구 플레이 반응만).
 - **게시판 리스트 (`careerHubCommHtml`)**: `.comm-row`(button, `data-post-id`) — `[야갤] [개념글] 제목 … 조회 1,234 · 추천 115 · 댓글 [5]`. 넓은 카드 `#hub-comm-board` + `🔥 오늘의 여론` + `🔥 인기/🤝 팀 케미` 바 + `🔄 새 글 불러오기`(`#hub-comm-refresh` → `careerCommMore`) + 게시판 안내.
 - **본문/댓글 모달 `#comm-modal`** (`commModalOpen(postId)` · `commModalClose()` · `renderCommModal()` · `commModalLike()`): 헤더(보드·시간·✕) · 제목 · 메타(조회·추천·댓글) · 본문 문단 `<p>` · `👍 추천 N` 버튼(클릭 +1, `liked=true` 1회성 · localStorage 저장 · 리스트 즉시 갱신) · 댓글 4~7개(`.cm-cmt`, 첫 댓글 + 추천 20↑이면 `★` 베스트 `.best`).
 - CSS: `.hb-board/.comm-row/.cr-board/.cr-tag/.cr-title/.cr-meta/.comm-empty/.hb-moodbars/.cm-*` + 3뷰포트 반응형.
@@ -883,7 +883,7 @@ CSS 2건 (HTML/JS 어디에도 등장하지 않는 셀렉터): `.dock-top`(1줄)
 - **글러브 플립**: `placeHeldBall` — `throwStyle.glove` 면 공을 오른손으로 옮기지 않고 `pickupStart → _gloveW` 로 붙여 릴리스(글러브 손에서 실제로 떠남). 땅볼 scoop 경로(`groundScoop.owner`)에서도 flip 이면 attach 이후 줄곧 `_gloveW` 에 고정(오른손 전환 없음). 일반 스타일은 기존처럼 `_handW/_gloveW` 실제 손 위치에서 릴리스.
 - `resolveThrowArrival` 시작에서 `play.throwBounce=null`. `beginThrow` 시작에서 `throwBounce/throwStyle` 초기화.
 
-### 4) 스파크/번쩍임 제거 (유진님 "스파크 같은거 없애")
+### 4) 스파크/번쩍임 제거 (사용자 "스파크 같은거 없애")
 - `gameplay-sim.js` 타격 임팩트: 골드/화이트 `spawnParticles`·`spawnHitSparks`·`ENG.flashState` 제거 (hitStop·S.shake·사운드·진동·공 트레일 유지).
 - `core-scene.js`: `spawnHitSparks` no-op · `updateHitSparks` 목록 비움. `scene-sync.js`: `syncSparks` 항상 drawRange 0·visible false, 컴택트 flash 블록 항상 off.
 - `fielding-play.js` 담장 직격: 골드 스파크 파티클·플래시 제거(무광 `spawnWallDust` 유지).
@@ -941,7 +941,7 @@ CSS 2건 (HTML/JS 어디에도 등장하지 않는 셀렉터): `.dock-top`(1줄)
 - `engine/test-hooks.js`: **`__BB.signature33`** (`version/batterIds/pitcherIds/batterMeta/pitcherMeta/batterOf/pitcherOf/pitcherLine/playerTables/batterParams/pitcherParams/batterPose/poseBatterNow/pitcherPose/releaseOf/setForm/careerForm`).
 - `data/patch-notes.js` 최상단 **v0.31**(2026.12.29 · latest · 8항목, v0.30 `latest:false`).
 ### 4) 33차 긴급 수정 — 점프 스로우 팔 자세 (`jump_throw_fixed_1280.png`)
-- 증상: 유진님이 `throw32_jump_throw_1280.png` 를 보고 "팔이 부러진거 같은데". `ground_throw`(땅볼 scoop→송구) 경로와 `throw` 경로 모두에서 jump 변형이 `hipY += 0.28`/`handR[1] += 0.28` 만 더하고 팔 힌트는 그대로 써서, 공중에서 어깨→손 거리가 0.15m(팔꿈치 내각 32°)~0.57m(173° 신전)로 왜곡되고 팔꿈치가 어깨 높이 바깥으로 들려 부러진 팔처럼 보였다.
+- 증상: 사용자가 `throw32_jump_throw_1280.png` 를 보고 "팔이 부러진거 같은데". `ground_throw`(땅볼 scoop→송구) 경로와 `throw` 경로 모두에서 jump 변형이 `hipY += 0.28`/`handR[1] += 0.28` 만 더하고 팔 힌트는 그대로 써서, 공중에서 어깨→손 거리가 0.15m(팔꿈치 내각 32°)~0.57m(173° 신전)로 왜곡되고 팔꿈치가 어깨 높이 바깥으로 들려 부러진 팔처럼 보였다.
 - 수정(`engine/poses-anim.js`):
   - `throw` 분기 `TSID === "jump"`: 전용 `relR`(어깨 기준 손 오프셋) 키 — 0.42 gather → 0.62 cock(손이 어깨 위·뒤) → 1.00 release(앞·위 신전) → 1.35 팔로스루, `eHintR`(팔꿈치 폴) 키는 코킹에서 아래·뒤 → 릴리스에서 위·앞. 최종 `|relR|` 을 0.34~0.535m 로 클램프 → 팔꿈치 내각 73°~140° 보장.
   - `ground_throw` 분기 `TID === "jump"`: 공중에서 올라간 hip 기준으로 어깨를 다시 계산(`sJx/sJy/sJz`)해 손을 다시 잡고, `wj = smooth(0.42,0.62)*(1-smooth(1.02,1.24))` 블렌드로 0.42~1.40 전 구간에서 `|handR − shoulder|` 를 0.34~0.535m 로 클램프. 손 궤적·팔꿈치 힌트는 `throw` 점프와 같은 오버핸드 코킹→릴리스 계열 키.
@@ -981,7 +981,7 @@ CSS 2건 (HTML/JS 어디에도 등장하지 않는 셀렉터): `.dock-top`(1줄)
 > 작업 전 백업: git 태그 `v0.32-stable`(6c26f18) 그대로 보존 · 작업 후 `/workspace/backups/baseball-3d_35th_stable`. 수정 범위: `engine/fielding-play.js`(`beginThrow` 타자주자 ETA 판정 2곳) · `data/patch-notes.js` · `index.html` · `ARCHITECTURE.md`.
 
 ### 근본 원인 — `engine/fielding-play.js` `beginThrow()`
-- 유진님 제보: `"1루 주자가 2루 잘 갔는데 송구 했더니만 아웃 되는 버그있음"` (라이브 v0.32 · `6c26f18`).
+- 사용자 제보: `"1루 주자가 2루 잘 갔는데 송구 했더니만 아웃 되는 버그있음"` (라이브 v0.32 · `6c26f18`).
 - 재현(결정론 시드 · 타자/수비 AI 모드 · RTTS 유격수에서 AI 외야수 처리): 1루 주자 + 깊은 갭 타구(공이 굴러 `depth ≥ 80m` → `goOnHit` 이 1루 주자 `dest=3`(3루 도전) · 타자주자 `dest=2`(2루 도전) 로 세팅) → 외야수가 공을 잡는 순간 `beginThrow` 의 3루 ETA 루프(`fielding-play.js:601~618`)가 1루 주자를 "3루는 무리"로 보고 `dest=2` 로 되돌림(2루로 복귀·안착) → 그런데 바로 아래 타자주자 2루 ETA 판정의 진입 조건
   `brIsLead = br && !S.runners.some((r) => ... r.dest >= br.dest && r.cur < r.dest)` 가 **`>=`** 라서, 같은 2루로 향하는 1루 주자(dest 2 · cur 1) 때문에 `brIsLead=false` → **타자주자의 2루 ETA 판정(1루로 복귀)이 통째로 건너뛰어짐** → 타자주자가 `dest=2` 로 남음 → 외야수가 (복귀한 1루 주자/타자주자 중) 2루로 송구 → `resolveThrowArrival` 의 `list(dest === 2)` 에 1루 주자(hold·cur 2 = safeRunner)와 타자주자(cur 1 < 2 = **outRunner**)가 함께 들어가, **2루에 안착한 1루 주자가 있는데도 타자주자가 '2루 송구 아웃'으로 오판**되고 아웃카운트가 +1 됐다. 같은 상태에서 타자주자가 2루 ETA 승부를 이기면(eta2B ≤ 송구 ETA) 둘 다 2루에 hold 로 남아 **같은 베이스에 두 주자**가 겹치기도 했다(랜덤 160타구 중 4건).
 - 확인: `beginThrow` 가 아니라 `resolveThrowArrival` 자체의 `cur < tb` 판정은 정상 — 이미 `cur === tb · state === hold` 로 안착한 주자는 `safeRunner` 로 분류되어 절대 `outRunner` 가 되지 않는다(1루/2루/3루/홈 공통). 문제는 **같은 베이스 목적지 `dest` 를 가진 앞선 주자 때문에 타자주자가 2루로 진루한 채 남는 것**.
@@ -1001,7 +1001,7 @@ CSS 2건 (HTML/JS 어디에도 등장하지 않는 셀렉터): `.dock-top`(1줄)
 
 > 작업 전 백업: git 태그 `v0.33-stable`(056490c) 그대로 보존 · 작업 후 `/workspace/backups/baseball-3d_36th_stable`. 수정 범위: `engine/rtts-defense.js`(`RTTS_DEF_TUNE` 3개 행 · `PRECISE_THROW_TS` · 주석) · `engine/scene-sync.js`(존 폴백 기본값만 KBO 신값으로) · `data/patch-notes.js` · `index.html` · `ARCHITECTURE.md`.
 
-### 유진님 요청
+### 사용자 요청
 - `"수비 어렵대 수비 조금 더 쉽게 해주셈"` (2026-12-30 13:04 · 라이브 v0.33 `056490c`).
 - 18차에서 제거한 유령 자동 끌어당김(`rttsAssistTarget() → null`)은 되살리지 않는다. 난이도는 오직 단일 테이블 `RTTS_DEF_TUNE` + `PRECISE_THROW_TS` 로만 완화한다.
 
@@ -1035,7 +1035,7 @@ CSS 2건 (HTML/JS 어디에도 등장하지 않는 셀렉터): `.dock-top`(1줄)
 
 > 작업 전 백업: git 태그 `v0.34-stable`(5ac6069) 그대로 보존 · 작업 후 `/workspace/backups/baseball-3d_37th_stable`. 수정 범위: `engine/scene-sync.js`(`syncAimZone`) · `engine/rtts-defense.js`(`rttsAimRmax` · `rttsAimZoneFrame` Rw 캡) · `data/patch-notes.js` · `index.html` · `ARCHITECTURE.md`.
 
-### 유진님 제보
+### 사용자 제보
 - `"그 정밀송구 왜 상하 대칭에대가 존나 작아서 안보여"` (2026-12-30 13:45 · 라이브 v0.34 `5ac6069`).
 
 ### 근본 원인 3건
@@ -1084,7 +1084,7 @@ CSS 2건 (HTML/JS 어디에도 등장하지 않는 셀렉터): `.dock-top`(1줄)
 
 > 작업 전 백업: git 태그 `v0.35-stable`(3eae3c8) 그대로 보존 · 작업 후 `/workspace/backups/baseball-3d_38th_stable`. 수정 범위: `engine/objects-camera.js`(`buildAimZone3D`) · `engine/scene-sync.js`(`syncAimZone` · `aimZoneShape` · `aimSetHex` · `AIM_GRADE_*` · 안내 pill) · `data/patch-notes.js` · `index.html` · `ARCHITECTURE.md`.
 
-### 유진님 제보
+### 사용자 제보
 - `"그 구간을 색깔로 구별할 수 있게 해줘"` (2026-12-30 14:13 · 라이브 v0.35 `3eae3c8`).
 - 37차 스크린샷(`tmp/task37/shots/aim37_ss_1b_1280.png`)에서는 3D 타깃 존의 모든 링·원판이 `AdditiveBlending` 하얀/연노랑 톤으로 겹쳐 `PERFECT / GOOD / OK / MISS` 경계가 한눈에 구분되지 않았다.
 
@@ -1142,7 +1142,7 @@ CSS 2건 (HTML/JS 어디에도 등장하지 않는 셀렉터): `.dock-top`(1줄)
 
 > 작업 전 백업: git 태그 `v0.36-stable`(96e2819) 그대로 보존 · 작업 후 `/workspace/backups/baseball-3d_39th_stable`. 수정 범위: `engine/objects-camera.js`(`buildAimZone3D` 초기 불투명도) · `engine/scene-sync.js`(`syncAimZone` 불투명도 · `syncFielders`/`syncPitcher`/`syncRttsCatcherActive` 조준 송구 준비 자세 · `syncBallAndTrail` 조준 중 공 부착) · `engine/rtts-defense.js`(`rttsAimFielder`/`rttsAimPitcher`/`rttsStepCatcher` 이동 잠금 · `rttsAimBegin`/`rttsAimTick`/`rttsAimCommit`/`rttsStartThrow` aimArm · 예약 송구 정밀 진입) · `engine/fielding-play.js`(`holdBallAtFielder` armProg) · `engine/gameplay-sim.js`(`moveFielders` 기상 슬라이드 잠금) · `engine/rtts-chance-highlight.js`(`rttsFinishGetup` 정밀 진입) · `data/patch-notes.js` · `index.html` · `ARCHITECTURE.md`.
 
-### 유진님 제보 (2026-12-30)
+### 사용자 제보 (2026-12-30)
 - 14:41 `"좀 더 투명하게 해줘"` (라이브 v0.36 `96e2819`).
 - 14:50 `"정밀송구 할때는 안 움직여지게 해주고 천천히 던지고 있게 해줘"`.
 - 14:51 `"그리고 예약 송구하면 정밀 송구 안되는 버그 있음"`.
@@ -1209,7 +1209,7 @@ CSS 2건 (HTML/JS 어디에도 등장하지 않는 셀렉터): `.dock-top`(1줄)
 
 > 작업 전 백업: git 태그 `v0.37-stable`(595a066) 그대로 보존 · 작업 후 `/workspace/backups/baseball-3d_40th_stable`. 수정 범위: `engine/gameplay-sim.js`(`swingWindows`·`judgeUserSwing` outDist/forceFoul·`makeBattedBall`·`releaseAiPitch` leagueMovMul) · `engine/fielding-play.js`(`GROUND_DIRT`/`GROUND_GRASS`) · `engine/rtts-defense.js`(`releaseRttsPitch` leagueMovMul) · `ui/career-core.js`(`CAREER_LEAGUES.hs.mov` · `leagueMovMul()`) · `engine/test-hooks.js`(`leagueMuls.mov`) · `data/patch-notes.js` · `index.html` · `ARCHITECTURE.md`.
 
-### 유진님 요청 (2026-12-30)
+### 사용자 요청 (2026-12-30)
 - 15:05 `"좀 치기 쉽게 해주는 대신에 좀 타이밍 잘 못맞추면 땅볼아웃 되거나 플라잉 아웃 되게 해주는 대신에 2루타좀 잘 나오게 해줘"`.
 - 15:14 `"공 마찰력좀 줄이고 그 고교때는 공 휘는것좀 줄여"`.
 - 15:14 (정정) `"그 스텟 자체를 줄여"` — `ax`/`ay` 에 억지 하드코딩 배율을 곱하지 말고 고교 투수들의 실제 변화구 스텟(`brk`/`mov`/구위) 자체를 낮춰 `ax`/`ay` 가 그 스텟을 반영하게.
@@ -1280,7 +1280,7 @@ CSS 2건 (HTML/JS 어디에도 등장하지 않는 셀렉터): `.dock-top`(1줄)
 
 ## 30. 41차 — KBO 상대 투수·타자 스텟 체감 폭 확대 + 타자 contact 부호 버그 수정 + 시뮬 타석 현실 타율 (v0.39)
 
-### 배경 (유진님 2026-12-30 15:16~16:06)
+### 배경 (사용자 2026-12-30 15:16~16:06)
 - `"스텟에 따른 성능 변화 존재하지?"` → `"반영 잘 된다고 생각해?"` → 상대 KBO 투수/타자 스텟 배율이 너무 좁다(`ctl 0.90~1.10`, `brk 0.88~1.12`, `con 0.90~1.06`, `pow −0.03~+0.05`)고 답한 뒤 확대 제안 → `"ㅇㅇ"` 승인.
 - 16:06 추가 기준: `"실제 타율 나올 정도는 되야해"` — S급 스타 타자 `.300~.345` · 평균(65) `.255~.280` · 하위(45~52) `.200~.240` (`.400+` 급등·`.150` 미만 사망 금지).
 
@@ -1362,7 +1362,7 @@ CSS 2건 (HTML/JS 어디에도 등장하지 않는 셀렉터): `.dock-top`(1줄)
 
 ## 31. 42차 — 커리어 멀티 슬롯: 동시 최대 5개 저장·전환·생성·삭제·자동 마이그레이션 (v0.40)
 
-유진님 요청(2026-12-30 20:02): `"커리어 동시에 여러게 할 수 있게 해줘"`. 기존 단일 키(`baseball3d_v26_career`) 하나에 덮어쓰던 커리어 세이브를 **슬롯 1~5** 로 분리해, 투수/타자·고교/KBO 커리어를 동시에 키울 수 있게 했다. **게임플레이 로직·수치 0-diff**(`engine/gameplay-sim.js`·`fielding-play.js`·`rtts-defense.js`·`career-sim.js`·`poses-anim.js`·`scene-sync.js` 등 v0.39-stable 대비 변경 0).
+사용자 요청(2026-12-30 20:02): `"커리어 동시에 여러게 할 수 있게 해줘"`. 기존 단일 키(`baseball3d_v26_career`) 하나에 덮어쓰던 커리어 세이브를 **슬롯 1~5** 로 분리해, 투수/타자·고교/KBO 커리어를 동시에 키울 수 있게 했다. **게임플레이 로직·수치 0-diff**(`engine/gameplay-sim.js`·`fielding-play.js`·`rtts-defense.js`·`career-sim.js`·`poses-anim.js`·`scene-sync.js` 등 v0.39-stable 대비 변경 0).
 
 ### 저장 계층 (`ui/career-core.js`)
 - 상수: `CAREER_MAX_SLOTS = 5` · `CAREER_META_KEY = "baseball3d_v26_career_meta"` · `CAREER_SLOT_PREFIX = "baseball3d_v26_career_slot_"` · 레거시 `CAREER_KEY = "baseball3d_v26_career"` 는 그대로 보존.
@@ -1414,7 +1414,7 @@ CSS 2건 (HTML/JS 어디에도 등장하지 않는 셀렉터): `.dock-top`(1줄)
 
 ## 32. 43차 — 정밀 송구 연타 방지 · 투수(P) 수비 찬스 축소 · 포수 사인 타격 허용 (v0.41)
 
-유진님 요청(2026-12-30 20:29): `"그냥 연타 두번해서 송구 잘 되는 버그있음"` · `"투수 플레이 할때 투수가 수비 참여하게 계속 시킨대 그러니까 이상한 공 하지 말고 투수가 수비 참여 잘 안나어게 해줘"` · `"포수 사인에 던졌을때도 쳐지게 해줘"`. 세 항목 정밀·최소 변경. 42차 멀티 슬롯 저장 계층·41차 KBO 스텟 배율·40차 타격/마찰·36차 수비 난이도 나머지 값 전부 보존.
+사용자 요청(2026-12-30 20:29): `"그냥 연타 두번해서 송구 잘 되는 버그있음"` · `"투수 플레이 할때 투수가 수비 참여하게 계속 시킨대 그러니까 이상한 공 하지 말고 투수가 수비 참여 잘 안나어게 해줘"` · `"포수 사인에 던졌을때도 쳐지게 해줘"`. 세 항목 정밀·최소 변경. 42차 멀티 슬롯 저장 계층·41차 KBO 스텟 배율·40차 타격/마찰·36차 수비 난이도 나머지 값 전부 보존.
 
 ### 1) 정밀 송구 연타(더블탭) 차단 + 시작 조준점 바깥 가장자리 (`engine/rtts-defense.js`, `engine/quality-boot.js`, `engine/test-hooks.js`)
 - 원인: `rttsThrowInput`(1066행 부근)·`rttsKeydown`(Space/Enter)·`quality-boot.js` canvas pointerdown 이 `S.rttsAim` 진입 직후 쿨타임 없이 `rttsAimCommit()`을 호출 → 0.05초 더블탭에도 바로 발사. 또 `RTTS_DEF_TUNE.startR0~startR1` 이 고교 0.58~0.76 · KBO 0.64~0.80 · MLB 0.70~0.86 이라 조준을 안 해도 GOOD/OK 가 대부분이었다.
@@ -1463,7 +1463,7 @@ CSS 2건 (HTML/JS 어디에도 등장하지 않는 셀렉터): `.dock-top`(1줄)
 
 ## 33. 44차 — 투수(P) 수비 관여율 2~3%대로 정밀 축소: 컴백 반경 `pComeR`·`pDiveR` (v0.42)
 
-유진님 요청(2026-12-31): `"투수가 수비해야 하는거 거의 한 2~3%정도로 줄여줘"`. 43차(v0.41)는 투수(P)의 뜬공 배정·땅볼 배정 범위를 줄였지만, 마운드에 선 투수가 일반 야수와 같은 포구 반경(KBO 1.55m)을 그대로 써서 마운드 반경 1.5m 안을 지나가는 센터 강습 타구·땅볼을 자동 포구 → 4,000타구 실측 관여율 **고교 19.74% · KBO 11.87% · MLB 6.99%**. 44차는 **투수 전용 컴백 반경**을 신설해 이 비율을 **2.0~3.5%** 로 맞췄다. 다른 포지션(C·1B·2B·3B·SS·LF·CF·RF)의 포구 반경·난이도, 43차 연타 잠금·포수 사인, 42차 멀티 슬롯, 41차 KBO 스텟, 40차 타격/마찰·고교 mov 등 전부 무변경.
+사용자 요청(2026-12-31): `"투수가 수비해야 하는거 거의 한 2~3%정도로 줄여줘"`. 43차(v0.41)는 투수(P)의 뜬공 배정·땅볼 배정 범위를 줄였지만, 마운드에 선 투수가 일반 야수와 같은 포구 반경(KBO 1.55m)을 그대로 써서 마운드 반경 1.5m 안을 지나가는 센터 강습 타구·땅볼을 자동 포구 → 4,000타구 실측 관여율 **고교 19.74% · KBO 11.87% · MLB 6.99%**. 44차는 **투수 전용 컴백 반경**을 신설해 이 비율을 **2.0~3.5%** 로 맞췄다. 다른 포지션(C·1B·2B·3B·SS·LF·CF·RF)의 포구 반경·난이도, 43차 연타 잠금·포수 사인, 42차 멀티 슬롯, 41차 KBO 스텟, 40차 타격/마찰·고교 mov 등 전부 무변경.
 
 ### 1) 투수 전용 컴백 반경 (`engine/rtts-defense.js` `RTTS_DEF_TUNE`, `engine/test-hooks.js`)
 
@@ -1520,7 +1520,7 @@ CSS 2건 (HTML/JS 어디에도 등장하지 않는 셀렉터): `.dock-top`(1줄)
 
 ## 34. 45차 — 파울 타구 끝까지 추적 · 타자 입장 배트 자세 · 내야 뜬공 아슬아슬한 플라이 5~7% (v0.43)
 
-유진님 요청(2026-12-31): `"파울 타구 좀 끝까지 안 따라가는 버그가 있네 라인 끝까지는 따라가게 고쳐줘"` · `"그리고 그 타자 들어올때 배트 위치 생각 안한거 같애 되게 부자연 스러우니까 고쳐주고"` · `"그 유격수 같은거 할때 플라잉 아웃 타구 같은건 아주 가끔 좀 받기 어렵게 줘"` → `"한 5~7%로 맞춰줘"`. 세 항목 정밀·최소 변경. 44차 투수 관여율 2~3%대(`pComeR`·`pDiveR`)·43차 연타 잠금/포수 사인·42차 멀티 슬롯·41차 KBO 스텟·40차 타격/마찰·36차 수비 난이도·`타자 폼 마크 3`·투수 폼(`704b38e`)·시그니처 폼 전부 보존.
+사용자 요청(2026-12-31): `"파울 타구 좀 끝까지 안 따라가는 버그가 있네 라인 끝까지는 따라가게 고쳐줘"` · `"그리고 그 타자 들어올때 배트 위치 생각 안한거 같애 되게 부자연 스러우니까 고쳐주고"` · `"그 유격수 같은거 할때 플라잉 아웃 타구 같은건 아주 가끔 좀 받기 어렵게 줘"` → `"한 5~7%로 맞춰줘"`. 세 항목 정밀·최소 변경. 44차 투수 관여율 2~3%대(`pComeR`·`pDiveR`)·43차 연타 잠금/포수 사인·42차 멀티 슬롯·41차 KBO 스텟·40차 타격/마찰·36차 수비 난이도·`타자 폼 마크 3`·투수 폼(`704b38e`)·시그니처 폼 전부 보존.
 
 ### 1) 파울 타구 라인·관중석 경계 끝까지 추적 (`engine/fielding-play.js` · `engine/gameplay-sim.js` · `engine/scene-sync.js` · `engine/rtts-defense.js`)
 
@@ -1739,7 +1739,7 @@ CSS 2건 (HTML/JS 어디에도 등장하지 않는 셀렉터): `.dock-top`(1줄)
 
 ## 38. 50차 — 수비(fld) 스텟 해금형 특수 송구: 점프 스로우 · 앉아서(무릎) 송구 (v0.47)
 
-> 유진님: **"나중에 수비 스텟 많이 올라가면 사용되게 해줘"** · **"그 앉아서 송구도 동일하게 적용해줘"**
+> 사용자: **"나중에 수비 스텟 많이 올라가면 사용되게 해줘"** · **"그 앉아서 송구도 동일하게 적용해줘"**
 > 변경 파일 9개: `engine/throw-styles.js` · `engine/rtts-chance-highlight.js` · `engine/rtts-defense.js` · `engine/test-hooks.js` · `ui/career-hub.js` · `assets/styles.css` · `data/patch-notes.js` · `index.html` · `ARCHITECTURE.md` — 새 3D 메시·텍스처 0.
 
 ### 1) 해금 규칙 — `engine/throw-styles.js` §3 (커리어 내 선수 전용)
@@ -1778,7 +1778,7 @@ CSS 2건 (HTML/JS 어디에도 등장하지 않는 셀렉터): `.dock-top`(1줄)
 
 ## 39. 51차 — 슬로우 모션 팔·다리 속도 동기화 + 정밀(레이저) 송구 MLB 훈련 해금 (v0.48)
 
-> 유진님: **"그 속도 느려질때 팔 다리 움직이는 속도도 느려졌으면 좋겠어"** · **"MLB가면 뭐 그 훈련기회 사용해서 풀 수 있게 바꾸자, 그 전까지는 레이저 송구 그런거 안하고 그냥 송구로만"**
+> 사용자: **"그 속도 느려질때 팔 다리 움직이는 속도도 느려졌으면 좋겠어"** · **"MLB가면 뭐 그 훈련기회 사용해서 풀 수 있게 바꾸자, 그 전까지는 레이저 송구 그런거 안하고 그냥 송구로만"**
 > 변경 파일 12개: `engine/game-loop.js` · `engine/gameplay-sim.js` · `engine/scene-sync.js` · `engine/rtts-defense.js` · `engine/rtts-chance-highlight.js` · `engine/test-hooks.js` · `ui/career-core.js` · `ui/career-hub.js` · `assets/styles.css` · `data/patch-notes.js` · `index.html` · `ARCHITECTURE.md` — 새 3D 메시·텍스처 0.
 
 ### 1) 슬로우 모션 팔·다리 속도 동기화 — 애니메이션 시계 `S.animNow` / 누적 지연 `S.animLagMs`
@@ -1828,7 +1828,7 @@ CSS 2건 (HTML/JS 어디에도 등장하지 않는 셀렉터): `.dock-top`(1줄)
 
 ## 40. 52차 — 타구 비거리(m) 표시 첫 착지·아웃 시점 고정 (v0.49)
 
-> 유진님: **"그 공 거리 m 로 해주잖아? 그거 땅에 닿으면 딱 멈추게 해줘"** · **"아웃되거나"**
+> 사용자: **"그 공 거리 m 로 해주잖아? 그거 땅에 닿으면 딱 멈추게 해줘"** · **"아웃되거나"**
 > 변경 파일 6개: `engine/gameplay-sim.js` · `engine/fielding-play.js` · `engine/scene-sync.js` · `data/patch-notes.js` · `index.html` · `ARCHITECTURE.md` — 새 3D 메시·텍스처 0 · 타구 물리 0-diff.
 
 ### 1) 원인
@@ -1856,7 +1856,7 @@ CSS 2건 (HTML/JS 어디에도 등장하지 않는 셀렉터): `.dock-top`(1줄)
 
 ## 41. 53차 — 로딩 화면 인게임 HUD 깜빡임(FOUC) 제거 (v0.50)
 
-> 유진님: **"로딩 화면에 개임 화면 잠깐 뜨는거 맘에 안들어 안뜨게 해줘"**
+> 사용자: **"로딩 화면에 개임 화면 잠깐 뜨는거 맘에 안들어 안뜨게 해줘"**
 > 변경 파일 4개: `index.html` · `engine/quality-boot.js` · `data/patch-notes.js` · `ARCHITECTURE.md` — 게임 로직·물리·3D·`assets/styles.css` 0-diff.
 
 ### 1) 원인
@@ -1890,7 +1890,7 @@ CSS 2건 (HTML/JS 어디에도 등장하지 않는 셀렉터): `.dock-top`(1줄)
 
 ## 42. 54차 — 투수 체력 하한 해제·현실적 불펜 교체 + ABS 마커 반투명 단순화 + 파울 ABS 표시 (v0.51)
 
-> 유진님: **"9이닝 완투 못하는데 당연한거니까 하한 풀고 교체 하게 하고"** · **"그 볼이랑 스트라이크 어디 왔는지 ABS에 그려놓는거 있잖아 좋긴 한데 좀 투명하고 단순하게 해줘 그 공 오는게 안보여"** · **"그리고 그 파울 이었던 공도 ABS에 그려줘"**
+> 사용자: **"9이닝 완투 못하는데 당연한거니까 하한 풀고 교체 하게 하고"** · **"그 볼이랑 스트라이크 어디 왔는지 ABS에 그려놓는거 있잖아 좋긴 한데 좀 투명하고 단순하게 해줘 그 공 오는게 안보여"** · **"그리고 그 파울 이었던 공도 ABS에 그려줘"**
 > 변경 파일 10개: `engine/app-shell.js` · `engine/gameplay-sim.js` · `engine/fielding-play.js` · `engine/rtts-chance-highlight.js` · `engine/rtts-defense.js`(주석) · `engine/scene-sync.js` · `engine/test-hooks.js` · `data/patch-notes.js` · `index.html` · `ARCHITECTURE.md`.
 
 ### 1) 투수 체력 하한 해제 + 현실적 불펜 교체
@@ -1949,3 +1949,16 @@ CSS 2건 (HTML/JS 어디에도 등장하지 않는 셀렉터): `.dock-top`(1줄)
 - **`data/kbo-stadiums.js` `gocheok-kiwoom`**: `colors.seat` `#8fc7d9` → `#2d455e` · `seats.infield` `[["#2d455e",76],["#385470",14],["#21354a",10]]` · `seats.outfield` `[["#2d455e",78],["#385470",12],["#21354a",10]]` · `seatDetail` 갱신. 다른 9개 구장 0-diff.
 - **`engine/core-scene.js` `paintCrowdSeatsDome(preset, zone)` 신규** — `paintCrowdSeats()` 첫 줄에서 `preset.id === "gocheok-kiwoom" || preset.render.dome` 일 때만 분기. 512px(6.5m) 타일: 8줄 연속 가로 티어 스트라이프(세로 좌석 구분선·도트 0) · 줄별 윗면 밝고 아래로 어두운 그라데이션 + 디딤판 그림자 · 톤은 3톤을 2줄(1.6m) 밴드 단위로 저대비 사용 · 6.5m 경계마다 44px(≈0.56m) 세로 계단 통로 1줄 · 위/아래 끝값이 같은 실내 조명 그라데이션(타일 이음매 0).
 - **검증**: esprima 0 · pageerrors 0 · 1280 before/after 캡처(`tmp/task56/gocheok56_before_1280.png` / `gocheok56_after_1280.png`, 타석 시점 `gocheok56_before_home.png` / `gocheok56_after_home.png`, 근접 `gocheok56_after_close_1280.png`) · 타일 단독 `tile56_infield.png`·`tile56_outfield.png` 도트/격자 0 · 다른 5개 구장 before/after 픽셀 대조(전광판 영역 외 0px). **릴리스**: 커밋 + 태그 `v0.53-stable` · 백업 `/workspace/backups/baseball-3d_56th_stable` · 미러 `/workspace/tmp/kbo3d_deploy` → `kbo3d/kbo3d.github.io` · 라이브 3곳 HTTP 200 · SHA-256 일치.
+
+---
+
+## 45. 57차 — 모바일 가로 집중 훈련 실행 버튼 잘림 수정 + 저장소 전체 실명 표기 삭제 (v0.54)
+
+- **원인**: `assets/styles.css` 가로 폰 규칙(29차) `#hub-pane-train.active { grid-template-rows: minmax(0,1fr) auto auto; }` + `.hub-card { overflow:hidden; min-height:0; }` + `.hb-train-grid { flex:1 1 auto; grid-auto-rows:1fr; }` 가 겹쳐, 높이 480px 이하(844×390 · 740×360 · 667×375)에서 훈련 카드가 108.8~138.8px 로 눌리고(내용 175px) 아래줄 **수비·어깨**(`data-run="fld"`)·**선구안**(`data-run="eye"`) `.hb-train-run` 버튼이 카드 밖으로 잘려 눌리지 않았다. 투수(P)는 카드 4개가 49.7~79.7px 로 더 심했다. 세로·데스크톱은 정상.
+- **수정(파일 1개? CSS 블록 1개 추가 — `assets/styles.css` 끝, `@media (max-height:480px)` · `#hub-pane-train` 한정)**:
+  - `#hub-pane-train.active { overflow-y:auto; overflow-x:hidden; -webkit-overflow-scrolling:touch; overscroll-behavior:contain; touch-action:pan-y; grid-template-rows:none; grid-auto-rows:max-content; align-content:start; align-items:stretch; }` — 행을 내용 높이로 두고 넘치면 pane 세로 스크롤(`max-content` 행이라야 야수·투수 모두 카드가 눌리지 않음).
+  - `#hub-pane-train.active > .hub-card { overflow:visible; min-height:0; padding:4px 7px 5px; }` · `.hub-card-title` 11px/3px · `.hb-train-grid { flex:none; grid-auto-rows:auto; gap:3px; }` · `.hb-train-opt` padding 2px 6px(제목 10.5px · 설명 8px) · `.hb-train-run` 19px/8.5px · `.hb-train-pts` 1px 5px · `.hb-train-cur` 3px 6px · `.hb-train-preview` 8px · `.hb-train-note` 7px/1.26 · `.hbs-desc`·`.hbs-prec-desc` 7.5px · `.hbs-precise` margin-top 4px·padding 3px 6px · `.hbs-precise .hb-special-btn` 20px/8.5px.
+  - 결과: 844×390 · 740×360 · 667×375 모두 훈련 버튼 4개가 화면 안(SS: y 154.9~226.1 · 카드 148.1px + 특수 기술 119.8px)에 100% 보이고 `elementFromPoint` 적중. 844×390 · 667×375 는 pane 스크롤 0px, 740×360 은 3px. 투수(P)는 4개 카드(훈련 148.1 + 전 구종 89.5 + 특수 기술 92.3)로 pane 이 342px → 301px 스크롤되지만 훈련 버튼 4개는 스크롤 없이 보인다.
+- **실명 표기 삭제**: `data/patch-notes.js` 49 · `ARCHITECTURE.md` 26 · `assets/styles.css` 1 · `engine/*.js` 29 · `ui/career-core.js` 1 등 **107건** → `사용자 "…"` · `사용자 원문` · `사용자 제보/요청` · `사용자가` 로 치환, `engine/test-hooks.js` 기본 이름 → `"테스터"`. `git grep -iE`(실명 패턴) **0건** · 패치노트 렌더 텍스트 0건.
+- **검증(`tmp/task57/verify57.py`)**: esprima 0 · pageerrors 0 · consoleErrors 0 · 가로 3종 SS·P 훈련 버튼 4개 표시/`elementFromPoint`/실제 클릭(훈련 기회 5→1 · 결과 배너 `집중 훈련 완료`) · 야수 8포지션 844×390 카드 내부 넘침 0 · 세로 390×844·데스크톱 1280×720 before/after 레이아웃 좌표 완전 동일(픽셀 차이 ≤9px 안티앨리어싱 노이즈). 스크린샷 `tmp/task57/shots/train57_*.png`.
+- **릴리스**: 커밋 + 태그 `v0.54-stable` · 백업 `/workspace/backups/baseball-3d_57th_stable` · 미러 `/workspace/tmp/kbo3d_deploy` → `kbo3d/kbo3d.github.io` · 라이브 3곳 HTTP 200 · SHA-256 일치.

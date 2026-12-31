@@ -1251,7 +1251,7 @@ function syncOverlays(now, dt) {
   } else if (ENG.swingTrail) {
     ENG.swingTrail.visible = false;
   }
-  // ── barrel contact flash: 32차 완전 꺼짐 — 타격·담장 임팩트 화이트 글로우 플래시 제거 (유진님 "스파크 같은거 없애") ──
+  // ── barrel contact flash: 32차 완전 꺼짐 — 타격·담장 임팩트 화이트 글로우 플래시 제거 (사용자 "스파크 같은거 없애") ──
   if (ENG.flash) { ENG.flashState = null; ENG.flash.visible = false; }
 
   // flying bat after a home-run flip OR gentle bat drop beside home plate on regular hits
@@ -1367,7 +1367,7 @@ function syncOverlays(now, dt) {
 }
 
 function syncSparks() {
-  // 32차: 타격·포구 순간의 흰 스파크 선(LineSegments) 완전 제거 (유진님 "스파크 같은거 없애") — 남은 스파크가 있어도 0개로 그린다
+  // 32차: 타격·포구 순간의 흰 스파크 선(LineSegments) 완전 제거 (사용자 "스파크 같은거 없애") — 남은 스파크가 있어도 0개로 그린다
   if (!ENG.sparks) return;
   if (ENG.sparkList && ENG.sparkList.length) ENG.sparkList.length = 0;
   ENG.sparkGeo.setDrawRange(0, 0);

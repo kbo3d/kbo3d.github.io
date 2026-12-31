@@ -77,7 +77,7 @@ function updateParticles(dt) {
     if (p.life <= 0) particles.splice(i, 1);
   }
 }
-// ── contact spark streaks: 32차 제거 — 유진님 "스파크 같은거 없애" ──
+// ── contact spark streaks: 32차 제거 — 사용자 "스파크 같은거 없애" ──
 //   타격 임팩트·포구 순간 튀던 흰 스파크 선(LineSegments)을 더 이상 만들지 않는다. 함수는 호환용으로 남기고 항상 빈 목록.
 function spawnHitSparks(b, params, tier) {
   if (ENG.sparkList && ENG.sparkList.length) ENG.sparkList.length = 0;   // 나머지가 있어도 즉시 비운다
@@ -1704,7 +1704,7 @@ function buildStadiumKIA() {
   // ── 8) foul territory finish: padded side walls · corner · foul-pole bases (merged, 3 meshes) ──
   //  · 윙 스탠드(파울 라인 수직 약 13~14m 지점 시작, 2단 그랜드스탠드와 같은 앞 벽선)·홈 보울 반지름·백스톱 벽과 같은 수치를 써서
   //    foulStandsSurf() 좌표와 100% 일치시킨다. 재질별 1메시로 병합(총 +3 드로우콜), Lambert만 사용·그림자 없음.
-  //  · 12-26 유진님 "파울 지역에 이상한 건물 치우고" — 파울 잔디로 튀어나온 더그아웃·불펜 박스 없음.
+  //  · 12-26 사용자 "파울 지역에 이상한 건물 치우고" — 파울 잔디로 튀어나온 더그아웃·불펜 박스 없음.
   (function buildFoulRecon() {
     const foulWallTex = toTexture(paintFoulWall());
     foulWallTex.wrapS = foulWallTex.wrapT = T3.RepeatWrapping;

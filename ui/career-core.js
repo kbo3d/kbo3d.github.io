@@ -596,7 +596,7 @@ function careerScoreSeason(league, pos, s) {
     const defScore = fpPts + poPts + errPts + bigPts + greatPts;
     score = defScore;
     detail.push("수비율 " + ((poA + err) > 0 ? fpctText(fp) : "—"), "처리 " + poA, "실책 " + err, "빅플레이 " + big, "호수비 " + ((s && s.great) || 0));
-    // 7차→8차: 타격 기록(타율·장타율·홈런) 반영 비중을 수비 35% + 타격 65%로 조정(유진님 지시) — 타석 기록이 없는 옛 세이브·투수는 기존 수비 100% 그대로
+    // 7차→8차: 타격 기록(타율·장타율·홈런) 반영 비중을 수비 35% + 타격 65%로 조정(사용자 지시) — 타석 기록이 없는 옛 세이브·투수는 기존 수비 100% 그대로
     const ab = Math.max(0, (s && s.ab) || 0);
     if (ab > 0) {
       const hh = Math.max(0, (s && s.h) || 0), d2 = Math.max(0, (s && s.b2) || 0), d3 = Math.max(0, (s && s.b3) || 0), hrr = Math.max(0, (s && s.hr) || 0);

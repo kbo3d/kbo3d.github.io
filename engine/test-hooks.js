@@ -143,7 +143,7 @@ if (window.__BB && window.__BB.career) {
     // 테스트 편의: KBO 커리어를 원하는 상태로 빠르게 셋업
     setupKbo: function (clubId, year, games, opt) {
       opt = opt || {};
-      career = newCareer(opt.name || "김유진", opt.pos || "SS", CAREER_DEFAULT_CLUB.hs);
+      career = newCareer(opt.name || "테스터", opt.pos || "SS", CAREER_DEFAULT_CLUB.hs);
       career.league = "kbo"; career.club = clubId || "kbo-kia"; career.year = year || 4; career.ageBase = 16; career.games = games || 0;
       career.salary = 5000; career.contract = { years: 2, startYear: career.year, salary: 5000, club: career.club };
       if (opt.stats) Object.assign(career.stats, opt.stats);
