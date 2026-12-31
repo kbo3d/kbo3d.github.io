@@ -1,5 +1,5 @@
 /**
- * data/patch-notes.js — 패치노트 히스토리 데이터 (v0.1 ~ v0.54) + 타이틀 패치노트 모달(#pn-list) 렌더
+ * data/patch-notes.js — 패치노트 히스토리 데이터 (v0.1 ~ v0.55) + 타이틀 패치노트 모달(#pn-list) 렌더
  *   · PATCH_NOTES: 최신순 배열. 각 항목 { v, date, latest, newLabel, items[] } — items는 <li> 안에 들어가는 HTML.
  *   · 새 차수 추가: PATCH_NOTES 맨 앞에 항목을 넣고 이전 항목의 latest를 지운다.
  *   · index.html의 #patch-notes-modal > #pn-list 에 로드 직후 innerHTML로 그려진다.
@@ -8,7 +8,19 @@
 "use strict";
 const PATCH_NOTES = [
   {
-    v: "v0.54", date: "2026.12.31", latest: true, newLabel: "최신",
+    v: "v0.55", date: "2027.01.01", latest: true, newLabel: "최신",
+    items: [
+      "<b>⚾ 58차(v0.55) — 내야(SS·2B·3B·1B) 플라이 아웃 빈도 추가 대폭 축소</b> — 사용자 \"유격수 같은 위치에서 플라잉 아웃 나오는 빈도 더 줄여 겁나 재미없네\".",
+      "<b>① <code>rttsRollChance</code> SS·2B·3B — texas 6% → 2%</b> — <code>engine/rtts-chance-highlight.js</code>. 아슬아슬한 내야 플라이(texas)를 <b>6% → 2%</b>(<code>r &lt; 0.02</code>)로 다시 절반 이하로 줄이고, 빠진 4%는 땅볼·강습·병살/피벗으로 흡수했습니다. 새 분포: texas <b>2%</b> · 피벗 9%(<code>r &lt; 0.11</code>) · 병살 9%(<code>r &lt; 0.20</code>, 1루 주자 + 0/1사일 때만 — 조건이 아니면 땅볼) · 땅볼 <b>50%</b>(<code>r &lt; 0.70</code>, 43%→50%) · 강습/하드 원바운드 16%(<code>r &lt; 0.86</code>) · 직선타 14%(<code>r &lt; 1.00</code>) · 팝플라이 0%. <b>texas + 팝플라이 합계 6% → 2%</b>.",
+      "<b>② 1루수(1B) — 팝플라이 17% → 4%</b> — 과도하던 팝플라이를 <code>r 0.96~1.00</code>의 <b>4%</b>로 줄이고, 빠진 13%를 땅볼(20%→28% · <code>r &lt; 0.62</code>)·강습(14%→19% · <code>r &lt; 0.81</code>)이 흡수했습니다. 직선타 15%(<code>r &lt; 0.96</code>) · 병살 34%는 그대로.",
+      "<b>③ <code>rttsBiasHit</code> 내야 폴백 — 뜬공 28% → 6%</b> — <code>engine/rtts-defense.js</code>. 찬스 타구가 안 만들어질 때 쓰는 내야 폴백의 뜬공(깊은 텍사스 6% + 쉬운 뜬공 22% = <b>28%</b>)을 <b>총 6%</b>(깊은 텍사스 <b>2%</b>[<code>hi ≥ 0.98</code>] + 쉬운 뜬공 <b>4%</b>[<code>0.94 ≤ hi &lt; 0.98</code>])로 대폭 줄이고, 나머지 <b>94%</b>는 땅볼 56%(<code>hi &lt; 0.56</code>) · 강한 땅볼 24%(<code>0.56 ≤ hi &lt; 0.80</code>) · 낮은 라이너 14%(<code>0.80 ≤ hi &lt; 0.94</code>)로 채웠습니다. 1B·3B의 낮은 라인드라이브도 launch 4~17° → 3~12°로 낮춰 뜬공(≥15°)이 되지 않게 했습니다.",
+      "<b>🔬 검증(<code>tmp/task58/verify58.py</code> · <code>probe58_before/after.json</code>)</b> — <code>rttsRollChance</code> 10,000회 × 포지션·상태별: SS·2B·3B texas <b>1.7~2.4%</b> · 팝플라이 0% · 피벗 8.4~8.9% · 병살 8.6~9.5%(3B 18%) / 1B 팝플라이 <b>3.9~4.3%</b> / CF·C는 before/after <b>완전 동일</b>. <code>rttsBiasHit</code> 내야 폴백 10,000회: launch ≥ 15° 비율 <b>22.8~26.9% → 5.0~5.5%</b>(전체 호출 대비 10.5~12.3% → 2.3~2.5%) · 땅볼성(launch &lt; 4°) 36.5~51.3% → 56.4~67.5%. esprima 0 · <code>verify17_fly.py</code> 0 FAIL · pageerrors 0 · consoleErrors 0.",
+      "<b>🔒 불변식</b> — 외야(LF·CF·RF)·포수(C)·투수(P) 분포 0-diff(<code>rttsRollChance</code> CF·C 4개 상태 × 10,000회 before/after 카운트 완전 동일) · 타격 물리·AI 볼넷률·투수 관여율(44차)·정밀 송구(39·43·51차)·모바일 가로 훈련 UI(57차) 무변경 · 실명 표기 0건 유지.",
+      "<b>백업 완료</b> — 기존 <b>v0.54-stable</b>(d4b2c53) 태그는 그대로 두었고, 작업 후 <b>/workspace/backups/baseball-3d_58th_stable</b> 에 통째로 백업했습니다. 커밋 + 태그 <b>v0.55-stable</b> · 미러 <code>/workspace/tmp/kbo3d_deploy</code> → <code>kbo3d/kbo3d.github.io</code> · 라이브 3곳(kbo3d.github.io · kbo-baseball-3d.vercel.app · ierem123.github.io/baseball-3d) HTTP 200 · SHA-256 일치 확인."
+    ]
+  },
+  {
+    v: "v0.54", date: "2026.12.31", latest: false, newLabel: "",
     items: [
       "<b>📱 57차(v0.54) — 모바일 가로 집중 훈련 탭 실행 버튼 잘림 수정 + 저장소 전체 실명 표기 삭제</b> — 사용자 \"핸드폰 가로 화면일때 집중 훈련에 수비 어깨, 선구안의 훈련 버튼이 가려져서 못눌랴\" · \"패치노트에 실명 적어놓은거 다 지워\".",
       "<b>① 원인 — 가로 폰(높이 480px 이하)에서 훈련 카드가 남은 높이에 욱여넣어져 아래줄 실행 버튼이 잘림</b> — <code>assets/styles.css</code> 의 29차 가로 규칙 <code>#hub-pane-train.active { grid-template-rows: minmax(0,1fr) auto auto; }</code> 과 <code>.hub-card { overflow:hidden; min-height:0; }</code> 가 겹쳐, 844×390 에서 훈련 카드가 138.8px(내용 175px)로 눌리고 <b>수비·어깨</b>·<b>선구안</b> 실행 버튼이 카드 밖으로 잘려 <code>elementFromPoint</code> 가 버튼을 잡지 못했습니다(740×360 108.8px · 667×375 111.2px · 투수 P 는 4개 카드가 49.7~79.7px).",

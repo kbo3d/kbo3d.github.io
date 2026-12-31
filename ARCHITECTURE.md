@@ -1962,3 +1962,16 @@ CSS 2건 (HTML/JS 어디에도 등장하지 않는 셀렉터): `.dock-top`(1줄)
 - **실명 표기 삭제**: `data/patch-notes.js` 49 · `ARCHITECTURE.md` 26 · `assets/styles.css` 1 · `engine/*.js` 29 · `ui/career-core.js` 1 등 **107건** → `사용자 "…"` · `사용자 원문` · `사용자 제보/요청` · `사용자가` 로 치환, `engine/test-hooks.js` 기본 이름 → `"테스터"`. `git grep -iE`(실명 패턴) **0건** · 패치노트 렌더 텍스트 0건.
 - **검증(`tmp/task57/verify57.py`)**: esprima 0 · pageerrors 0 · consoleErrors 0 · 가로 3종 SS·P 훈련 버튼 4개 표시/`elementFromPoint`/실제 클릭(훈련 기회 5→1 · 결과 배너 `집중 훈련 완료`) · 야수 8포지션 844×390 카드 내부 넘침 0 · 세로 390×844·데스크톱 1280×720 before/after 레이아웃 좌표 완전 동일(픽셀 차이 ≤9px 안티앨리어싱 노이즈). 스크린샷 `tmp/task57/shots/train57_*.png`.
 - **릴리스**: 커밋 + 태그 `v0.54-stable` · 백업 `/workspace/backups/baseball-3d_57th_stable` · 미러 `/workspace/tmp/kbo3d_deploy` → `kbo3d/kbo3d.github.io` · 라이브 3곳 HTTP 200 · SHA-256 일치.
+
+---
+
+## 46. 58차 — 내야(SS·2B·3B·1B) 플라이 아웃 빈도 추가 대폭 축소 (v0.55)
+
+- **요청**: 사용자 "유격수 같은 위치에서 플라잉 아웃 나오는 빈도 더 줄여 겁나 재미없네".
+- **`engine/rtts-chance-highlight.js` `rttsRollChance()` 내야 분기**:
+  - SS·2B·3B(`chasePos`): `texas` 6% → **2%** (`r < 0.02`). `tPiv` 0.15 → **0.11**(피벗 9% 유지) · `tDp` 0.23 → **0.20**(병살 9%, 3B는 0.02~0.20 = 18%) · `tGround` 0.70 그대로(땅볼 50%, 43%→50%) · `tHard` 0.85 → **0.86**(강습 16%) · `tLiner` 1.0 그대로(직선타 14%, 15%→14%) · 팝플라이 0%. **texas + pop 합계 6% → 2%**.
+  - 1B(`!chasePos`): `tDp` 0.34 그대로(병살 34%) · `tGround` 0.54 → **0.62**(땅볼 20%→28%) · `tHard` 0.68 → **0.81**(강습 14%→19%) · `tLiner` 0.83 → **0.96**(직선타 15% 그대로) → **팝플라이 17% → 4%**.
+- **`engine/rtts-defense.js` `rttsBiasHit()` 내야 폴백**: `hi >= 0.94`(깊은 텍사스 6% + 쉬운 뜬공 22% = 28%) → `hi >= 0.98`(깊은 텍사스 **2%**) · `0.94 ≤ hi < 0.98`(쉬운 뜬공 **4%**, 기존 12~27° 분포 그대로) · `0.80 ≤ hi < 0.94`(낮은 라이너 14%, launch 2~12° · exit 30~42) · `0.56 ≤ hi < 0.80`(강한 땅볼 24%, launch −16~−6° · exit 40~54) · `hi < 0.56`(땅볼 56%, launch −6~8° · exit 23~35, 1B·3B는 28% 낮은 라인드라이브 launch 3~12° — 기존 4~17°에서 하향). 편향 타구 중 launch ≥ 15° 비율 22.8~26.9% → **5.0~5.5%**, 땅볼성(launch < 4°) 36.5~51.3% → **56.4~67.5%**.
+- **검증(`tmp/task58/verify58.py` · `probe58_before/after.json`)**: PASS 68 · FAIL 0. `rttsRollChance` 10,000회 × 6포지션 × 4상태 — SS·2B·3B texas 1.7~2.4% · pop 0% · 피벗 8.4~8.9% · 병살 8.6~9.5%(3B 18%) / 1B pop 3.9~4.3% / CF·C before/after 카운트 완전 동일. `rttsBiasHit` 내야 폴백 10,000회 × 4포지션 — launch ≥ 15° 22.8~26.9% → 5.0~5.5%(전체 호출 대비 10.5~12.3% → 2.3~2.5%) · 땅볼성 36.5~51.3% → 56.4~67.5% · 편향 확률 46% 그대로. `rttsChanceBall` 실제 채움률 kind별 전부 240/240(변경 없음). esprima 0 · `scope_check.py` unresolved 0 · `verify17_fly.py` 0 FAIL · pageerrors 0 · consoleErrors 0 · 실명 0건.
+- **불변식**: 외야(LF·CF·RF)·포수(C)·투수(P) 분포 0-diff · 타격 물리·AI 볼넷률·투수 관여율(44차)·정밀 송구(39·43·51차)·모바일 가로 훈련 UI(57차) 무변경.
+- **릴리스**: 커밋 + 태그 `v0.55-stable` · 백업 `/workspace/backups/baseball-3d_58th_stable` · 미러 `/workspace/tmp/kbo3d_deploy` → `kbo3d/kbo3d.github.io` · 라이브 3곳 HTTP 200 · SHA-256 일치.

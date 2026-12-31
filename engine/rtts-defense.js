@@ -238,10 +238,15 @@ function rttsBiasHit(exit, launch, spray, q, barrel) {
   } else if (pos === "SS" || pos === "2B" || pos === "3B" || pos === "1B") {
     const baseAng = pos === "SS" ? -13.7 : pos === "2B" ? 13.7 : pos === "3B" ? -37.3 : 37.3;
     const jit = pos === "SS" || pos === "2B" ? 10 : 8.5;
+    // 58차(사용자 "유격수 같은 위치에서 플라잉 아웃 나오는 빈도 더 줄여 겁나 재미없네"):
+    //   내야 폴백의 뜬공을 28%(45차: 깊은 텍사스 6% + 쉬운 뜬공 22%) → 총 6%(깊은 텍사스 2%[hi≥0.98] + 쉬운 뜬공 4%[0.94≤hi<0.98])로 대폭 축소.
+    //   나머지 94%는 땅볼·강습·낮은 라이너 — 땅볼 56%(hi<0.56, launch -6~8° · exit 23~35, 1B·3B 는 28% 낮은 라인드라이브 launch 3~12°) ·
+    //   강한 땅볼(하드 원바운드) 24%(0.56≤hi<0.80, launch -16~-6° · exit 40~54) · 낮은 라이너 14%(0.80≤hi<0.94, launch 2~12° · exit 30~42).
+    //   launch ≥ 15° 비율 = 텍사스 2% + 쉬운 뜬공 4%×80% = 5.2%.
     const hi = Math.random();
-    if (hi >= 0.94) {
-      // 45차: 아슬아슬한 내야 플라이(전체의 6%) — 내야수 머리 위·뒤쪽 깊은 텍사스/외야 경계 또는 양옆 갭·라인 경계.
-      //   전력질주·다이빙으로 쫓아가야 잡히는 코스로만 뽑고, 나머지 94%(땅볼 72% · 쉬운 뜬공 22%)는 28차 분포 그대로.
+    if (hi >= 0.98) {
+      // 45차: 아슬아슬한 내야 플라이 — 내야수 머리 위·뒤쪽 깊은 텍사스/외야 경계 또는 양옆 갭·라인 경계.
+      //   전력질주·다이빙으로 쫓아가야 잡히는 코스로만 뽑는다.
       //   · 깊은 텍사스: exit 36.4~38.0(쉬운 뜬공 최대 36·1B/3B 라인드라이브 최대 37 과 겹치지 않는 깊이) · launch 19~30° · 정면 머리 위·뒤
       //   · 갭/라인 경계: spray 옵셋 ±10.5~15° (1B·3B 는 안쪽 갭으로만 — 바깥은 파울 라인 ±45° 클램프에 걸린다) · exit 30~36 · launch 15~28°
       if (Math.random() < 0.5) {
@@ -254,12 +259,23 @@ function rttsBiasHit(exit, launch, spray, q, barrel) {
         ex = 30 + Math.random() * 6;
         la = 15 + Math.random() * 13;
       }
-    } else {
+    } else if (hi >= 0.94) {
+      // 58차: 쉬운 뜬공 22% → 4% (0.94≤hi<0.98) — 28차 쉬운 뜬공 분포 그대로, 비중만 대폭 축소
       sp = baseAng + j() * jit;
-      if (hi < 0.72) {
-        la = -6 + Math.random() * 14; ex = 23 + Math.random() * 12;
-        if (pos === "1B" || pos === "3B") { if (Math.random() < 0.28) { la = 4 + Math.random() * 13; ex = 29 + Math.random() * 8; } }
-      } else { la = 12 + Math.random() * 15; ex = 27 + Math.random() * 9; }
+      la = 12 + Math.random() * 15; ex = 27 + Math.random() * 9;
+    } else if (hi >= 0.80) {
+      // 58차: 낮은 라이너 14% (0.80≤hi<0.94) — launch 2~12° 로 낮게 날아오는 직선타(공중 뜬공 아님)
+      sp = baseAng + j() * jit;
+      la = 2 + Math.random() * 10; ex = 30 + Math.random() * 12;
+    } else if (hi >= 0.56) {
+      // 58차: 강한 땅볼(하드 원바운드) 24% (0.56≤hi<0.80) — 8차 후속 하드 찹퍼처럼 바닥을 강하게 때리는 음의 발사각
+      sp = baseAng + j() * jit;
+      la = -16 + Math.random() * 10; ex = 40 + Math.random() * 14;
+    } else {
+      // 58차: 땅볼 56% (hi<0.56) — 1B·3B 는 28% 낮은 라인드라이브(launch 3~12°, 뜬공이 되지 않게 15° 미만)
+      sp = baseAng + j() * jit;
+      la = -6 + Math.random() * 14; ex = 23 + Math.random() * 12;
+      if (pos === "1B" || pos === "3B") { if (Math.random() < 0.28) { la = 3 + Math.random() * 9; ex = 29 + Math.random() * 8; } }
     }
   } else {
     const baseAng = pos === "LF" ? -26.6 : pos === "CF" ? 0 : 26.6;

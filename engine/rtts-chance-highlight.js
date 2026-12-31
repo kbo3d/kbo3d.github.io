@@ -140,11 +140,17 @@ function rttsRollChance() {
     //   · texas 6% (r<0.06) · 병살/피벗 17% (1루 주자 + 0/1사일 때만: 피벗 9%[r<0.15] · 병살 8%[r<0.23], 조건이 아니면 땅볼로 흡수)
     //   · 땅볼 r<0.70 (43%) · 강습/하드 원바운드 15% (r<0.85) · 직선타 15% (r<1.00) · 팝플라이 0%
     //   1루수는 기존 분포 그대로(텍사스 없음 · 병살 34% · 땅볼 20~54% · 강습 14% · 직선타 15% · 팝플라이 17%) — 1루 뒤는 파울 지역에 가깝다.
+    // 58차(사용자 "유격수 같은 위치에서 플라잉 아웃 나오는 빈도 더 줄여 겁나 재미없네"):
+    //   SS·2B·3B 뜬공(texas 6% → 2%)을 다시 절반 이하로 줄이고, 빠진 4%는 땅볼·강습·병살/피벗으로 흡수.
+    //   · texas 2% (r<0.02) · 피벗 9% (r<0.11) · 병살 9% (r<0.20, 1루 주자 + 0/1사일 때만 — 조건이 아니면 땅볼로 흡수)
+    //   · 땅볼 r<0.70 (50%) · 강습/하드 원바운드 16% (r<0.86) · 직선타 14% (r<1.00) · 팝플라이 0% → texas+pop 합계 2%
+    //   1B: 팝플라이 17% → 4% (r 0.96~1.00)로 대폭 축소 — 빠진 13%는 땅볼(20%→28%)·강습(14%→19%)에 흡수.
+    //   · 1B 항목: 병살 34% (1루 주자 + 0/1사) · 땅볼 r<0.62 (28%) · 강습 r<0.81 (19%) · 직선타 r<0.96 (15%) · 팝플라이 4%
     const chasePos = pos !== "1B";
-    if (chasePos && r < 0.06) return { pos: pos, kind: "texas" };
+    if (chasePos && r < 0.02) return { pos: pos, kind: "texas" };
     // 3차: 병살 피벗(릴레이) 찬스 — 1루 주자 + 0/1사에서 옆 내야수가 땅볼을 잡아 2루 커버한 나에게 송구
     //   · SS ← 2B(4-6-3) · 2B ← SS(6-4-3) 또는 3B(5-4-3)
-    const tDp = chasePos ? 0.23 : 0.34, tPiv = chasePos ? 0.15 : 0.26;
+    const tDp = chasePos ? 0.20 : 0.34, tPiv = chasePos ? 0.11 : 0.26;
     if (S.bases[0] && S.outs < 2 && r < tDp) {
       if ((pos === "SS" || pos === "2B") && r < tPiv) {
         const feeder = pos === "SS" ? 1 : (Math.random() < 0.5 ? 2 : 3);
@@ -152,7 +158,7 @@ function rttsRollChance() {
       }
       return { pos: pos, kind: "dp", weak: weak };
     }
-    const tGround = chasePos ? 0.70 : 0.54, tHard = chasePos ? 0.85 : 0.68, tLiner = chasePos ? 1.0 : 0.83;
+    const tGround = chasePos ? 0.70 : 0.62, tHard = chasePos ? 0.86 : 0.81, tLiner = chasePos ? 1.0 : 0.96;
     if (r < tGround) return { pos: pos, kind: "ground", weak: weak };
     if (r < tHard) return { pos: pos, kind: "hard", weak: weak };
     if (r < tLiner) return { pos: pos, kind: "liner" };
