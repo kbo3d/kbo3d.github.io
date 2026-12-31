@@ -1,5 +1,5 @@
 /**
- * data/patch-notes.js — 패치노트 히스토리 데이터 (v0.1 ~ v0.44) + 타이틀 패치노트 모달(#pn-list) 렌더
+ * data/patch-notes.js — 패치노트 히스토리 데이터 (v0.1 ~ v0.45) + 타이틀 패치노트 모달(#pn-list) 렌더
  *   · PATCH_NOTES: 최신순 배열. 각 항목 { v, date, latest, newLabel, items[] } — items는 <li> 안에 들어가는 HTML.
  *   · 새 차수 추가: PATCH_NOTES 맨 앞에 항목을 넣고 이전 항목의 latest를 지운다.
  *   · index.html의 #patch-notes-modal > #pn-list 에 로드 직후 innerHTML로 그려진다.
@@ -8,7 +8,25 @@
 "use strict";
 const PATCH_NOTES = [
   {
-    v: "v0.44", date: "2026.12.31", latest: true, newLabel: "최신",
+    v: "v0.45", date: "2026.12.31", latest: true, newLabel: "최신",
+    items: [
+      "<b>⚾ 라이브 AI 타석 볼넷률(BB%) 현실화 — AI 투수 카운트 존 비율표 <code>AI_PITCH_ZONE_TUNE</code> + 모바일 390px 점검 (47차 · v0.45)</b> — 유진님의 자율 개선 루프 47차. 46차(v0.44) 보고에서 열어 둔 한계를 닫았습니다: 라이브 AI 타석의 타율·홈런은 현실 밴드에 들어왔지만 <b>KBO 볼넷률 1.80% · MLB 0.45%</b> 로 너무 낮았습니다(고교 6.50% 는 정상).",
+      "<b>🔎 원인</b> — AI 투수 <code>releaseRttsPitch</code> 가 <b>3볼 카운트에도 존에 86%(×제구 배율)</b>를 꽂고 있었습니다(<code>if (S.balls === 3) inZoneProb = 0.86 × brk × 제구</code> — MLB 는 0.98 이 0.96 으로 클램프). AI 타자는 3볼에서 스윙률이 0.07 이라 지켜보는데, 공이 거의 다 스트라이크라 볼넷이 날 수가 없었습니다.",
+      "<b>⚙ ① AI 투수 카운트 존 비율표 <code>AI_PITCH_ZONE_TUNE</code></b> (<code>engine/rtts-defense.js</code>) — 기본(0~2볼) / 2스트라이크 / 3볼 세 값만 리그별로 분리했습니다. <b>고교 0.58 · 0.50 · 0.86</b>(46차 값 그대로 — 실측 <b>0-diff</b>) · <b>KBO 0.58 · 0.50 · 0.42</b> · <b>MLB 0.544 · 0.47 · 0.29</b>. 값은 예전과 같이 제구 배율 <code>_ctlK</code>(리그 변화구/제구 × KBO 스타 투수 제구)에 곱하고, 커리어 리그 키로 고릅니다(<code>aiPitchZoneTune()</code> · '바로 한 판'은 KBO 기본). 구속·구종·산포·유인구 분산·포수 사인 등 나머지 투구 로직은 그대로입니다.",
+      "<b>🏏 ② 볼넷이 늘며 내려간 삼진율 보정</b> (<code>engine/gameplay-sim.js</code> · <code>decideAiBatter</code> 전용) — 타석 종료가 볼넷으로 빠지면 K% 가 함께 내려가 MLB 가 18% 아래로 벗어납니다. 46차의 압축된 컨택 배율 <code>0.90 + 0.10 × lc</code> 위에 <b>MLB(<code>lc 1.12</code>)만 0.94</b> 를 한 번 더 곱했습니다(고교 0.985 · KBO 1.000 은 그대로).",
+      "<b>📊 실측 (before v0.44 → after v0.45 · 라이브 AI 타석 2,000 PA/리그 · 시드 20261231 · <code>releaseRttsPitch → decideAiBatter → makeBattedBall(\"ai\") → startBattedBall → tick</code>)</b>",
+      "<b>표 핵심</b> — <b>KBO</b>: 타율 .2704 → <b>.2709</b> · OBP .2835 → <b>.3270</b> · HR/PA 2.60 → 2.55% · K 20.65 → 19.25% · <b>BB 1.80 → 7.70%</b>. <b>MLB</b>: 타율 .2652 → <b>.2529</b> · OBP .2685 → <b>.3130</b> · HR/PA 3.60 → 3.20%(HR/BIP 4.41 → 4.36%) · K 17.95 → <b>18.55%</b> · <b>BB 0.45 → 8.05%</b>. <b>고교</b>: .2642 / OBP .3120 / HR/PA 1.00% / K 23.95% / BB 6.50% — <b>46차와 완전히 동일(0-diff)</b>. 목표 밴드(KBO BB 6.0~9.5% · MLB BB 6.5~10.0% · 고교 BB 5.5~9.5% / 타율·HR/PA·K 밴드) <b>세 리그 모두 안</b>, 홈런 순서 MLB 3.20 &gt; KBO 2.55 &gt; 고교 1.00 유지.",
+      "<b>🎯 ③ KBO S급/평균/하위 상대 격차 보존(라이브 1,000 PA/클래스)</b> — 타율 구자욱 <b>.3020</b> · 김도영 <b>.3376</b> &gt; 평균(65) <b>.2849</b> &gt; 하위(48) <b>.2468</b> · 헛스윙% 28.50/29.81 &lt; 33.45 &lt; 38.36(역순) · K% 15.4/15.9 &lt; 18.3 &lt; 23.1 · HR/PA 김도영 4.20 &gt; 구자욱 3.40 &gt; 평균 3.00 &gt; 하위 1.80 · 배럴% 9.96/16.73 &gt; 8.97 &gt; 5.63 · 클래스별 볼넷률 6.3~7.6%.",
+      "<b>🔒 불변식</b> — 유저 수동 타격 40차(v0.38) 감각 <b>0-diff</b>(<code>judgeUserSwing</code> 500타석 before/after exit·launch·spray·barrel·foulContact·결과 완전 동일 · 헛스윙 14.8% · EARLY/LATE 아웃 95.3% · 2루타 9.8% · 홈런 1.8%). 유저 투구 <code>releaseAiPitch</code>·<code>judgeUserSwing</code>·<code>swingWindows</code> 함수 본문 <b>v0.44와 완전 동일</b>. 44차 투수(P) 수비 관여율 재측정 <b>고교 2.45% · KBO 2.74% · MLB 2.25%</b>(2~3%대 유지) · 45차 파울 추적·<code>carryBat</code>·<code>rttsRollChance</code> texas 6% · 46차 <code>aiBattedBall</code> 가중치 · 43차 <code>AIM_COMMIT_LOCK 0.25</code> · 42차 멀티 슬롯 · 41차 시뮬 타석 · 36차 수비 난이도 · 타자 폼 마크 3 · 투수 폼 <code>704b38e</code> · 시그니처 폼 — 모두 무변경. <code>verify17_fly.py</code> <b>0 FAIL</b> · esprima 0 · <code>scope_check.py</code> unresolved 0 · pageerrors 0 · consoleErrors 0.",
+      "<b>📱 ④ 모바일 390×844 점검</b> — 타이틀/허브 · RTTS 수비 조준 · 타자 입장(<code>walkup</code>) 3화면을 390×844로 캡처해 직접 눈으로 확인했습니다(<code>tmp/task47/shots/mobile_title_390.png</code> · <code>mobile_aim_390.png</code> · <code>mobile_walkup_390.png</code>). 가로 스크롤 0 · 버튼 겹침 0 은 그대로였고, 실제로 겹친 곳 2군데만 최소 CSS로 고쳤습니다: ① <b>타석 등장 바(<code>#walkup-bar</code>)가 하단 독(문자 중계·스윙 버튼) 안에 들어가 글자가 포개짐</b> → 세로 폰에서 독 위로 올림(<code>bottom</code> 76px → <code>calc(safe-area + 186px)</code>, 등장 바 하단 658px · 독 상단 719/665px) ② <b>투수·타자 줄(<code>.matchup</code>)이 넘쳐 끝(.302)이 잘림</b> → 세로 폰에서 폰트 9.4px · 체력 바 30px · % 글자 10px 로 줄여 한 줄에 담고, 379px 이하는 가로 화면과 같은 축약형(<code>mu-short</code>)으로 전환. 체력 % 글자 크기는 인라인 스타일에서 클래스(<code>.stam-pct</code>)로 옮겼습니다. 데스크톱(1280×720) 레이아웃은 <b>0-diff</b>.",
+      "<b>⚡ ⑤ 렌더 경량성 점검(무변경)</b> — <code>engine/scene-sync.js</code> · <code>engine/rtts-defense.js</code> · <code>engine/fielding-play.js</code> 에 <b>매 프레임 <code>new THREE.Vector3()</code>/<code>new THREE.Quaternion()</code> 0건</b>(투영·궤적은 모듈 스코프 스크래치 객체 <code>_scrP</code>/<code>_pvP</code> 재사용). 프레임마다 생기는 건 스윙 궤적(≤72점)·투구 미리보기(22점)·수비 목표점 <code>{x,z}</code> 정도의 작은 임시 객체뿐이라, 손대면 리스크만 커지는 구간이라 <b>건드리지 않았습니다</b>(렌더 코드 0줄 변경).",
+      "<b>🔎 검증</b> — <code>tmp/task47/verify47.py</code>: ① before/after 3리그 × 2,000 PA 실측 표 + 밴드 판정 ② 고교 0-diff ③ 유저 수동 타격 0-diff 500타석 ④ KBO 클래스 격차 ⑤ 44차 투수 관여율 4,000타구 ⑥ 45차 rollChance ⑦ verify17_fly ⑧ 모바일 390×844 3화면 캡처·레이아웃 실측(가로 넘침·겹침·한 줄 잘림) ⑨ esprima·scope_check·pageerrors.",
+      "<b>백업 완료</b> — 기존 <b>v0.44-stable</b>(dcdf6f9) 태그는 그대로 두었고, 작업 후 <b>/workspace/backups/baseball-3d_47th_stable</b> 에 통째로 백업했습니다. 변경 파일 6개: <code>engine/rtts-defense.js</code> · <code>engine/gameplay-sim.js</code> · <code>ui/hud-comm.js</code> · <code>assets/styles.css</code> · <code>data/patch-notes.js</code> · <code>index.html</code> · <code>ARCHITECTURE.md</code>.",
+      "기존 기능 100% 보존(46차 AI 타구 모델·타율/홈런 밴드 · 45차 파울 추적·carryBat·내야 뜬공 6% · 44차 pComeR/pDiveR · 43차 AIM_COMMIT_LOCK 0.25·포수 사인 · 42차 멀티 슬롯 · 41차 KBO 스텟·시뮬 타율 · 40차 유저 타격 감각 · 36차 RTTS_DEF_TUNE · 타자 폼 마크 3 · 33차 시그니처 폼 · 60fps 저사양/태블릿 최적화)."
+    ]
+  },
+  {
+    v: "v0.44", date: "2026.12.31", latest: false, newLabel: "",
     items: [
       "<b>⚾ 라이브 AI 타석 절대 타율·MLB 홈런 비율 현실화 — AI 타구 모델 <code>aiBattedBall</code> (46차 · v0.44)</b> — 유진님의 자율 개선 루프 46차. 45차(v0.43)까지는 41차의 자동 시뮬 타석(<code>careerStarBatRoll</code>)만 현실 타율이었고, 직접 관전·투수 플레이하는 <b>라이브 AI 타석(<code>decideAiBatter</code> → <code>makeBattedBall</code> type <code>\"ai\"</code> → 실타구 물리·수비)</b>은 절대 타율 자체가 높았습니다(실측 KBO .473 · MLB .557 · 고교 .439 · MLB 홈런 HR/PA 14.90% = 인플레이의 18.1%). AI 타석 전용 경로만 최소 수정했습니다.",
       "<b>🔎 원인</b> — AI(type <code>\"ai\"</code>) 비배럴 타구의 출구속도 공식 <code>(27 + q^0.9 × 11.2) × 1.54</code> 가 <b>최소 41.6</b> 에서 시작해 사실상 모든 타구가 강한 라인드라이브(인플레이 65~70%가 안타)로 매핑됐고, MLB 는 <code>leaguePowerMul 1.12</code> 가 여기에 곱해져 <b>exit 56~62 & launch 20~36°가 홈런 구간</b>에 들어가 홈런이 5배 과도했습니다. AI 배럴(q≥0.90)은 launch 평균 19.9° 로 뜬공 아웃이 많고(M) 고교는 exit 가 낮아 배럴이 1루타가 되는 역전도 있었습니다.",

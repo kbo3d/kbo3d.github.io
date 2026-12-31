@@ -1656,3 +1656,51 @@ CSS 2건 (HTML/JS 어디에도 등장하지 않는 셀렉터): `.dock-top`(1줄)
 - `verify17_fly.py` 0 FAIL · esprima 0 · `scope_check.py` unresolved 0 · pageerrors 0 · consoleErrors 0.
 - 변경 파일(v0.43-stable 대비 4개): `engine/gameplay-sim.js` · `data/patch-notes.js` · `index.html` · `ARCHITECTURE.md`.
 - 커밋 + 태그 `v0.44-stable` · 백업 `/workspace/backups/baseball-3d_46th_stable` · 미러 `/workspace/tmp/kbo3d_deploy` → `kbo3d/kbo3d.github.io` · 라이브 3곳 SHA-256 일치.
+
+## 36. 47차 — 라이브 AI 타석 볼넷률(BB%) 현실화: AI 투수 카운트 존 비율표 `AI_PITCH_ZONE_TUNE` + 모바일 390px 점검 (v0.45)
+
+자율 개선 루프 47차. 46차(v0.44) 보고에 남긴 한계(라이브 AI 타석 타율·홈런은 현실 밴드, 그러나 **KBO BB% 1.80% · MLB BB% 0.45%** 로 붕괴 — 고교 6.50% 만 정상)를 닫은 회차. 유저 투구(`releaseAiPitch`)·유저 수동 타격(`judgeUserSwing`)은 0-diff.
+
+### 1) 원인 — AI 투수가 3볼에도 존에 꽂았다
+
+`releaseRttsPitch`(AI 투수 · RTTS 경로)의 카운트별 존 비율이 `0.58 × _ctlK`(기본) / `0.50 × _ctlK`(2스트라이크) / **`0.86 × _ctlK`(3볼)** 이었다. `_ctlK = leagueBrkMul × careerStarPitchScalars(p).ctl` 이므로 3볼 실효 존 비율은 고교 0.705 · KBO 0.86 · **MLB 0.98 → clamp 0.96**. `decideAiBatter` 는 3볼에서 스윙률 0.07 로 지켜보는데 공이 거의 다 스트라이크라 볼넷이 발생할 수 없었다(MLB 2,000 PA 중 볼넷 9개).
+
+### 2) 수정 (`engine/rtts-defense.js` · `engine/gameplay-sim.js`)
+
+- **`AI_PITCH_ZONE_TUNE` 신설** — 카운트 3구간(기본 0~2볼 `n` · 2스트라이크 `s2` · 3볼 `b3`) 배율을 리그별 테이블로:
+  - `hs { n: 0.58, s2: 0.50, b3: 0.86 }` — **46차 값 그대로(고교 0-diff)**
+  - `kbo { n: 0.58, s2: 0.50, b3: 0.42 }`
+  - `mlb { n: 0.544, s2: 0.47, b3: 0.29 }`
+- `aiPitchZoneTune()` — `rttsDefenseLeagueKey()` 로 커리어 리그를 고른다(‘바로 한 판’은 KBO 기본, 기존 `RTTS_DEF_TUNE` 과 같은 규칙). `releaseRttsPitch` 는 `_pzt.n/_pzt.s2/_pzt.b3 × _ctlK` 로 읽고 `clamp(0.18, 0.96)` 은 그대로. 구속·구종 선택·산포(`scatterBoost`)·유인구 방향 분포·투구 등급·포수 사인·`S.aiPlan` 생성은 무변경.
+- **`decideAiBatter` (AI 타자 전용) 컨택 보정** — 볼넷이 늘면 타석 종료가 볼넷으로 빠져 K% 가 함께 내려간다. 46차의 압축 배율 `contactProb *= 0.90 + 0.10 × _lc` 위에 **`if (_lc > 1) contactProb *= 0.94;`** — MLB(`lc 1.12`)만 적용, 고교(0.985)·KBO(1.000)는 그대로.
+
+### 3) 실측 before(v0.44) → after(v0.45) — 라이브 AI 타석 2,000 PA/리그 (시드 20261231)
+
+| 리그 | BA | OBP | HR/PA | HR/BIP | K% | BB% | 2B/PA | 인플레이 아웃% |
+|---|---|---|---|---|---|---|---|---|
+| 고교 before | .2642 | .3120 | 1.00% | 1.44% | 23.95 | 6.50 | 3.40 | 64.49 |
+| 고교 **after** | **.2642** | .3120 | 1.00% | 1.44% | 23.95 | 6.50 | 3.40 | 64.49 |
+| KBO before | .2704 | .2835 | 2.60% | 3.35% | 20.65 | 1.80 | 4.75 | 65.76 |
+| KBO **after** | **.2709** | **.3270** | **2.55%** | 3.49% | **19.25** | **7.70** | 4.75 | 65.78 |
+| MLB before | .2652 | .2685 | 3.60% | 4.41% | 17.95 | 0.45 | 5.25 | 67.65 |
+| MLB **after** | **.2529** | **.3130** | **3.20%** | 4.36% | **18.55** | **8.05** | 4.75 | 68.32 |
+
+- 밴드 판정: **KBO** BB 6.0~9.5% ✓(7.70) · 타율 .250~.285 ✓(.2709) · HR/PA 1.8~3.2% ✓(2.55) · K 17~24% ✓(19.25) / **MLB** BB 6.5~10.0% ✓(8.05) · 타율 .240~.275 ✓(.2529) · HR/PA 2.5~4.2% ✓(3.20) · HR/BIP ≤8% ✓(4.36) · K 18~26% ✓(18.55) / **고교** BB 5.5~9.5% ✓(6.50) · 타율 .245~.290 ✓(.2642) · HR/PA 0.5~1.5% ✓(1.00).
+- 고교는 존 비율표가 46차 상수와 동일하므로 실측 15개 지표가 **완전 동일(0-diff)** — 표가 다른 리그만 건드렸다는 증거로 검증에 넣었다.
+- KBO 클래스 격차(1,000 PA/클래스): **구자욱 .3020 · 김도영 .3376 > 평균 .2849 > 하위 .2468** · 헛스윙 28.50/29.81 < 33.45 < 38.36 · K% 15.4/15.9 < 18.3 < 23.1 · HR/PA 3.40/4.20 > 3.00 > 1.80 · 배럴% 9.96/16.73 > 8.97 > 5.63 · BB% 6.3~7.6.
+
+### 4) 모바일 390×844 점검 (`assets/styles.css` · `ui/hud-comm.js`)
+
+3화면(타이틀/허브 · RTTS 수비 조준 · 타자 입장 `walkup`)을 390×844로 캡처해 육안 검수(`tmp/task47/shots/`). 가로 스크롤 0 · 버튼 겹침 0 은 그대로였고, 실제 결함 2건만 최소 수정:
+
+1. **`#walkup-bar`(타석 등장 바)가 하단 독 안에 겹침** — `bottom: 76px`(`@media (max-width: 520px)`)이 독 높이(배트 125px · 투구 179px)보다 작아, 중계 줄·힌트 글자와 포개졌다. `.walkup-bar` 기본 규칙 **뒤에** 세로 폰 전용 `bottom: calc(env(safe-area-inset-bottom, 0px) + 186px)` 를 추가(등장 바 하단 658px · 독 상단 719/665px → 여유 7px 이상).
+2. **`.matchup`(투수·타자 줄) 한 줄 잘림** — 390px에서 내용 263px > 컨테이너 256px 로 끝(`.302`)이 말줄임. 세로 폰에서 `.matchup` 9.4px · `.stam` 30px · `.stam-pct` 10px 로 줄여 247px 로 담고, 379px 이하는 가로 화면과 같은 축약형(`.mu-full` 숨김 · `.mu-short` 표시)으로 전환. 체력 % 글자 크기는 인라인 스타일 → 클래스(`.stam-pct`)로 옮겨 미디어쿼리로 줄일 수 있게 했다(`ui/hud-comm.js`).
+- 데스크톱(1280×720) 레이아웃은 무변경. 렌더 경량성: `scene-sync.js`·`rtts-defense.js`·`fielding-play.js` 에 매 프레임 `new THREE.Vector3()`/`Quaternion` **0건**(스크래치 객체 재사용) → 렌더 코드 0줄 변경.
+
+### 5) 불변식 · 검증 (`tmp/task47/verify47.py`)
+
+- 유저 수동 타격 40차 감각 **0-diff**(500타석 before/after · 헛스윙 14.8% · EARLY/LATE 아웃 95.3% · 2루타 9.8% · 홈런 1.8%) · `releaseAiPitch`·`judgeUserSwing`·`swingWindows` 함수 본문 v0.44와 완전 동일.
+- 44차 투수(P) 관여율 재측정 **고교 2.45% · KBO 2.74% · MLB 2.25%**(4,000타구 · 허용 1.8~3.8%) · 45차 `FOUL_CHASE_REACT 0.36`·`carryBat`·`rttsRollChance` texas 5.6~6.2% · 46차 `aiBattedBall` 가중치(0.066/0.170/0.160 등) · 43차 `AIM_COMMIT_LOCK 0.25` · 42차 멀티 슬롯 · 41차 `careerStarBatRoll` · 36차 `RTTS_DEF_TUNE` · 폼(마크 3 · `704b38e` · 시그니처 6+5) 전부 무변경.
+- `verify17_fly.py` 0 FAIL · esprima 0 · `scope_check.py` unresolved 0 · pageerrors 0 · consoleErrors 0 · 모바일 390×844 3화면 가로 넘침/겹침/한 줄 잘림 0.
+- 변경 파일(v0.44-stable 대비 7개): `engine/rtts-defense.js` · `engine/gameplay-sim.js` · `ui/hud-comm.js` · `assets/styles.css` · `data/patch-notes.js` · `index.html` · `ARCHITECTURE.md`.
+- 커밋 + 태그 `v0.45-stable` · 백업 `/workspace/backups/baseball-3d_47th_stable` · 미러 `/workspace/tmp/kbo3d_deploy` → `kbo3d/kbo3d.github.io` · 라이브 3곳 SHA-256 일치.

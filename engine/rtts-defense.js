@@ -57,6 +57,25 @@ function syncRttsDefChip() {
   if (el) el.textContent = "🧤 수비 난이도 " + rttsDefenseTierText();
 }
 
+// ═════════════════════════════════════════════════════════════
+// 47차: AI 투수 카운트별 존 비율 — 라이브 AI 타석 볼넷률(BB%) 현실화 (releaseRttsPitch 전용 · 유저 투구 releaseAiPitch 무관 · 유저 수동 타격 무관)
+//   · 46차까지 3볼 카운트에도 존에 86%(×제구)를 꽂아, AI 타자가 지켜보면 그대로 스트라이크가 되어
+//     KBO BB% 1.8% · MLB BB% 0.4% 로 무너져 있었다(고교 6.5% 는 정상 밴드).
+//   · 값은 '제구 배율(_ctlK = 리그 변화구/제구 × KBO 스타 제구)'에 곱하는 배율이고,
+//     아래 수치는 라이브 AI 타석 2,000 PA/리그 실측으로 목표 밴드(KBO 6.0~9.5% · MLB 6.5~10.0% · 고교 5.5~9.5%)에 맞춘 경험값이다.
+//   · 고교는 46차 그대로(기본 0.58 · 2S 0.50 · 3볼 0.86) — 이미 6.5% 로 밴드 안이라 손대지 않는다.
+// ═════════════════════════════════════════════════════════════
+const AI_PITCH_ZONE_TUNE = {
+  //      기본(0~2볼)  2스트라이크   3볼(승부 회피)
+  hs:  { n: 0.58,  s2: 0.50, b3: 0.86 },
+  kbo: { n: 0.58,  s2: 0.50, b3: 0.42 },
+  mlb: { n: 0.544, s2: 0.47, b3: 0.29 }
+};
+function aiPitchZoneTune() {
+  const k = rttsDefenseLeagueKey();   // 커리어 리그 · '바로 한 판'은 KBO 기본
+  return AI_PITCH_ZONE_TUNE[k] || AI_PITCH_ZONE_TUNE.kbo;
+}
+
 function isRttsP() { return S.mode === "rtts" && S.rttsPos === "P"; }
 function isPitchCtrl() { return S.mode === "pitch" || isRttsP(); }
 function pitchDockVisible() {
@@ -262,8 +281,9 @@ function releaseRttsPitch() {
   const _lm = (typeof leagueMovMul === "function") ? leagueMovMul() : _lb;   // 40차: 리그 투수 변화구 무브먼트 스텟(고교 0.50 · KBO/MLB/바로 한 판 기존 그대로)
   const _ps = (typeof careerStarPitchScalars === "function") ? careerStarPitchScalars(p) : null;
   const _ctlK = _lb * (_ps ? _ps.ctl : 1);
-  let inZoneProb = 0.58 * _ctlK;
-  if (S.balls === 3) inZoneProb = 0.86 * _ctlK; else if (S.strikes === 2) inZoneProb = 0.50 * _ctlK;
+  const _pzt = aiPitchZoneTune();   // 47차: 리그별 카운트 존 비율(3볼 카운트에서 승부를 피한다)
+  let inZoneProb = _pzt.n * _ctlK;
+  if (S.balls === 3) inZoneProb = _pzt.b3 * _ctlK; else if (S.strikes === 2) inZoneProb = _pzt.s2 * _ctlK;
   inZoneProb = clamp(inZoneProb, 0.18, 0.96);
   const throwStrike = Math.random() < inZoneProb;
   let tx, ty;

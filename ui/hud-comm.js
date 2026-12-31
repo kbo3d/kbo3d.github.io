@@ -322,7 +322,8 @@ function updateHUD() {
   ui.matchup.innerHTML =
     `<span class="mu-full">투수 <strong>#${pit.num} ${pit.name}</strong> <span style="opacity:.6">ERA ${pit.era}</span>` +
     `<span class="stam"><i style="width:${stam01}%;background:${stamCol}"></i></span>` +
-    `<span style="font-size:11px;font-weight:700;color:${stamCol};margin-left:3px">${stam01}%</span>` +
+    // 47차: 체력 % 글자 크기를 인라인 대신 클래스(.stam-pct)로 — 좁은 세로 화면에서 한 줄에 담기게 미디어쿼리로 줄인다
+    `<span class="stam-pct" style="color:${stamCol}">${stam01}%</span>` +
     `<span class="sep">|</span>타자 <strong>#${bat.num} ${bat.name}</strong> <span style="opacity:.6">${bat.avg}</span></span>` +
     `<span class="mu-short">투수 <strong>${pit.name}</strong><span class="sep">|</span>타자 <strong>${bat.name}</strong></span>`;
   // docks
