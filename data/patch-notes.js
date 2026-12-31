@@ -1,5 +1,5 @@
 /**
- * data/patch-notes.js — 패치노트 히스토리 데이터 (v0.1 ~ v0.41) + 타이틀 패치노트 모달(#pn-list) 렌더
+ * data/patch-notes.js — 패치노트 히스토리 데이터 (v0.1 ~ v0.42) + 타이틀 패치노트 모달(#pn-list) 렌더
  *   · PATCH_NOTES: 최신순 배열. 각 항목 { v, date, latest, newLabel, items[] } — items는 <li> 안에 들어가는 HTML.
  *   · 새 차수 추가: PATCH_NOTES 맨 앞에 항목을 넣고 이전 항목의 latest를 지운다.
  *   · index.html의 #patch-notes-modal > #pn-list 에 로드 직후 innerHTML로 그려진다.
@@ -8,7 +8,18 @@
 "use strict";
 const PATCH_NOTES = [
   {
-    v: "v0.41", date: "2026.12.30", latest: true, newLabel: "최신",
+    v: "v0.42", date: "2026.12.31", latest: true, newLabel: "최신",
+    items: [
+      "<b>🧤 투수(P) 수비 관여율 2~3%대로 축소 (44차 · v0.42)</b> — 유진님 \"투수가 수비해야 하는거 거의 한 2~3%정도로 줄여줘\": 투수 모드에서 마운드에 선 투수가 잡아내던 타구를 <b>글러브·발밑 컴백 반경</b>으로 대폭 줄여, 전체 인플레이 타구 중 투수가 배정(<code>chaser===7</code>)되거나 포구하는 비율을 <b>고교 19.74% → 2.59% · KBO 11.87% → 2.82% · MLB 6.99% → 2.22%</b> 로 맞췄습니다(동일 시드 4,000타구 · in-play 1,160~1,530타구 실측).",
+      "<b>📏 무엇이 바뀌나</b> — ① <code>RTTS_DEF_TUNE</code> 에 투수 전용 <b>컴백 반경 <code>pComeR</code></b>(고교 <b>0.20</b> · KBO <b>0.32</b> · MLB <b>0.40</b>m)과 <b>다이빙 반경 <code>pDiveR</code></b>(<b>2.10 / 1.90 / 1.75</b>m)을 신설했습니다 — 다른 포지션의 포구 반경(<code>catchR</code>·<code>foulCatchR</code>·<code>diveAirR</code>·<code>diveGroundR</code>)과 정밀 송구 수치는 100% 그대로입니다. ② <code>rttsTryField()</code>: 투수(비다이빙)의 <b>낮게 날아오는 센터 강습 타구·땅볼(<code>launch &lt; 15</code>)</b> 은 공중·지면 모두 <code>pComeR</code> 안에 들어와야만 잡습니다 — <b>마운드 옆 1.0~1.5m 로 빠지는 땅볼은 이제 내야수(2루수·유격수)가 처리</b>합니다. <b>마운드 위 팝플라이(<code>launch ≥ 15</code>)와 파울 팝업</b>은 기존 반경 그대로 정상 포구, 다이빙은 <code>pDiveR</code> 로만 제한(사용자가 직접 Space·버튼으로 다이빙했을 때).",
+      "<b>🏃 땅볼 chaser 배정·뜬공 배정도 함께 축소</b> — <code>rttsReachOnGround(ent, baseR)</code> 에 글러브 시작 반경 인자를 추가해 투수는 <code>pComeR</code> 을 씁니다(43차의 고정 1.4m 가 옆으로 지나가는 땅볼까지 투수 chaser 로 배정하던 원인 · 포수 등 다른 포지션은 기본 1.4m 그대로). 또 투수 뜬공 배정(<code>fielding-play.js</code>)에 <b><code>play.launch ≥ 15</code></b> 조건을 더해 저탄성 라인·원바운드성 타구는 투수 몫에서 뺐습니다(뜬공·팝업만 투수).",
+      "<b>🔎 검증</b> — <code>verify44.py</code>: ① 동일 시드 4,000타구 전(v0.41)·후(v0.42) 리그별 표 — <b>고교</b> in-play 1,160: 관여 <b>229(19.74%) → 30(2.59%)</b> · <b>KBO</b> 1,382: <b>164(11.87%) → 39(2.82%)</b> · <b>MLB</b> 1,530: <b>107(6.99%) → 34(2.22%)</b> (모두 2.0~3.5% 안착 · 실제 타격 접촉점(투구 위치)에서 시작하는 현실 모드에서도 2.38~2.86%) ② 크래프트: 마운드 팝플라이(ex 18 · launch 38/44° · spray 0/4°) <b>4/4 chaser 7 + 포구 유지</b> · 정면 컴백(spray 0°) <b>9/9 투수 포구 유지</b> · 마운드 옆 1.0~1.5m 땅볼 9종 <b>v0.41 7/9 투수 포구 → v0.42 0/9 (2루수 처리)</b> · 경계 0.25m 투수 포구 / 0.50m 무관여 ③ 타 포지션(SS·2B·CF) 반경 훅·1,000타구 시뮬 <b>0-diff</b> ④ 43차 연타 잠금(0.25초)·시작 반경·포수 사인·42차 멀티 슬롯 회귀 유지 · verify17_fly 0 FAIL · esprima 0 · scope_check 0 · pageerrors 0 · consoleErrors 0 (verify44.py PASS 106 · FAIL 0).",
+      "<b>백업 완료</b> — 기존 <b>v0.41-stable</b>(3d5a6f5) 태그는 그대로 두었고(건드리지 않음), 작업 후 <b>/workspace/backups/baseball-3d_44th_stable</b> 저장본도 남겼습니다. 라이브 3곳(kbo3d.github.io · kbo-baseball-3d.vercel.app · ierem123.github.io/baseball-3d)에 동일 v0.42 반영.",
+      "기존 기능 100% 보존(43차 AIM_COMMIT_LOCK 0.25·시작 조준 반경 0.92~1.08 / 0.95~1.12 / 0.98~1.14·포수 사인 0.97/0.99/0.96 · 42차 멀티 슬롯 CAREER_MAX_SLOTS 5·레거시 자동 마이그레이션 · 41차 KBO 스텟 배율·contact 1+·careerStarBatRoll 현실 타율 밴드 · 40차 타격 밸런스·지면 마찰 0.85/0.59·0.82/0.55·고교 mov 0.50 · 39차 타깃 존 투명도·조준 잠금·×0.16 슬로우 송구 준비·예약 송구 정밀 진입 · 36차 포구/다이빙 반경·조준 시간·존 경계·감도·PRECISE_THROW_TS 0.16 · rttsAssistTarget null · 타자 폼 마크 3 · 투수 폼 704b38e · 시그니처 폼 6+5종 · 32차 송구 8종+스파크 0개 · 30차 커뮤/카톡 이벤트 · 19차 10구장) · 60fps 저소사양·태블릿 최적화 유지 · 검증 verify44.py + verify17_fly 0 FAIL · 패치노트 v0.42 · 타이틀 버전 동기화"
+    ]
+  },
+  {
+    v: "v0.41", date: "2026.12.30", latest: false, newLabel: "",
     items: [
       "<b>🎯 정밀 송구 연타 버그 수정 + 투수 수비 축소 + 포수 사인 타격 허용 (43차 · v0.41)</b> — 유진님 \"그냥 연타 두번해서 송구 잘 되는 버그있음\" · \"투수 플레이 할때 투수가 수비 참여하게 계속 시킨대 그러니까 이상한 공 하지 말고 투수가 수비 참여 잘 안나어게 해줘\" · \"포수 사인에 던졌을때도 쳐지게 해줘\": 세 가지를 한 번에 고쳤습니다.",
       "<b>⏱ 정밀 송구 더블탭/연타 차단</b> — 조준에 들어간 직후 <b>실시간 0.25초(<code>AIM_COMMIT_LOCK = 0.25</code>)</b> 동안은 <b>모든 확정 경로</b>(송구 버튼 1·2·3·홈 · 키보드 Space/Enter · 화면 클릭/터치 탭)를 무시합니다. <code>rttsAimCommit()</code> 안에 가드를 둔 것이라 두 번 연타해도 발사되지 않고 조준이 그대로 유지됩니다. 또 시작 조준점을 바깥 가장자리로 옮겼습니다 — <b>고교 0.92~1.08 · KBO 0.95~1.12 · MLB 0.98~1.14</b>(기존 0.58~0.76 · 0.64~0.80 · 0.70~0.86). 이제 <b>조준 없이 바로 발사하면 100% OK 끝자리/MISS</b>이고 가운데로 맞춰야 GOOD/PERFECT가 나옵니다(500회 샘플 PERFECT 0% · GOOD 0%). 39차의 존 투명도·조준 중 이동 잠금·슬로우 송구 준비·예약 송구 정밀 진입은 그대로입니다.",

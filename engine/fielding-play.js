@@ -254,8 +254,9 @@ function updateFieldersAI(dt) {
         if (S.rttsPos === "P") {
           // 43차: 투수(P) 뜬공 처리 축소 — 기존 '8.5m 이내 & 내야수보다 2m 멀어도 빼앗음'이 너무 넓었다
           //   마운드 바로 위 팝플라이(낙하점 3.8m 이내)이면서 내야수보다 0.5m 이상 확실히 가까울 때만 투수
+          // 44차: launch < 15 저탄성 라인/원바운드성 타구는 투수 chaser 배정에서 제외(공중 포구는 pComeR 반경만) — 뜬공·팝업만 투수 몫
           const pd0 = Math.hypot(S.pitcher.x - px, S.pitcher.z - pz);
-          if (pd0 <= 3.8 && pd0 < minD - 0.5) chaser = 7;
+          if (play.launch >= 15 && pd0 <= 3.8 && pd0 < minD - 0.5) chaser = 7;
         } else if (S.rttsPos === "C") {
           const cd0 = Math.hypot(px, pz - 0.26);
           if (cd0 <= 9.5) chaser = -2;

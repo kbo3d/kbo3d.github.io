@@ -34,9 +34,10 @@ const RTTS_DEF_TUNE = {
   //              포구 반경(m)          정밀 송구 — 조준 시간(s) · 존 경계(조준 반경 r: 0~1.15) · 조준 속도 · 시작 반경
   // 36차(유진님 "수비 어렵대 수비 조금 더 쉽게 해주셈"): 전체 한 단계 완화 — 포구 반경 +0.28~0.35m · 다이빙 반경 +0.30~0.40m · 조준 시간 +0.25~0.35초 · 존 +0.06~0.08 · 조준 속도 -0.10~-0.18 · 시작 반경 -0.08~-0.14 (HS → KBO → MLB 단계감 유지)
   // 43차(유진님 "그냥 연타 두번해서 송구 잘 되는 버그있음"): 시작 조준점을 바깥 가장자리(>= GOOD 경계 밖)로 — 조준 없이 바로 발사하면 OK 끝자리/MISS
-  hs:  { key: "hs",  label: "고교", tier: "쉬움",   catchR: 1.90, foulCatchR: 1.75, diveAirR: 3.25, diveGroundR: 3.10, aimDur: 2.00, perfect: 0.38, good: 0.76, ok: 1.02, aimSpeed: 0.95, startR0: 0.92, startR1: 1.08 },
-  kbo: { key: "kbo", label: "KBO",  tier: "보통",   catchR: 1.55, foulCatchR: 1.42, diveAirR: 2.95, diveGroundR: 2.80, aimDur: 1.55, perfect: 0.32, good: 0.68, ok: 0.95, aimSpeed: 1.12, startR0: 0.95, startR1: 1.12 },
-  mlb: { key: "mlb", label: "MLB",  tier: "어려움", catchR: 1.28, foulCatchR: 1.18, diveAirR: 2.70, diveGroundR: 2.55, aimDur: 1.20, perfect: 0.25, good: 0.60, ok: 0.88, aimSpeed: 1.32, startR0: 0.98, startR1: 1.14 }
+  // 44차(유진님 "투수가 수비해야 하는거 거의 한 2~3%정도로 줄여줘"): 투수(P) 전용 컴백 반경 pComeR(비다이빙) · pDiveR(다이빙) — 마운드에 선 투수가 잡는 범위를 리그별로 축소(실측 2.0~3.5%)
+  hs:  { key: "hs",  label: "고교", tier: "쉬움",   catchR: 1.90, foulCatchR: 1.75, diveAirR: 3.25, diveGroundR: 3.10, aimDur: 2.00, perfect: 0.38, good: 0.76, ok: 1.02, aimSpeed: 0.95, startR0: 0.92, startR1: 1.08, pComeR: 0.20, pDiveR: 2.10 },
+  kbo: { key: "kbo", label: "KBO",  tier: "보통",   catchR: 1.55, foulCatchR: 1.42, diveAirR: 2.95, diveGroundR: 2.80, aimDur: 1.55, perfect: 0.32, good: 0.68, ok: 0.95, aimSpeed: 1.12, startR0: 0.95, startR1: 1.12, pComeR: 0.32, pDiveR: 1.90 },
+  mlb: { key: "mlb", label: "MLB",  tier: "어려움", catchR: 1.28, foulCatchR: 1.18, diveAirR: 2.70, diveGroundR: 2.55, aimDur: 1.20, perfect: 0.25, good: 0.60, ok: 0.88, aimSpeed: 1.32, startR0: 0.98, startR1: 1.14, pComeR: 0.40, pDiveR: 1.75 }
 };
 function rttsDefenseLeagueKey() {
   if (S.careerOn && S.career && S.career.league && RTTS_DEF_TUNE[S.career.league]) return S.career.league;
@@ -656,15 +657,17 @@ function rttsPredictPoint() {
   return { x: raw.x, z: raw.z, t: raw.t, air: !!raw.air, closest: !!raw.closest };
 }
 // RTTS P/C: 내야 땅볼·팝업을 투수/포수가 처리할 수 있으면 chaser로 지정(AI 야수는 비켜선다)
-function rttsReachOnGround(ent) {
+function rttsReachOnGround(ent, baseR) {
   const b = S.ball;
   const sb = { x: b.x, y: b.y, z: b.z, vx: b.vx, vy: b.vy, vz: b.vz, backSpin: b.backSpin || 0, sideSpin: b.sideSpin || 0 };
   const step = 0.07; let best = null;
   const spd = (ent.speed || 8.6) * careerStatMul("spd");   // 5차: 커리어 주력
+  // 44차: 기본 글러브 반경 1.4m 는 포수 등 그대로, 투수는 리그별 컴백 반경(pComeR)을 넘겨준다
+  const reach0 = (baseR != null) ? baseR : 1.4;
   for (let i = 0; i <= 45; i++) {
     const t = i * step;
     const d = Math.hypot(sb.x - ent.x, sb.z - ent.z);
-    const reach = Math.max(0, t - 0.12) * spd + 1.4;
+    const reach = Math.max(0, t - 0.12) * spd + reach0;
     if (d <= reach) { best = { x: sb.x, z: sb.z, t: t }; break; }
     stepGroundBall(sb, step);
     if (Math.hypot(sb.vx, sb.vz) < 0.6) break;
@@ -675,8 +678,10 @@ function rttsReachOnGround(ent) {
 // 43차: 투수 땅볼 처리 범위 대폭 축소 — 기존 '2.8초·마운드 반경 13m'는 내야 땅볼 대부분을 투수가 가로챘다(유진님 "투수가 수비 참여하게 계속 시킨다")
 //   · 마운드 정면으로 오는 강습/약한 굴림(포수-마운드 사이 짧은 거리, 마운드 중심 반경 4.2m 이내)
 //   · 그리고 그 지점에서 내야수보다 확실히 가까운 경우에만 투수에게 배정한다. 나머지 내야 땅볼은 전부 야수(0~3) 몫.
+// 44차: 투수 컴백 반경(pComeR)을 글러브 시작 반경으로 — 마운드에 서 있는 투수가 발을 떼지 않고 닿는 범위는 pComeR 뿐, 나머지는 (t-0.12)×스피드로 달려가야 한다.
+//   43차의 1.4m 고정 반경은 옆으로 지나가는 땅볼까지 모두 투수에게 배정했다.
 function rttsPitcherGroundReach() {
-  const g = rttsReachOnGround(S.pitcher);
+  const g = rttsReachOnGround(S.pitcher, rttsDefenseTuning().pComeR);
   if (!g) return null;
   if (g.t > 1.6) return null;                                        // 늦게 도달하는 굴림은 야수 몫
   if (Math.hypot(g.x, g.z - MOUND_Z) > 4.2) return null;            // 마운드 부근(전후 포함)만
@@ -729,7 +734,10 @@ function rttsTryField(play, b, pbx, pby, pbz) {
     const diving = ent.diveT > 0;
     // 24차: 리그별 포구 반경(고교 1.55 / KBO 1.20 / MLB 1.00 · 파울 1.40/1.10/0.92 · 다이빙 2.85/2.60/2.40) — 18차 현실화를 리그별로 단계화 + 다이빙 보상 강화
     const _dt = rttsDefenseTuning();
-    const rad = (diving ? _dt.diveAirR : (isFoulBall ? _dt.foulCatchR : _dt.catchR)) * careerStatMul("fld");   // 5차: 커리어 수비력(포구 범위)
+    const rad0 = (diving ? _dt.diveAirR : (isFoulBall ? _dt.foulCatchR : _dt.catchR)) * careerStatMul("fld");   // 5차: 커리어 수비력(포구 범위)
+    // 44차: 투수(P)는 글러브·발밑 컴백 반경(pComeR)으로 축소 — 낮게 날아오는 센터 강습 타구(launch < 15)는 정면 컴백만 잡고 옆으로 빠지는 타구는 내야수에게 통과
+    //   · 마운드 위로 떨어지는 팝플라이(launch >= 15)·파울 팝업은 기존 반경(rad0) 유지, 다이빙은 pDiveR 로 제한(사용자가 직접 조작했을 때만)
+    const rad = (S.rttsPos === "P" && !isFoulBall) ? (diving ? Math.min(rad0, _dt.pDiveR) : (play.launch >= 15 ? rad0 : Math.min(rad0, _dt.pComeR))) : rad0;
     let hit = false;
     for (let s = 1; s <= 5 && !hit; s++) {
       const fr = s / 5;
@@ -749,7 +757,10 @@ function rttsTryField(play, b, pbx, pby, pbz) {
     const diving = ent.diveT > 0;
     // 24차: 땅볼도 리그별 포구 반경(일반 1.55/1.20/1.00 · 다이빙 2.70/2.45/2.25)
     const _dt = rttsDefenseTuning();
-    const rad = (diving ? _dt.diveGroundR : _dt.catchR) * careerStatMul("fld");   // 5차: 커리어 수비력(포구 범위)
+    const rad0 = (diving ? _dt.diveGroundR : _dt.catchR) * careerStatMul("fld");   // 5차: 커리어 수비력(포구 범위)
+    // 44차: 투수(P) 땅볼도 컴백 반경(pComeR)으로 축소 — 마운드 정면으로 오는 공만 잡고, 마운드 옆으로 빠지는 땅볼은 내야수에게 통과(다이빙은 pDiveR)
+    //   · 팝플라이(launch >= 15)가 마운드 옆에 떨어졌을 때는 기존 반경(rad0) 유지 — 43차처럼 정상 포구
+    const rad = (S.rttsPos === "P") ? (diving ? Math.min(rad0, _dt.pDiveR) : (play.launch >= 15 ? rad0 : Math.min(rad0, _dt.pComeR))) : rad0;
     const dxS = b.x - pbx, dzS = b.z - pbz; const l2 = dxS * dxS + dzS * dzS || 1e-6;
     const u = clamp(((ent.x - pbx) * dxS + (ent.z - pbz) * dzS) / l2, 0, 1);
     const px2 = pbx + dxS * u, pz2 = pbz + dzS * u;

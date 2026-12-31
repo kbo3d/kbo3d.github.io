@@ -1458,3 +1458,60 @@ CSS 2건 (HTML/JS 어디에도 등장하지 않는 셀렉터): `.dock-top`(1줄)
 - ④ 포수 사인: before vs after 2,000구 × 4조건 표(위).
 - ⑤ 회귀: verify41_adapted43.py 79/0 · verify17_fly.py 0 FAIL · 멀티 슬롯 훅/리스트 확인 · pageerrors 0 · consoleErrors 0.
 - 커밋 + 태그 `v0.41-stable` · 백업 `/workspace/backups/baseball-3d_43rd_stable` · 미러 `/workspace/tmp/kbo3d_deploy` → `kbo3d/kbo3d.github.io` · 라이브 3곳 SHA-256 일치.
+
+---
+
+## 33. 44차 — 투수(P) 수비 관여율 2~3%대로 정밀 축소: 컴백 반경 `pComeR`·`pDiveR` (v0.42)
+
+유진님 요청(2026-12-31): `"투수가 수비해야 하는거 거의 한 2~3%정도로 줄여줘"`. 43차(v0.41)는 투수(P)의 뜬공 배정·땅볼 배정 범위를 줄였지만, 마운드에 선 투수가 일반 야수와 같은 포구 반경(KBO 1.55m)을 그대로 써서 마운드 반경 1.5m 안을 지나가는 센터 강습 타구·땅볼을 자동 포구 → 4,000타구 실측 관여율 **고교 19.74% · KBO 11.87% · MLB 6.99%**. 44차는 **투수 전용 컴백 반경**을 신설해 이 비율을 **2.0~3.5%** 로 맞췄다. 다른 포지션(C·1B·2B·3B·SS·LF·CF·RF)의 포구 반경·난이도, 43차 연타 잠금·포수 사인, 42차 멀티 슬롯, 41차 KBO 스텟, 40차 타격/마찰·고교 mov 등 전부 무변경.
+
+### 1) 투수 전용 컴백 반경 (`engine/rtts-defense.js` `RTTS_DEF_TUNE`, `engine/test-hooks.js`)
+
+- `RTTS_DEF_TUNE` 각 리그 행 끝에 두 값 추가(기존 11수치·startR0/startR1 그대로):
+  - `pComeR`(비다이빙 컴백 반경): **hs 0.20 · kbo 0.32 · mlb 0.40m** — 마운드에 선 투수가 글러브만 뻗어 닿는 범위.
+  - `pDiveR`(다이빙 반경): **hs 2.10 · kbo 1.90 · mlb 1.75m** — 사용자가 직접 다이빙(Space·버튼)했을 때만 기존(3.25/2.95/2.70 · 3.10/2.80/2.55)보다 약간 작게 허용.
+- 리그별 값이 다른 이유(실측 캘리브레이션): 이 게임의 AI 타자 파워·컨택이 리그 배율(고교 0.85 · KBO 1.00 · MLB 1.12)로 달라 타구 분포가 다르다 — 고교는 약한 타구·팝업이 많고 MLB는 홈런·뜬공이 많아(표본의 20%가 홈런) 마운드를 낮게 지나는 타구 밀도가 다르다. 각 리그에서 관여율이 ~2.5%에 안착하는 값으로 실측 선택했다(4개 시드 풀드 2.53 / 2.59 / 2.71%).
+- 테스트 훅 `__BB.defense24.tuning()`·`radii()` 에 `pComeR·pDiveR`(pCome·pDive) 추가(기존 필드 그대로).
+
+### 2) `rttsTryField()` 투수 반경 분기 (`engine/rtts-defense.js`)
+
+- 공중(air) 분기: `S.rttsPos === "P" && !isFoulBall` 일 때
+  - `diving` → `Math.min(rad0, _dt.pDiveR)`
+  - `play.launch >= 15`(팝플라이·뜬공) → `rad0` 그대로(마운드 위 팝플라이 정상 포구)
+  - `play.launch < 15`(낮게 날아오는 센터 강습 라인·원바운드성 타구) → `Math.min(rad0, _dt.pComeR)` — **초고속 센터 강습 타구도 컴백 반경 밖이면 내야수에게 통과**.
+- 지면(ground) 분기: `S.rttsPos === "P"` 일 때 `diving ? Math.min(rad0, _dt.pDiveR) : (play.launch >= 15 ? rad0 : Math.min(rad0, _dt.pComeR))` — 땅볼은 `pComeR`, 팝플라이가 마운드 옆에 떨어진 경우는 43차와 같이 `rad0`.
+- 다른 포지션은 `rad0`(= 기존 공식 `(diving ? diveR : catchR/foulCatchR) * careerStatMul("fld")`) 그대로 → **0-diff**.
+
+### 3) 투수 chaser 배정 축소 (`engine/rtts-defense.js` `rttsReachOnGround`, `engine/fielding-play.js`)
+
+- `rttsReachOnGround(ent, baseR)` — 글러브 시작 반경 인자 추가(`reach0 = baseR != null ? baseR : 1.4`). 기본 1.4m 는 포수·기존 호출 그대로. `rttsPitcherGroundReach()` 만 `rttsReachOnGround(S.pitcher, rttsDefenseTuning().pComeR)` 로 호출 → 43차의 고정 1.4m 가 옆으로 지나가는 땅볼까지 투수 chaser(7)로 배정하던 것을 막는다(마운드 정면 컴백·마운드 앞에 죽는 느린 땅볼은 여전히 투수 몫). `g.t > 1.6 · 마운드 4.2m · minF - 0.5` 조건은 43차 그대로.
+- `fielding-play.js` 뜬공 배정: `if (play.launch >= 15 && pd0 <= 3.8 && pd0 < minD - 0.5) chaser = 7;` — `launch < 15` 저탄성 라인이 공중 단계에서 잠깐 투수 chaser 로 잡히던 것 제외(뜬공·팝업만 투수).
+
+### 4) 실측 — 동일 시드 4,000타구 · RTTS P (in-play 1,160~1,530타구, `tmp/task44/verify44.py`)
+
+| 리그 | in-play | before v0.41 chaser7 · 포구 · 관여 | after v0.42 chaser7 · 포구 · 관여 |
+|---|---|---|---|
+| 고교 (hs) | 1,160 | 19(1.64%) · 225(19.40%) · **229 (19.74%)** | 9(0.78%) · 28(2.41%) · **30 (2.59%)** |
+| KBO (quick · career kbo 동일) | 1,382 | 0 · 164(11.87%) · **164 (11.87%)** | 2(0.14%) · 39(2.82%) · **39 (2.82%)** |
+| MLB | 1,530 | 0 · 107(6.99%) · **107 (6.99%)** | 0 · 34(2.22%) · **34 (2.22%)** |
+
+- 4개 시드(111/222/333/444) × 2,000타구 풀드 평균: hs 2.53% · KBO 2.59% · MLB 2.71% (개별 시드 전부 2.0~3.5%).
+- 실제 타격 접촉점(투구 위치 px,py)에서 타구가 시작되는 현실 모드(2,000타구): KBO 2.86% · hs 2.38% · MLB 2.58% — 동일하게 2.0~3.5%.
+- 진행: 43차 500타구 6.7% → 같은 프로토콜 2,000타구 11.7% → 4,000타구 11.87% (seed 20261231).
+
+### 5) 크래프트 (KBO quick · `craft44.py` / `verify44.py`)
+
+| 케이스 | before v0.41 | after v0.42 |
+|---|---|---|
+| 마운드 팝플라이 ex18 · launch 38/44° · spray 0/4° | 4/4 chaser 7 + 포구 | **4/4 chaser 7 + 포구 유지** |
+| 정면 컴백 sx 0 · spray 0 · ex 24~46 · launch -8~4° (9종) | 9/9 투수 포구 | **9/9 투수 포구 유지** (모두 0.32m 안) |
+| 마운드 옆 1.0~1.5m (sx ±1.0/±1.2/1.5 · spray 0/3.5/4/6/10° · 9종) | **7/9 투수 포구**(spray 6/10° 2종은 이미 내야수) | **0/9 투수 무관여 → 2루수 처리** |
+| 경계 sx 0.25m | 투수 포구 | **투수 포구** (pComeR 0.32 안) |
+| 경계 sx 0.50m | 투수 포구 | **투수 무관여** (2루수 처리) |
+
+### 6) 불변식 · 검증
+
+- 타 포지션(SS·2B·CF) 0-diff: `defense24.radii()` 전 리그 비교 동일 + 1,000타구 RTTS 시뮬(SS/2B/CF)의 chaser·포구·종료 상태가 before(v0.41)와 완전 동일.
+- 회귀: 43차 정밀 송구 연타 잠금(0.25초·3리그×5경로)·시작 조준 반경 500회 샘플·포수 사인 2,000구(v0.41 verify43 실측과 필드 단위 0-diff)·42차 멀티 슬롯 훅 → `verify44.py` **PASS 106 · FAIL 0**. `verify17_fly.py` 0 FAIL · esprima 0 · scope_check 0 · pageerrors 0 · consoleErrors 0.
+- 변경 파일(v0.41-stable 대비 6개): `engine/rtts-defense.js` · `engine/fielding-play.js` · `engine/test-hooks.js` · `data/patch-notes.js` · `index.html` · `ARCHITECTURE.md`.
+- 커밋 + 태그 `v0.42-stable` · 백업 `/workspace/backups/baseball-3d_44th_stable` · 미러 `/workspace/tmp/kbo3d_deploy` → `kbo3d/kbo3d.github.io` · 라이브 3곳 SHA-256 일치.

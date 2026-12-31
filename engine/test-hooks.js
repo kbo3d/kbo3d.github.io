@@ -357,13 +357,13 @@ if (window.__BB) {
 
 // ── 24차 테스트 훅: 커리어 리그별 수비 난이도(rttsDefenseTuning) · 리그별 존·반경 ──
 if (window.__BB) {
-  const _t24 = function (T) { return { key: T.key, label: T.label, tier: T.tier, text: T.label + " · " + T.tier, catchR: T.catchR, foulCatchR: T.foulCatchR, diveAirR: T.diveAirR, diveGroundR: T.diveGroundR, aimDur: T.aimDur, perfect: T.perfect, good: T.good, ok: T.ok, aimSpeed: T.aimSpeed, startR0: T.startR0, startR1: T.startR1 }; };
+  const _t24 = function (T) { return { key: T.key, label: T.label, tier: T.tier, text: T.label + " · " + T.tier, catchR: T.catchR, foulCatchR: T.foulCatchR, diveAirR: T.diveAirR, diveGroundR: T.diveGroundR, aimDur: T.aimDur, perfect: T.perfect, good: T.good, ok: T.ok, aimSpeed: T.aimSpeed, startR0: T.startR0, startR1: T.startR1, pComeR: T.pComeR, pDiveR: T.pDiveR }; };
   window.__BB.defense24 = {
     tuning: function () { return _t24(rttsDefenseTuning()); },
     tuningFor: function (k) { return _t24(rttsDefenseTuning(k)); },
     leagueKey: function () { return rttsDefenseLeagueKey(); },
     tierText: function (k) { return rttsDefenseTierText(k); },
-    radii: function () { const T = rttsDefenseTuning(), m = careerStatMul("fld"); return { fldMul: m, air: +(T.catchR * m).toFixed(4), foul: +(T.foulCatchR * m).toFixed(4), diveAir: +(T.diveAirR * m).toFixed(4), ground: +(T.catchR * m).toFixed(4), diveGround: +(T.diveGroundR * m).toFixed(4) }; },
+    radii: function () { const T = rttsDefenseTuning(), m = careerStatMul("fld"); return { fldMul: m, air: +(T.catchR * m).toFixed(4), foul: +(T.foulCatchR * m).toFixed(4), diveAir: +(T.diveAirR * m).toFixed(4), ground: +(T.catchR * m).toFixed(4), diveGround: +(T.diveGroundR * m).toFixed(4), pCome: +T.pComeR.toFixed(4), pDive: +T.pDiveR.toFixed(4) }; },
     gradeOf: function (r) { return rttsAimGradeOf(r); },
     Rmax: function () { return rttsAimRmax(); },
     colStops: function () { return aimColStops(); },
