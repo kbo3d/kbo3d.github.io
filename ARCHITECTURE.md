@@ -1934,3 +1934,10 @@ CSS 2건 (HTML/JS 어디에도 등장하지 않는 셀렉터): `.dock-top`(1줄)
 - 스크린샷: `tmp/task54/shots/abs54_marks_1280.png`(비행 중 3색 + 판정 링) · `abs54_foul_390.png`(390 모바일 파울 포함) · `abs54_pre_1280.png` · `abs54_before_1280.png`.
 - 회귀: `verify17_fly.py` 0 FAIL · esprima 0 · `scope_check.py` unresolved 0 · pageerrors 0 · consoleErrors 0.
 - 릴리스: 커밋 + 태그 `v0.51-stable` · 백업 `/workspace/backups/baseball-3d_54th_stable` · 미러 `/workspace/tmp/kbo3d_deploy` → `kbo3d/kbo3d.github.io` · 라이브 3곳 HTTP 200 · 변경 파일 SHA-256 일치.
+
+---
+
+## 43. 55차 — ABS 파울 마커 노란색 통일 + ABS 원 크기 소폭 확대·전체 동일화 (v0.52)
+
+- **`engine/scene-sync.js` `drawFxOverlay()` `marksOn` 블록**: `absCol` → `(m.strike || m.kind === "foul" || m.foul) ? "#facc15" : "#4ade80"` (파울 주황 `#fb923c` 제거 · 스트라이크·파울 노랑 · 볼 초록). 반지름은 단일 `markR = 9.4 * ms` 로 통일 — `prevMarks`(구 4.8) · `curMarks`(구 6.2 / 최신 8.0 → +17.5%) · `last` 모두 같은 크기. 투명도·선 두께·번호·게임 로직 0-diff. 정밀 송구 `AIM_DOT_HEX.ok = 0xfb923c` 는 유지.
+- **검증**: esprima 0 (engine·ui·data 27파일) · `scene-sync.js` ABS 색 `#fb923c` 잔여 0. **릴리스**: 커밋 + 태그 `v0.52-stable` · 백업 `/workspace/backups/baseball-3d_55th_stable` · 미러 `/workspace/tmp/kbo3d_deploy` → `kbo3d/kbo3d.github.io` · 라이브 3곳 HTTP 200 · SHA-256 일치.

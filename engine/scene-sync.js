@@ -1767,7 +1767,7 @@ function drawFxOverlay(now) {
   }
 
   // ── 54차: ABS 판정 링 — 기존의 큰 라벨(STRIKE/BALL)·굵은 링·글로우를 없애고 얇고 옅은 원만 남긴다(날아오는 공을 가리지 않는다) ──
-  //    자국 색 통일: 스트라이크 노랑 #facc15 · 볼 초록 #4ade80 · 파울 주황 #fb923c
+  //    자국 색 통일: 스트라이크·파울 노랑 #facc15 · 볼 초록 #4ade80
   const absFlightK = (S.phase === "pitch" && !(S.pitchInfo && S.pitchInfo.crossed)) ? 0.55 : 1;   // 54차: 공이 날아오는 동안에는 기존 자국을 한 번 더 옅게
   if (absOn) {
     const m = S.zoneMark;
@@ -1785,11 +1785,12 @@ function drawFxOverlay(now) {
     }
   }
 
-  // ── 21차→54차: ABS 투구 자국 — 반투명하고 단순한 얇은 원 + 옅은 채움(스트라이크 노랑 · 볼 초록 · 파울 주황) + 작고 은은한 번호, 직전 타석 잔상은 번호 없는 흐린 점 ──
+  // ── 21차→54차→55차: ABS 투구 자국 — 반투명하고 단순한 얇은 원 + 옅은 채움(스트라이크·파울 노랑 · 볼 초록) + 작고 은은한 번호, 직전 타석 잔상은 번호 없는 흐린 점 / 55차: 모든 원(이전·현재·최근) 반지름을 하나로 동일화(9.4×ms) ──
   if (marksOn) {
     const ms = clamp(Math.min(W, H) / 720, 0.72, 1.14);
     const fk = absFlightK;   // 공 비행 중에는 자국 전체를 한 번 더 투명하게 — 공 궤적 시야 우선
-    const absCol = function (m) { return (m.kind === "foul" || m.foul) ? "#fb923c" : (m.strike ? "#facc15" : "#4ade80"); };
+    const markR = 9.4 * ms;  // 55차: prevMarks·curMarks·최근(last) 모두 같은 반지름(기존 최신 원 8.0 → +17.5%)
+    const absCol = function (m) { return (m.strike || m.kind === "foul" || m.foul) ? "#facc15" : "#4ade80"; };
     if (prevMarks) {
       for (let pi = 0; pi < prevMarks.length; pi++) {
         const pm = prevMarks[pi];
@@ -1799,7 +1800,7 @@ function drawFxOverlay(now) {
         fxCtx.save();
         fxCtx.globalAlpha = 0.30 * fk;
         fxCtx.strokeStyle = pcol; fxCtx.lineWidth = 1.2;
-        fxCtx.beginPath(); fxCtx.arc(sp.x, sp.y, 4.8 * ms, 0, Math.PI * 2); fxCtx.stroke();
+        fxCtx.beginPath(); fxCtx.arc(sp.x, sp.y, markR, 0, Math.PI * 2); fxCtx.stroke();
         fxCtx.globalAlpha = 0.12 * fk; fxCtx.fillStyle = pcol; fxCtx.fill();
         fxCtx.restore();
       }
@@ -1810,7 +1811,7 @@ function drawFxOverlay(now) {
         const sp = projectToScreen(mk.x, mk.y, PLATE_Z, _scr1);
         if (!sp) continue;
         const col = absCol(mk);
-        const r = (last ? 8.0 : 6.2) * ms;
+        const r = markR;
         fxCtx.save();
         // 아주 연한 채움
         fxCtx.beginPath(); fxCtx.arc(sp.x, sp.y, r, 0, Math.PI * 2);

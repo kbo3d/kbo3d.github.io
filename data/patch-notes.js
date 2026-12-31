@@ -1,5 +1,5 @@
 /**
- * data/patch-notes.js — 패치노트 히스토리 데이터 (v0.1 ~ v0.51) + 타이틀 패치노트 모달(#pn-list) 렌더
+ * data/patch-notes.js — 패치노트 히스토리 데이터 (v0.1 ~ v0.52) + 타이틀 패치노트 모달(#pn-list) 렌더
  *   · PATCH_NOTES: 최신순 배열. 각 항목 { v, date, latest, newLabel, items[] } — items는 <li> 안에 들어가는 HTML.
  *   · 새 차수 추가: PATCH_NOTES 맨 앞에 항목을 넣고 이전 항목의 latest를 지운다.
  *   · index.html의 #patch-notes-modal > #pn-list 에 로드 직후 innerHTML로 그려진다.
@@ -8,7 +8,18 @@
 "use strict";
 const PATCH_NOTES = [
   {
-    v: "v0.51", date: "2026.12.31", latest: true, newLabel: "최신",
+    v: "v0.52", date: "2026.12.31", latest: true, newLabel: "최신",
+    items: [
+      "<b>⚡ 55차(v0.52) — ABS 파울 마커도 노란색 통일 + ABS 원 크기 소폭 확대·모든 원 크기 동일화</b> — 유진님 \"파울도 노란색\" · \"그 원이 아주 조금 더 크게 해주고\" · \"크기 다 동일하게 해줘\".",
+      "<b>① 파울 ABS 마커 → 스트라이크와 같은 노란색 #facc15</b> — <code>engine/scene-sync.js</code> <code>drawFxOverlay()</code> 의 <code>absCol</code>: 파울(<code>m.kind === \"foul\" || m.foul</code>)은 기존 주황 <code>#fb923c</code> 에서 스트라이크와 같은 노랑 <code>#facc15</code> 로 바뀌었고, 볼은 초록 <code>#4ade80</code> 그대로입니다. 이제 ABS 자국 색은 <b>스트라이크·파울 = 노랑</b> · <b>볼 = 초록</b> 두 가지뿐입니다.",
+      "<b>② ABS 원 크기 소폭 확대(+17.5%) + 모든 원 크기 동일화</b> — <code>marksOn</code> 블록의 모든 ABS 자국 원(직전 타석 잔상 <code>prevMarks</code> · 이번 타석 자국 <code>curMarks</code> · 최근 공 <code>last</code>)이 단일 반지름 <code>markR = 9.4 × ms</code> 하나로 통일됐습니다. 기존 최신 공 원 <code>8.0</code> 대비 <b>+17.5%</b> 로, 지난 자국(구 6.2)과 잔상(구 4.8)도 최신 공과 같은 크기가 됐습니다. <b>투명도(잔상 0.30/0.12 · 자국 0.46~0.62) · 선 두께(1.2~1.6px) · 번호 크기 · 색 규칙은 그대로</b>입니다.",
+      "<b>🔬 검증</b> — esprima 구문 오류 <b>0</b>(engine·ui·data 27개 .js 전체) · <code>scene-sync.js</code> ABS 색상에 <code>#fb923c</code> 잔여 <b>0건</b>(정밀 송구 <code>AIM_DOT_HEX.ok = 0xfb923c</code> 는 그대로 유지) · 변경 파일: <code>engine/scene-sync.js</code>(<code>drawFxOverlay</code> ABS 자국 블록만) + <code>data/patch-notes.js</code> + <code>index.html</code> + <code>ARCHITECTURE.md</code>.",
+      "<b>🔒 불변식</b> — 54차 투수 체력 하한 해제·불펜 교체 · ABS 마커 반투명/비행 중 ×0.55 · 파울 ABS 표시 · 53차 FOUC 제거 · 52차 타구 거리 고정 · 게임 로직·물리·3D 0-diff.",
+      "<b>백업 완료</b> — 기존 <b>v0.51-stable</b>(1c59cbd) 태그는 그대로 두었고, 작업 후 <b>/workspace/backups/baseball-3d_55th_stable</b> 에 통째로 백업했습니다. 커밋 + 태그 <b>v0.52-stable</b> · 미러 <code>/workspace/tmp/kbo3d_deploy</code> → <code>kbo3d/kbo3d.github.io</code> · 라이브 3곳(kbo3d.github.io · kbo-baseball-3d.vercel.app · ierem123.github.io/baseball-3d) HTTP 200 · SHA-256 일치 확인."
+    ]
+  },
+  {
+    v: "v0.51", date: "2026.12.31", latest: false, newLabel: "",
     items: [
       "<b>⚡ 54차(v0.51) — 투수 체력 하한 해제·현실적 불펜 교체 + ABS 마커 반투명·단순화 + 파울 ABS 표시</b> — 유진님 \"9이닝 완투 못하는데 당연한거니까 하한 풀고 교체 하게 하고\" · \"그 볼이랑 스트라이크 어디 왔는지 ABS에 그려놓는거 있잖아 좋긴 한데 좀 투명하고 단순하게 해줘 그 공 오는게 안보여\" · \"그리고 그 파울 이었던 공도 ABS에 그려줘\". 세 가지를 한 번에 고쳤습니다.",
       "<b>① 투수 체력 하한 40% → 8% (완투 하한 해제)</b> — <code>engine/app-shell.js</code> <code>ARM_STAM_FLOOR = 8</code>. 8차에 \"막 선수 바뀌고 그런거 없애줘\"로 넣었던 완투 하한 40%가 피로 경고선(35%) 아래로 내려가는 것 자체를 막고 있어, 이제는 실제로 지칩니다. 체력이 35% 이하로 떨어지면 상단 배지 <b>체력↓</b>·힌트 <b>상대 투수 체력 저하! 구속·변화구↓</b>가 뜨고, 구속·변화구 꺾임·제구 산탄·게이지 속도/판정 창 저하가 모두 발동합니다. <b>실측</b>(같은 시드 500구 대조 · 체력 100% vs 30%) — AI 평균 구속 <b>139.39 → 129.63 km/h(−9.76)</b> · 변화구 꺾임(ax) <b>×0.804</b>(이론값 0.72+0.28×0.30) · 존 안 비율 62.0% → 59.2% · 유저 구속 151.0 → 141.5 km/h(×0.937) · 조준점 산탄 <b>×1.93</b> · 게이지 0.840s → 0.672s · 판정 창 1.000 → 0.818. 자동 지켜보기 9이닝 실전에서 AI 선발 체력이 <b>26.7%</b>까지 하락(하한 8%에서 정지), 4회 34.3%에서 '체력↓' 경고가 실제로 떴습니다.",
