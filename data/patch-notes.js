@@ -1,5 +1,5 @@
 /**
- * data/patch-notes.js — 패치노트 히스토리 데이터 (v0.1 ~ v0.48) + 타이틀 패치노트 모달(#pn-list) 렌더
+ * data/patch-notes.js — 패치노트 히스토리 데이터 (v0.1 ~ v0.49) + 타이틀 패치노트 모달(#pn-list) 렌더
  *   · PATCH_NOTES: 최신순 배열. 각 항목 { v, date, latest, newLabel, items[] } — items는 <li> 안에 들어가는 HTML.
  *   · 새 차수 추가: PATCH_NOTES 맨 앞에 항목을 넣고 이전 항목의 latest를 지운다.
  *   · index.html의 #patch-notes-modal > #pn-list 에 로드 직후 innerHTML로 그려진다.
@@ -8,7 +8,18 @@
 "use strict";
 const PATCH_NOTES = [
   {
-    v: "v0.48", date: "2026.12.31", latest: true, newLabel: "최신",
+    v: "v0.49", date: "2026.12.31", latest: true, newLabel: "최신",
+    items: [
+      "<b>📏 타구 비거리(m) 표시 — 첫 착지·아웃(포구)·홈런 순간에 딱 고정 (52차 · v0.49)</b> — 유진님 <b>\\\"그 공 거리 m 로 해주잖아? 그거 땅에 닿으면 딱 멈추게 해줘\\\"</b> · <b>\\\"아웃되거나\\\"</b>.",
+      "<b>🔍 원인</b> — 타격 직후 표시되는 비거리 칩(<code>#met-dist</code>, <code>engine/scene-sync.js</code>)이 매 프레임 <code>Math.hypot(b.x, b.z)</code> 를 다시 계산해, 공이 땅에 떨어져 굴러가거나 야수가 잡아 아웃이 되거나 송구로 베이스에 날아가는 동안에도 숫자가 계속 뛰었습니다. 굴러가는 단계(<code>ground</code>)에서도 <code>play.maxDist</code> 가 계속 갱신됐습니다.",
+      "<b>🔒 고정 규칙</b> — 새 타구가 시작(<code>onBattedBallFx</code> → <code>startBattedBall</code>)될 때 <code>metricsState.frozenDist = null</code> 로 리셋하고, 가장 먼저 일어난 시점 1회만 고정합니다. ① 첫 땅 착지(<code>play.landDist</code>) ② 파울 착지·파울 관중석 착지(<code>landDist</code>) ③ 담장 직격(<code>landDist</code>) ④ 공중 포구 아웃(<code>play.catchDist</code>) ⑤ 홈런(<code>play.hrDist</code>) — 이후 굴러가거나 송구돼도 <code>#met-dist</code> 는 정확히 1m도 변하지 않습니다. <code>ground</code> 단계에서 <code>play.maxDist</code> 증가도 제거(첫 착지 거리 보존).",
+      "<b>🔬 검증 (<code>tmp/task52/verify52.py</code>)</b> — ① 땅 착지 안타: 착지 순간 31m 고정 → 이후 16.37m 더 굴러가고 126프레임 송구까지 <b>변화 0</b> · <code>maxDist</code> 불변 ② 플라이 아웃: 포구 순간 <code>catchDist</code> 59m 고정 · 이후 22.09m 송구 174프레임 <b>변화 0</b> ③ 파울 착지 18m 고정(이후 21.58m 굴림) · 파울 플라이 아웃 30m 고정 ④ 홈런: <code>hrDist</code> 124m·126m 즉시 고정(담장 밖 149~176프레임 <b>변화 0</b>) ⑤ 다음 타구 시작: 1m→2→3…36m 다시 상승. <code>verify17_fly.py</code> 0 FAIL · esprima 0 · <code>scope_check.py</code> unresolved 0 · pageerrors 0 · consoleErrors 0.",
+      "<b>🔒 불변식</b> — 51차 슬로우 모션 팔·다리 · 정밀 송구 MLB 해금 · 50차 점프·무릎 송구 · 48차 전광판 더티 · 47차 AI 볼넷률 · 46차 AI 타구 모델 · 45차 파울 추적 · 44차 투수 관여율 · 43차 연타 방지 · 42차 멀티 슬롯. 타구 물리(<code>b.vx/vy/vz</code>) 0-diff · 추가 3D 메시·텍스처 <b>0건</b>. 변경 파일 6개: <code>engine/gameplay-sim.js</code> · <code>engine/fielding-play.js</code> · <code>engine/scene-sync.js</code> · <code>data/patch-notes.js</code> · <code>index.html</code> · <code>ARCHITECTURE.md</code>.",
+      "<b>백업 완료</b> — 기존 <b>v0.48-stable</b>(75f751d) 태그는 그대로 두었고, 작업 후 <b>/workspace/backups/baseball-3d_52nd_stable</b> 에 통째로 백업했습니다. 커밋 + 태그 <b>v0.49-stable</b> · 미러 <code>/workspace/tmp/kbo3d_deploy</code> → <code>kbo3d/kbo3d.github.io</code> · 라이브 3곳(kbo3d.github.io · kbo-baseball-3d.vercel.app · ierem123.github.io/baseball-3d) SHA-256 일치 확인."
+    ]
+  },
+  {
+    v: "v0.48", date: "2026.12.31", latest: false, newLabel: "",
     items: [
       "<b>⚾ 슬로우 모션 팔·다리 속도 동기화 + 정밀(레이저) 송구 MLB 훈련 해금 (51차 · v0.48)</b> — 유진님 <b>\"그 속도 느려질때 팔 다리 움직이는 속도도 느려졌으면 좋겠어\"</b> · <b>\"MLB가면 뭐 그 훈련기회 사용해서 풀 수 있게 바꾸자, 그 전까지는 레이저 송구 그런거 안하고 그냥 송구로만\"</b>. 두 가지를 한 번에 고쳤습니다.",
       "<b>⏱ ① 슬로우 모션(정밀 송구 조준 ×0.16) — 팔·다리도 정확히 0.16배속으로</b> — 원인: <code>engine/game-loop.js</code> tick 이 <code>dt</code>(물리·시뮬레이션)만 <code>S.timeScale</code> 만큼 늘렸는데, 장면 동기화(<code>scene-sync.js</code> · <code>rtts-defense.js</code>)는 <b>원본 벽시계 <code>now</code>/<code>dt</code></b> 로 자세(숨쉬기·달리기 위상 <code>runPh</code>·크로스페이드·몸 회전)를 돌려 슬로우 중에도 1.0배속으로 펄떡였습니다.",

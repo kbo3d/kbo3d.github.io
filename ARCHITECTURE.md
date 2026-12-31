@@ -1823,3 +1823,31 @@ CSS 2건 (HTML/JS 어디에도 등장하지 않는 셀렉터): `.dock-top`(1줄)
 - **save_ui**: 새로고침 후 해금 유지 · 슬롯별 분리(슬롯 A MLB 해금 / 슬롯 B 고교 잠김) · 허브 카드 텍스트 5상태 · HUD 칩 잠김/해금 · 390×844 캡처 · 패치노트 v0.48.
 - **불변식**: 50차 fld 해금형 점프·무릎 송구 · 48차 전광판 더티 · 47차 `AI_PITCH_ZONE_TUNE` · 46차 `aiBattedBall` · 45차 `FOUL_CHASE_REACT 0.36`·`carryBat` · 44차 `pComeR`/`pDiveR` · 43차 `AIM_COMMIT_LOCK 0.25` · 42차 멀티 슬롯 · 33차 점프 팔꿈치(0.34~0.535m · 73°~140°) · `verify17_fly.py` 0 FAIL · esprima 0 · `scope_check.py` unresolved 0 · pageerrors 0 · consoleErrors 0.
 - 커밋 + 태그 `v0.48-stable` · 백업 `/workspace/backups/baseball-3d_51st_stable` · 미러 `/workspace/tmp/kbo3d_deploy` → `kbo3d/kbo3d.github.io` · 라이브 3곳 HTTP 200 · 변경 파일 SHA-256 일치.
+
+---
+
+## 40. 52차 — 타구 비거리(m) 표시 첫 착지·아웃 시점 고정 (v0.49)
+
+> 유진님: **"그 공 거리 m 로 해주잖아? 그거 땅에 닿으면 딱 멈추게 해줘"** · **"아웃되거나"**
+> 변경 파일 6개: `engine/gameplay-sim.js` · `engine/fielding-play.js` · `engine/scene-sync.js` · `data/patch-notes.js` · `index.html` · `ARCHITECTURE.md` — 새 3D 메시·텍스처 0 · 타구 물리 0-diff.
+
+### 1) 원인
+
+- `engine/scene-sync.js` `syncOverlays()` 비거리 칩(`#met-dist`)이 매 프레임 `Math.hypot(b.x, b.z)` 재계산 → 공이 땅에 닿아 굴러가거나, 야수가 잡아 아웃이 되거나, 송구로 베이스에 날아가는 동안 숫자가 계속 뛰었다.
+- `engine/fielding-play.js` `updatePlay()` `ground` 단계에서도 `play.maxDist` 가 계속 갱신됐다.
+
+### 2) 수정
+
+- **`engine/gameplay-sim.js` `startBattedBall()`**: `S.play.landDist: null` 신설 — 첫 착지 순간 거리 고정값.
+- **`engine/fielding-play.js` `updatePlay()`**: 공기 중 종료 4경로에서 첫 순간 1회만 `play.landDist = dNow` 기록 — ① 담장 직격(`wallHit`) ② 파울 관중석 착지(`foulStands`) ③ 파울 첫 착지(`b.y <= 0.14` foul) ④ 페어 첫 땅 착지(`bouncePos`). `ground` 단계의 `if (dNow > play.maxDist) play.maxDist = dNow;` 제거(굴러가는 동안 maxDist 불변).
+- **`engine/scene-sync.js`**: `metricsState.frozenDist: null` 신설 · `onBattedBallFx()` 에서 새 타구마다 `null` 리셋 · `syncOverlays()` 비거리 칩은 `frozenDist` 가 있으면 그 값을, 없으면(공이 공중에 살아 있을 때만) `Math.hypot(b.x, b.z)` 를 표시. 고정 우선순위: `play.landDist`(첫 땅·파울·관중석·담장) → `play.caught`(`play.catchDist`, 공중 포구 아웃·파울 플라이 아웃) → `play.hr`(`play.hrDist`) → 그 밖의 공중 종료(`play.maxDist` 안전망). 표시 갱신을 숨김 판정보다 먼저 실행해 아웃·종료 프레임에서도 고정값이 반영된다.
+
+### 3) 검증 (`tmp/task52/verify52.py` · `verify52.result.json`)
+
+- ① 땅 착지 안타(43m/s·7°·12°): 착지 순간 `landDist` 30.67 → 칩 31m 고정, 이후 16.37m 더 굴러가고 126프레임 송구까지 칩 변화 0 · `maxDist` 30.673 불변.
+- ② 플라이 아웃(40m/s·32°): 포구 순간 `catchDist` 58.76 → 59m 고정, 이후 22.09m 송구 174프레임 변화 0.
+- ③ 파울 착지(36m/s·5°·55°): 18m 고정 후 21.58m 굴림에도 변화 0 · 파울 플라이 아웃(30m/s·55°·16°): 30m 고정 후 변화 0.
+- ④ 홈런 2건(60m/s·30° / 62m/s·27°): `hrDist` 124m·126m 즉시 고정, 담장 밖 149~176프레임 변화 0.
+- ⑤ 다음 타구 시작: `frozenDist` 리셋 → 칩 1→2→3…36m 다시 상승.
+- 회귀: `verify17_fly.py` 0 FAIL · esprima 0 · `scope_check.py` unresolved 0 · pageerrors 0 · consoleErrors 0.
+- 릴리스: 커밋 + 태그 `v0.49-stable` · 백업 `/workspace/backups/baseball-3d_52nd_stable` · 미러 `/workspace/tmp/kbo3d_deploy` → `kbo3d/kbo3d.github.io` · 라이브 3곳 HTTP 200 · SHA-256 일치.

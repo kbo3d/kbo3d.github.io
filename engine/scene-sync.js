@@ -12,7 +12,7 @@
 // ─────────────────────────────────────────────────────────────
 let engLastNow = 0;
 let syncAnimDtFloor = 0.008;   // 51차: syncFielders/syncCatcherAndUmp 의 dt 최소 클램프 — 평시 0.008(기존 그대로) · 슬로우 모션에선 ×timeScale 만큼 작아진 dtA 를 살리도록 0.0005
-let metricsState = { t0: -99, kmh: 0, launch: 0, show: false };
+let metricsState = { t0: -99, kmh: 0, launch: 0, show: false, frozenDist: null };   // 52차: frozenDist — 첫 착지·아웃(포구)·홈런 순간 비거리 고정값
 // ── 22차: 투구 연출 공용 상수·스크래치 (구종별 PERFECT 트레일 색 · FX 투영 임시점) ──
 const PITCH_TRAIL_RGB = { four: [1.0, 0.95, 0.78], two: [0.86, 1.0, 0.86], slider: [0.30, 0.94, 1.0], curve: [0.36, 0.60, 1.0], change: [0.38, 1.0, 0.68], fork: [1.0, 0.74, 0.30] };
 const _aimDotP = { x: 0, y: 0, z: 0 };
@@ -20,6 +20,7 @@ const _pvP = { x: 0, y: 0, z: 0 };
 const _scrP = { x: 0, y: 0 }; const _scrQ = { x: 0, y: 0 };
 function onBattedBallFx(params, kmh) {
   metricsState.t0 = S.t; metricsState.kmh = kmh; metricsState.launch = params.launch; metricsState.show = true;
+  metricsState.frozenDist = null;   // 52차: 새 타구가 시작되면 비거리 고정 해제
   // camera punch: FOV kick (zoom in) + short decaying micro-shake, scaled by exit velo & contact grade
   const isBarrel = !!params.barrel;
   const exitN = clamp(params.exit / 48, 0, 1.15);
@@ -1338,15 +1339,23 @@ function syncOverlays(now, dt) {
   }
   // hit metrics chip (live distance)
   if (metricsState.show) {
-    if (S.phase !== "play" || S.t - metricsState.t0 > 6) hideMetrics();
-    else if (ui.metrics) {
+    if (ui.metrics) {
       const el = document.getElementById("met-dist");
       if (el) {
         const b = S.ball;
-        const dist = Math.hypot(b.x, b.z);
+        const play = (S.play && S.play.kind === "hit") ? S.play : null;
+        // 52차: 비거리(m)는 첫 착지(땅·파울·관중석·담장)·아웃(공중 포구)·홈런 순간에 즉시 고정 — 굴러가거나 송구돼도 숫자가 뛰지 않는다
+        if (metricsState.frozenDist == null && play) {
+          if (play.landDist != null) metricsState.frozenDist = play.landDist;
+          else if (play.caught) metricsState.frozenDist = play.catchDist;
+          else if (play.hr) metricsState.frozenDist = play.hrDist;
+          else if (play.stage !== "air") metricsState.frozenDist = play.maxDist;
+        }
+        const dist = (metricsState.frozenDist != null) ? metricsState.frozenDist : Math.hypot(b.x, b.z);
         el.innerHTML = "<b>" + Math.round(dist) + "</b>m";
       }
     }
+    if (S.phase !== "play" || S.t - metricsState.t0 > 6) hideMetrics();
   }
   // hide the in-field ball stat when nothing visible
   if (!ENG.ball.visible && !metricsState.show) { /* noop */ }

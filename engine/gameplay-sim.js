@@ -1398,7 +1398,7 @@ function startBattedBall(params) {
     outsBefore: S.outs, runsAtStart: S.runs[bt],
     exit: params.exit, launch: params.launch, spray: params.spray,
     willHR: willHR, batFlip: willHR, batFlipT: 0,
-    maxDist: Math.hypot(b.x, b.z), bouncePos: null,
+    maxDist: Math.hypot(b.x, b.z), landDist: null, bouncePos: null,   // 52차: landDist — 첫 착지(땅·파울·관중석·담장) 순간 비거리 고정값
     swingGrade: S.swingResult ? S.swingResult.grade : (S.aiPlan ? "ai" : null),
     swingType: S.swingResult ? S.swingResult.type : "ai",
     barrel: !!params.barrel,

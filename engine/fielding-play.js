@@ -1823,6 +1823,7 @@ function updatePlay(dt) {
             play.stage = "ground"; play.stageT = 0; play.wallHit = true;
             play.wallHitT = play.t; play.wallHitPt = { x: b.x, y: b.y, z: b.z };
             play.bouncePos = { x: b.x, z: b.z };
+            if (play.landDist == null) play.landDist = dNow;   // 52차: 담장 직격 순간 비거리 고정
             playSound("crack"); S.shake = Math.max(S.shake, 5.5);
             // 32차: 담장 직격 골드 스파크 파티클·글로우 플래시 제거 — 무광 먼지 퍼프(spawnWallDust)만 유지
             spawnWallDust(b.x, b.y, b.z, nx, nz, 12);
@@ -1838,6 +1839,7 @@ function updatePlay(dt) {
         if (syF >= 0 && b.y <= syF + 0.15) {
           b.y = syF + 0.15; b.vx = 0; b.vy = 0; b.vz = 0; b.trail = [];
           play.stage = "ground"; play.stageT = 0; play.foul = true; play.foulStands = true; play.foulTimer = 0.62;
+          if (play.landDist == null) play.landDist = dNow;   // 52차: 파울 관중석 착지 순간 비거리 고정
           showBanner("파울!", S.strikes >= 2 ? "2스트라이크 · 파울" : `스트라이크 ${S.strikes + 1}`, 780);
           playSound("foul");
           snapLeadRunners();
@@ -1848,6 +1850,7 @@ function updatePlay(dt) {
         const isFoul = Math.abs(b.x) > b.z + 0.05 || b.z <= 0.25;
         if (play.foulContact || isFoul) {
           play.stage = "ground"; play.stageT = 0; play.foul = true; play.foulTimer = 0.95;
+          if (play.landDist == null) play.landDist = dNow;   // 52차: 파울 첫 착지 순간 비거리 고정
           playSound("bounce"); spawnParticles(b.x, 0.16, b.z, "#a3e635", 8);
           b.vy = Math.max(1.8, Math.abs(b.vy) * 0.45); b.vx *= 0.82; b.vz *= 0.82;
           showBanner("파울!", S.strikes >= 2 ? "2스트라이크 · 파울" : `스트라이크 ${S.strikes + 1}`, 780);
@@ -1857,6 +1860,7 @@ function updatePlay(dt) {
           // fair landing / first bounce
           cancelBatFlip(play);   // 15차: 인플레이 땅볼이면 빠던 취소
           play.stage = "ground"; play.stageT = 0; play.bouncePos = { x: b.x, z: b.z };
+          if (play.landDist == null) play.landDist = dNow;   // 52차: 첫 땅 착지 순간 비거리 고정
           playSound("bounce"); spawnParticles(b.x, 0.16, b.z, "#a3e635", 10);
           const gs0 = groundSurface(b.x, b.z);
           b.vy = -Math.abs(b.vy) * 0.42; b.vx *= gs0.bounce; b.vz *= gs0.bounce;
@@ -1882,7 +1886,7 @@ function updatePlay(dt) {
         b.wx += (b.vz / rr - b.wx) * k; b.wy += (0 - b.wy) * k; b.wz += (-b.vx / rr - b.wz) * k; }
       pushTrail(b, 14);
       const dNow = Math.hypot(b.x, b.z);
-      if (dNow > play.maxDist) play.maxDist = dNow;
+      // 52차: 굴러가는 동안(ground)에는 비거리(maxDist)를 더 늘리지 않는다 — 첫 착지 순간 거리에서 고정
       if (bounced) { playSound("bounce"); spawnParticles(b.x, 0.15, b.z, "#a3e635", 5); }
       // outfield wall rebound (ground / one-hop into the wall = automatic double!)
       if (b.y < fenceHeightAt(b.x, b.z) && dNow > FENCE_DIST - 0.6 && Math.abs(b.x) < b.z) {
