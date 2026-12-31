@@ -458,13 +458,41 @@ function syncFielders(now, dt) {
         if (kW >= 1) { f._wcSnap = null; f._wcT = null; f._wcDur = 0; }
       }
     }
+    // ── 61차: 자세 전환 1프레임 스냅 제거 — 포구/스쿱→송구→대기/이동 경계에서 직전 프레임 로컬 포즈 스냅샷으로 짧게 cross-fade ──
+    //   · 시각 전용(판정·물리 0-diff): 로컬 포즈 값만 보간한다. 루트 이동·회전(drawYaw)은 기존 그대로.
+    //   · 송구 윈드업(throw/ground_throw/throw_seated)은 초반 0.10~0.12초만(윈드업 62%·seated 45% 상한) — S.throwAnim 0.70 가드에 닿기 전에
+    //     fadeW=1 로 끝나므로 릴리스 직전 releaseThrow 가 읽는 _handW·키 포즈가 0-diff 로 유지된다.
+    //   · 달리기 중(run, spdNow>0.20)엔 fadeLegs=false 로 상체·팔만 잇고 다리는 새 달리기 사이클(17차 규칙 유지).
+    //   · 기존 전용 fade(_ftSnap 팔로스루 종료·_wcSnap 포구 대기)가 켜진 프레임에서는 그쪽이 우선한다.
+    if (fadeFrom != null) { f._trSnap = null; f._trT = null; f._trWind = false; }
+    else {
+      if (!aimPose && rig._poseName && rig._poseName !== pose && rig._localPose) {
+        const isThrowWind = !!(isHolder && p && p.throwTarget && (pose === "throw" || pose === "ground_throw" || pose === "throw_seated"));
+        const wdur = (p && p.windupDur) || 0.42;
+        let tdur;
+        if (isThrowWind) tdur = (pose === "throw_seated") ? Math.min(0.12, wdur * 0.45) : Math.min(0.12, wdur * 0.62);
+        else if (pose === "receive_glove" || pose === "dive" || pose === "wait_catch") tdur = 0.10;
+        else tdur = 0.12;
+        tdur = Math.max(0.04, tdur);
+        if (isThrowWind && S.throwAnim > 0.70) tdur = 0;   // 이미 릴리스 가드 구역이면 시작하지 않는다
+        if (tdur > 0) { f._trSnap = rig._localPose; f._trT = 0; f._trDur = tdur; f._trWind = isThrowWind; }
+      }
+      if (f._trSnap) {
+        f._trT = (f._trT || 0) + dtm;
+        const kTr = clamp(f._trT / (f._trDur || 0.12), 0, 1);
+        if (kTr >= 1 || (f._trWind && S.throwAnim > 0.70)) { f._trSnap = null; f._trT = null; f._trWind = false; }
+        else { fadeFrom = f._trSnap; fadeW = kTr * kTr * (3 - 2 * kTr); }
+      }
+    }
+    // 61차: ground_throw 진입 scoopEntry(직전 프레임 재귀 블렌드)와 새 스냅샷 fade 가 겹치면 이중 보간으로 떨린다 → fade 구간엔 entry=0
+    const entryUse = (f._trSnap && fadeFrom === f._trSnap) ? 0 : scoopEntry;
     let recvStretch = 0;
     if (pose === "receive_glove" && S.mode === "rtts" && p && p.kind === "hit" && p.rttsUserThrow) {
       const bdS = Math.hypot(S.ball.x - f.x, S.ball.z - f.z);
       const closeK = clamp(1 - bdS / 13, 0, 1);
       recvStretch = (f.receiveT > 0) ? closeK * clamp(f.receiveT / 0.40, 0, 1) : closeK * closeK * 0.55;
     }
-    poseFielder(rig, pose, { arm: armVal, dive: diveT, diveReady: diveReady, tagUp: pose === "dive" && !!p && !!p.diveTag, now: now, seed: i * 1.7, dt: dt, runPhase: runPhase, stride: stride, infield: infieldThrow, throwStyle: !aimPose && (pose === "throw" || pose === "ground_throw") && p && p.throwStyle ? p.throwStyle : null, holdBlend: holdBlend, holdPose: holdPose, recvRetime: recvRetime, stretch: recvStretch, gaze: ((pose === "throw" && infieldThrow) || pose === "ground_throw") ? gazeOff : runGaze, gazePitch: runGazePitch, gazeLim: runGazeLim, gloveUp: gloveUpRun, tag: tagProg, groundScoop: groundThrow, scoopBall: scoopBall, scoopTl: groundThrow && p && p.groundScoop ? p.groundScoop.tl : null, entry: scoopEntry, prevPose: rig._localPose, hipSep: groundThrow ? 0.85 : 0.20, catchRetime: catchRetime, windupDur: (p && p.windupDur) || 0.42, catchEl0: (p && p._catchEl0) || 0, fadeFrom: fadeFrom, fadeW: fadeW, fadeLegs: !(pose === "run" && spdNow > 0.20) });   // 17차: 달리기 중엔 cross-fade에서 다리(하체)만 빼고 상체·팔만 블렌드 — 다리 얼어붙은 이동 0
+    poseFielder(rig, pose, { arm: armVal, dive: diveT, diveReady: diveReady, tagUp: pose === "dive" && !!p && !!p.diveTag, now: now, seed: i * 1.7, dt: dt, runPhase: runPhase, stride: stride, infield: infieldThrow, throwStyle: !aimPose && (pose === "throw" || pose === "ground_throw") && p && p.throwStyle ? p.throwStyle : null, holdBlend: holdBlend, holdPose: holdPose, recvRetime: recvRetime, stretch: recvStretch, gaze: ((pose === "throw" && infieldThrow) || pose === "ground_throw") ? gazeOff : runGaze, gazePitch: runGazePitch, gazeLim: runGazeLim, gloveUp: gloveUpRun, tag: tagProg, groundScoop: groundThrow, scoopBall: scoopBall, scoopTl: groundThrow && p && p.groundScoop ? p.groundScoop.tl : null, entry: entryUse, prevPose: rig._localPose, hipSep: groundThrow ? 0.85 : 0.20, catchRetime: catchRetime, windupDur: (p && p.windupDur) || 0.42, catchEl0: (p && p._catchEl0) || 0, fadeFrom: fadeFrom, fadeW: fadeW, fadeLegs: !(pose === "run" && spdNow > 0.20) });   // 17차: 달리기 중엔 cross-fade에서 다리(하체)만 빼고 상체·팔만 블렌드 — 다리 얼어붙은 이동 0
     if (ftFollow) f._ftSnap = rig._localPose;
     // cache the rendered glove & throwing-hand world positions (keeps the ball glued to the hand on dive-stop throws)
     if (rig.handLocalL) { rigWorld(rig, rig.handLocalL[0], rig.handLocalL[1], rig.handLocalL[2], _V7); f._gloveW = { x: _V7.x, y: _V7.y, z: _V7.z }; }

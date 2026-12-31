@@ -2014,3 +2014,23 @@ CSS 2건 (HTML/JS 어디에도 등장하지 않는 셀렉터): `.dock-top`(1줄)
 - **구조적 한계(61차 안건)**: 가드 구역 p∈[0.74,1) 안의 프레임은 릴리스 손 좌표 0-diff 때문에 기존 kf 곡선을 그대로 써야 한다(그 구간이 실제로 공이 떠나는 p_prev = 1 − r/윈드업 구간). 그래서 **ground_fast_sidearm elbowR 107,039(@gp 0.985) · throw_toss elbowR 98,534(@p 0.980) · throw_flip elbowL 76,744 · ground_fast_3q/of elbowR 65,147 · ground_slow elbowR 58,171** 은 60차에서 바꿀 수 없었다. 시나리오별 가드-구역 저크 하한 표 = `tmp/task60/REPORT-floor.md`. 다음 라운드에서 이 구역을 건드리려면 "릴리스 샘플링 시점"을 바꾸는(예: prog=1.0 포즈로 릴리스) 게임 로직 합의가 먼저 필요하다.
 - **검증(`tmp/task60/verify60.py` · `probe60.py` · `frames60.py` · `game60.py`)**: probe60 before→after — throw_seated 88,604→56,255 · throw_sidearm 32,331→22,760 · throw_shortarm 44,826→38,847 · ground_fast_jump 80,704→68,321 · ground_fast_3q_dur26 113,476→111,117 · 나머지 18종 0 · 비송구 6종(dive·dive_tagup·slide·tag_slide·run_stride·catcher_crouch_toss) 완전 0-diff. 가드 스윕 23종 × p 그리드(0.001 간격) 손 좌표 before==after 100% · 타격·투구 27/27 비트 동일 · game60(bat 11,360틱 · rtts SS 2,261틱 · rtts P 9,891틱 · windup 매 틱 render 로 `_handW` 실제 갱신) 최종 기록·trace 100% 동일 + releaseThrow 39건(overhand·threequarter·shortarm·sidearm·running·toss, 직전 arm 0.909~1.0) 위치·속도 벡터 비트 동일 · verify17_fly 0 FAIL.
 - **릴리스**: 커밋 + 태그 `v0.57-stable` · 백업 `/workspace/backups/baseball-3d_60th_stable` · 미러 `/workspace/tmp/kbo3d_deploy` → `kbo3d/kbo3d.github.io` · 라이브 3곳 HTTP 200 · SHA-256 일치.
+
+---
+
+## 49. 61차 — 선수 움직임 자연화 3라운드: 송구 전환 블렌딩(포구·스쿱→송구→대기/이동 1프레임 스냅 제거) (v0.58)
+
+- **요청**: 사용자 "한번 밤새 애들 움직임에 프레임 추가해볼래? 다 자연스러워지게" · 추가 지시 "특히 송구에 집중해서 해봐" (59차 PCHIP 보간 · 60차 포즈 내부 스파이크에 이은 3라운드 — 이번엔 **전환 경계**).
+- **범위**: `engine/scene-sync.js`(`syncFielders`) · `engine/rtts-defense.js`(`syncRttsCatcherActive`) 두 곳의 전환부만. `engine/poses-anim.js` · 판정 · 물리 · `rtts-chance-highlight.js` **무변경**. `new THREE.` 0줄.
+- **① 야수 자세 전환 cross-fade (`syncFielders`)**:
+  - 상태: `f._trSnap`(직전 프레임 `rig._localPose` 스냅샷) · `f._trT` · `f._trDur` · `f._trWind`. `rig._poseName !== pose` 로 자세 문자열이 바뀌는 프레임에만 시작한다.
+  - 기간: 포구(`receive_glove`·`wait_catch`·`dive`) **0.10초** · 대기/이동(`ready`·`run`·`ready_field`·`idle`·`hold`·`caught`·`tag_slide`) **0.12초** · 송구 윈드업(`throw`·`ground_throw`·`throw_seated`, `isHolder && throwTarget`) **`min(0.12, windupDur×0.62)`**(seated 는 `×0.45`) — 초반 0.08~0.12초만.
+  - **릴리스 가드**: `isHolder` 윈드업 fade 는 `S.throwAnim > 0.70` 이면 시작하지 않고 즉시 종료(유지 중이면 해제). 진행도 상한(62%/45%)이 0.70 보다 먼저라 `fadeW = k²(3−2k)` 가 1 로 자연 종료 → releaseThrow 가 읽는 마지막 윈드업 프레임 `_handW`/`_gloveW` 불변.
+  - `fadeLegs`(기존 파라미터) 그대로: `pose === "run" && spdNow > 0.20` 이면 다리(발·무릎힌트)는 스냅샷에 묶지 않고 상체·팔만 블렌드(17차 규칙 유지).
+  - 기존 전용 fade(`_ftSnap` 팔로스루 종료 0.30초 · `_wcSnap` 포구 대기 0.18/0.12초)가 `fadeFrom` 을 잡은 프레임에서는 그쪽 우선(새 `_trSnap` 해제). `ground_throw` 의 `scoopEntry`(직전 프레임 재귀 블렌드)와 겹치면 이중 보간으로 떨리지 않게 fade 구간에 `entry=0`(`entryUse`).
+  - `!aimPose` (RTTS 정밀 송구 조준 제외) · `ftFollow` 도중 자세가 바뀌는 드문 경우(릴레이 수신 등)도 블렌드.
+- **② RTTS 포수 (`syncRttsCatcherActive`)**: 같은 규칙의 `_trSnap` cross-fade + **팔로우스루 종료 → ready/run 복귀 0.20초 cross-fade**(`c._ftSnap`/`c._ftT`, `ftFollow` 중 매 프레임 스냅샷) + `poseFielder` 에 `fadeLegs` 전달.
+- **측정 (`tmp/task61/trans61.py` · `cmp61.py`)**: 실제 `updatePlay`/`BB.tick` + `syncEngine` 을 60fps 로 돌리며 31개 시나리오(배트 모드 AI 땅볼·뜬공 포구·컷오프 릴레이·다이빙캐치 태그업 + RTTS 땅볼·뜬공·다이빙→기상→송구·앉아서 송구·병살 피벗·포수)에서 손·글러브·팔꿈치·무릎·몸통·머리·루트 월드 변위와 팔꿈치·무릎 관절각을 기록. 자세가 실제로 바뀌는 전환 경계 712건 비교 — 경계 포함 0.15초 창 최대 변위 평균 **0.512 → 0.203m(−60.4%)**, 유의미 개선(>0.02m) 664건, 소폭 악화 7건(최대 +0.058m — 기존 포즈 내부 스파이크가 fade 로 1프레임 뒤로 밀린 수준).
+- **대표 수치(경계 첫 프레임 변위, before→after)**: RTTS 땅볼 hold→ground_throw 0.133→0.005m · RTTS 땅볼 ready_field→ready(hold) 0.503→0.002m · RTTS 다이빙 후 앉아서 송구 진입 0.780→0.028m · AI 다이빙캐치 태그업 송구 진입 0.700→0.041m · 2루수 ready_field→receive_glove 1.044→0.016m · wait_catch→dive 1.482→0.230m · wait_catch→ready_field 1.438→0.011m · 달리기→ready_field 0.78→0.26m · ready_field→run 0.67→0.13m. 창 최대: AI dive→throw 0.700→0.102m · RTTS 다이빙→기상→송구 0.816→0.457m.
+- **0-diff**: `poses-anim.js` 무변경(`batterPoseAt`·`posePitcher`·키 포즈 동일) · 가드 구간(`S.throwAnim>0.70`) 손 캐시 259프레임 중 258 비트 동일(1건 최대 2.6e-8m — 송구 중 관전 야수의 공 응시 `drawYaw` 미세 변화) · 전체 경기 3종(game61, 시드 60001, bat 11,360틱 · rtts SS 2,261틱 · rtts P 9,891틱) 최종 기록·trace 100% 동일 + releaseThrow 39건 위치·속도 벡터 비트 동일 · `verify17_fly.py` 0 FAIL · esprima 0 · pageerrors 0 · consoleErrors 0 · 실명 0건.
+- **남은 것(62차 후보)**: ① `throw_seated`/`ground_throw` arm 궤적 내부 스파이크(가드 구역 안: ground_fast_sidearm elbowR 107k · throw_toss elbowR 98k 등 — 60차 REPORT-floor) ② 다이빙 기상(dp 1.0→1.35) 중 무릎 IK 플립(aK 94°, 0.4~0.6m/frame) ③ `rttsPivotReceive` 2루 커버 순간 루트 2.4m 1프레임 글라이드(게임 로직 위치 보정이라 시각 전용으로 손대려면 별도 합의 필요).
+- **릴리스**: 커밋 + 태그 `v0.58-stable` · 백업 `/workspace/backups/baseball-3d_61st_stable` · 미러 `/workspace/tmp/kbo3d_deploy` → `kbo3d/kbo3d.github.io` · 라이브 3곳 HTTP 200 · SHA-256 일치.

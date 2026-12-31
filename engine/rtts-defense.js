@@ -2017,7 +2017,42 @@ function syncRttsCatcherActive(now, dtc) {
     cFadeFrom = c._wcSnap; cFadeW = kC * kC * (3 - 2 * kC);
     if (kC >= 1) { c._wcSnap = null; c._wcT = null; }
   }
-  poseFielder(cat, pose, { arm: armVal, dive: diveT, now: now, seed: 5.3, dt: dtc, runPhase: runPhase, stride: stride, infield: infieldThrow, throwStyle: (pose === "throw" || pose === "ground_throw") && pl.throwStyle && !S.rttsAim ? pl.throwStyle : null, gaze: gaze, groundScoop: groundThrow, scoopBall: scoopBall, scoopTl: groundThrow && pl.groundScoop ? pl.groundScoop.tl : null, entry: scoopEntry, hipSep: groundThrow ? 0.85 : 0.20, windupDur: pl.windupDur || 0.36, fadeFrom: cFadeFrom, fadeW: cFadeW });
+  // 61차: 팔로우스루 종료 후 ready/run 복귀 — 직전 팔로우 포즈에서 0.20초 cross-fade (시각 전용 · 판정 0-diff)
+  if (!ftFollow && c._ftSnap && cFadeFrom == null) {
+    if (c._ftT == null) c._ftT = 0;
+    c._ftT += (dtc || 0.016);
+    const kFtC = clamp(c._ftT / 0.20, 0, 1);
+    if (kFtC >= 1) { c._ftSnap = null; c._ftT = null; }
+    else { cFadeFrom = c._ftSnap; cFadeW = kFtC * kFtC * (3 - 2 * kFtC); }
+  }
+  // 61차: 포수(내 선수) 송구 전환 1프레임 스냅 제거 — syncFielders 와 같은 규칙의 시각 전용 cross-fade(판정·물리 0-diff)
+  //   · 윈드업 진입(throw/ground_throw): 직전 자세에서 0.10~0.12초(윈드업 62% 상한) · S.throwAnim 0.70 가드 전에 fadeW=1 로 종료 → 릴리스 _handW 0-diff
+  //   · 팔로우스루 종료(throwFollowT → 0): 직전 팔로우 포즈에서 0.20초 cross-fade
+  //   · 포구·대기·이동 자세 전환: 0.10~0.12초 (달리기 중엔 fadeLegs=false 로 상체만)
+  if (cFadeFrom != null) { c._trSnap = null; c._trT = null; c._trWind = false; }
+  else {
+    const aimC = !!(S.rttsAim && S.mode === "rtts" && S.rttsPos === "C");
+    if (!aimC && cat._poseName && cat._poseName !== pose && cat._localPose) {
+      const isThrowWindC = !!(isHolder && (pose === "throw" || pose === "ground_throw") && pl.throwTarget > 0);
+      const wdurC = pl.windupDur || 0.36;
+      let tdurC;
+      if (isThrowWindC) tdurC = Math.min(0.12, wdurC * 0.62);
+      else if (pose === "receive_glove" || pose === "dive" || pose === "wait_catch") tdurC = 0.10;
+      else tdurC = 0.12;
+      tdurC = Math.max(0.04, tdurC);
+      if (isThrowWindC && S.throwAnim > 0.70) tdurC = 0;
+      if (tdurC > 0) { c._trSnap = cat._localPose; c._trT = 0; c._trDur = tdurC; c._trWind = isThrowWindC; }
+    }
+    if (c._trSnap) {
+      c._trT = (c._trT || 0) + (dtc || 0.016);
+      const kTrC = clamp(c._trT / (c._trDur || 0.12), 0, 1);
+      if (kTrC >= 1 || (c._trWind && S.throwAnim > 0.70)) { c._trSnap = null; c._trT = null; c._trWind = false; }
+      else { cFadeFrom = c._trSnap; cFadeW = kTrC * kTrC * (3 - 2 * kTrC); }
+    }
+  }
+  const scoopEntryC = (c._trSnap && cFadeFrom === c._trSnap) ? 0 : scoopEntry;   // 61차: 이중 보간 방지
+  poseFielder(cat, pose, { arm: armVal, dive: diveT, now: now, seed: 5.3, dt: dtc, runPhase: runPhase, stride: stride, infield: infieldThrow, throwStyle: (pose === "throw" || pose === "ground_throw") && pl.throwStyle && !S.rttsAim ? pl.throwStyle : null, gaze: gaze, groundScoop: groundThrow, scoopBall: scoopBall, scoopTl: groundThrow && pl.groundScoop ? pl.groundScoop.tl : null, entry: scoopEntryC, hipSep: groundThrow ? 0.85 : 0.20, windupDur: pl.windupDur || 0.36, fadeFrom: cFadeFrom, fadeW: cFadeW, fadeLegs: !(pose === "run" && Math.hypot(c.vx || 0, c.vz || 0) > 0.20) });
+  if (ftFollow) { c._ftSnap = cat._localPose; c._ftT = null; }
   if (cat.handLocalL) { rigWorld(cat, cat.handLocalL[0], cat.handLocalL[1], cat.handLocalL[2], _V7); c._gloveW = { x: _V7.x, y: _V7.y, z: _V7.z }; cat._gloveW = c._gloveW; }
   if (cat.handLocalR) { rigWorld(cat, cat.handLocalR[0], cat.handLocalR[1], cat.handLocalR[2], _V7); c._handW = { x: _V7.x, y: _V7.y, z: _V7.z }; cat._handW = c._handW; }
 }
