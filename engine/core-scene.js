@@ -511,7 +511,68 @@ function paintCrowdDense() {
 // ═════════════════════════════════════════════════════════════════
 // 19차: KBO 10개 홈구장 프리셋 공용 페인터 (KIA 원본 페인터는 위에 그대로 보존 — 기본·커리어 광주 경기 100% 동일)
 // ═════════════════════════════════════════════════════════════════
+function paintCrowdSeatsDome(preset, zone) {
+  // 56차: 고척 스카이돔(실내 돔) 전용 좌석 페인터 — 다른 9개 구장은 기존 paintCrowdSeats 그대로(0-diff).
+  //   · 기존 8줄×13석 도트/칸 격자 반복(환공포증·모아레 유발)을 완전히 제거.
+  //   · 512px(6.5m) 타일 = 8줄 연속 가로 티어(벤치/계단식 줄) 스트라이프 — 세로 좌석 구분선 0.
+  //   · 줄마다 위 밝고 아래 어두운 부드러운 음영 + 타일 경계(6.5m 간격)에만 넓은 세로 계단 통로 1줄.
+  //   · 색은 preset.seats 팔레트(딥 슬레이트 블루/다크 네이비 3톤)를 2줄 단위 저대비 밴드로만 사용.
+  const S = 512, c = mkCanvas(S, S), g = c.getContext("2d"), rnd = mulberry32(zone === "outfield" ? 7771 : 7769);
+  const ROWS = 8, P = S / ROWS;          // 64px = 0.8125m 계단 1줄
+  const AISLE = 44;                      // 타일 경계(6.5m마다) 계단 통로 폭 44px ≈ 0.56m
+  const pal = (preset.seats && (preset.seats[zone] || preset.seats.infield)) || [[preset.colors.seat || "#2d455e", 100]];
+  const cols = pal.map(function (p) { return p[0]; });
+  const wts = pal.map(function (p) { return p[1]; });
+  let wsum = 0; for (let i = 0; i < wts.length; i++) wsum += wts[i];
+  function pickTone() {
+    let r = rnd() * wsum;
+    for (let i = 0; i < cols.length; i++) { r -= wts[i]; if (r <= 0) return cols[i]; }
+    return cols[0];
+  }
+  // 1) 콘크리트 바탕(짙은 슬레이트)
+  g.fillStyle = "#17212d"; g.fillRect(0, 0, S, S);
+  // 톤은 2줄 묶음(1.6m) 단위로만 고른다 — 줄마다 색이 튀지 않게 넓은 저대비 밴드
+  const groupTone = [];
+  for (let i = 0; i < ROWS / 2; i++) groupTone.push(pickTone());
+  // 2) 연속 가로 티어 8줄 — 줄 전체가 끊김 없는 벤치 밴드(세로 점/칸 구분 없음)
+  for (let r = 0; r < ROWS; r++) {
+    const y0 = r * P, top = y0 + P * 0.045, h = P * 0.66;
+    const tone = groupTone[r >> 1];
+    const bg = g.createLinearGradient(0, top, 0, top + h);
+    bg.addColorStop(0, hexShade(tone, 0.09));     // 등받이 윗면 — 조명 받아 살짝 밝게
+    bg.addColorStop(0.34, tone);
+    bg.addColorStop(0.72, hexShade(tone, -0.10));
+    bg.addColorStop(1, hexShade(tone, -0.24));    // 좌판 앞쪽 — 은은하게 어둡게
+    g.fillStyle = bg; g.fillRect(0, top, S, h);
+    // 줄 윗단 아주 옅은 하이라이트(1.6px) + 아래 단(디딤판) 그림자 — 저대비라 모아레 없음
+    g.fillStyle = "rgba(214,230,246,0.07)"; g.fillRect(0, top, S, 1.6);
+    const rg = g.createLinearGradient(0, top + h, 0, y0 + P);
+    rg.addColorStop(0, "rgba(4,8,14,0.48)"); rg.addColorStop(0.55, "rgba(4,8,14,0.30)"); rg.addColorStop(1, "rgba(120,142,168,0.14)");
+    g.fillStyle = rg; g.fillRect(0, top + h, S, P - (top - y0) - h);
+  }
+  // 3) 세로 계단 통로(타일 경계 = 6.5m마다 1줄, 좌우 절반씩 랩 어라운드) — 넓고 차분하게
+  for (const ax of [0, S]) {
+    const ag = g.createLinearGradient(ax - AISLE / 2, 0, ax + AISLE / 2, 0);
+    ag.addColorStop(0, "rgba(20,27,37,0.96)"); ag.addColorStop(0.5, "rgba(44,56,72,0.98)"); ag.addColorStop(1, "rgba(20,27,37,0.96)");
+    g.fillStyle = ag; g.fillRect(ax - AISLE / 2, 0, AISLE, S);
+    g.fillStyle = "rgba(150,170,196,0.14)";
+    g.fillRect(ax - AISLE / 2, 0, 1.6, S); g.fillRect(ax + AISLE / 2 - 1.6, 0, 1.6, S);
+    for (let r = 0; r <= ROWS; r++) {
+      const y = r * P;
+      g.fillStyle = "rgba(4,7,12,0.50)"; g.fillRect(ax - AISLE / 2 + 3, y - 2.4, AISLE - 6, 3.4);
+      g.fillStyle = "rgba(160,180,206,0.16)"; g.fillRect(ax - AISLE / 2 + 3, y + 1.0, AISLE - 6, 1.6);
+    }
+  }
+  // 4) 실내 조명 그라데이션(위·아래 끝 값 동일 → 타일 이음매 없음) — 천장 반사는 은은하게만
+  const lg = g.createLinearGradient(0, 0, 0, S);
+  lg.addColorStop(0, "rgba(6,10,16,0.16)"); lg.addColorStop(0.30, "rgba(180,200,224,0.07)"); lg.addColorStop(0.58, "rgba(180,200,224,0.03)"); lg.addColorStop(0.82, "rgba(6,10,16,0.06)"); lg.addColorStop(1, "rgba(6,10,16,0.16)");
+  g.fillStyle = lg; g.fillRect(0, 0, S, S);
+  return c;
+}
+
 function paintCrowdSeats(preset, zone) {
+  // 56차: 실내 돔(고척)은 전용 티어 스트라이프 페인터 사용 — 나머지 구장은 아래 기존 페인터 그대로.
+  if (preset.id === "gocheok-kiwoom" || (preset.render && preset.render.dome)) return paintCrowdSeatsDome(preset, zone);
   // 구장별 좌석 팔레트(seats.infield / seats.outfield, [[hex, weight]...])로 빈 관중석 타일을 그린다.
   const S = 512, c = mkCanvas(S, S), g = c.getContext("2d"), rnd = mulberry32(zone === "outfield" ? 7751 : 7743);
   const ROWS = 8, P = S / ROWS, AISLE = 30, COLS = 13, PX = (S - AISLE) / COLS;

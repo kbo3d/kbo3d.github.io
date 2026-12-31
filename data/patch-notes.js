@@ -1,5 +1,5 @@
 /**
- * data/patch-notes.js — 패치노트 히스토리 데이터 (v0.1 ~ v0.52) + 타이틀 패치노트 모달(#pn-list) 렌더
+ * data/patch-notes.js — 패치노트 히스토리 데이터 (v0.1 ~ v0.53) + 타이틀 패치노트 모달(#pn-list) 렌더
  *   · PATCH_NOTES: 최신순 배열. 각 항목 { v, date, latest, newLabel, items[] } — items는 <li> 안에 들어가는 HTML.
  *   · 새 차수 추가: PATCH_NOTES 맨 앞에 항목을 넣고 이전 항목의 latest를 지운다.
  *   · index.html의 #patch-notes-modal > #pn-list 에 로드 직후 innerHTML로 그려진다.
@@ -8,7 +8,18 @@
 "use strict";
 const PATCH_NOTES = [
   {
-    v: "v0.52", date: "2026.12.31", latest: true, newLabel: "최신",
+    v: "v0.53", date: "2026.12.31", latest: true, newLabel: "최신",
+    items: [
+      "<b>🪑 56차(v0.53) — 고척 스카이돔 좌석 색상·시인성 개선 (차분한 딥 슬레이트 블루 3톤 + 오밀조밀한 좌석 도트 격자 제거 → 연속 티어 스트라이프)</b> — 유진님 \"그 돔 구장 의자좀 바꿔줘 좀 보기 힘드네\" · \"의자가 너무 막 오밀조밀 하니깐 환공포증 올듯 막 의자를 띄어놓지는 말고 좀 잘 해줘\".",
+      "<b>① 좌석 색: 밝은 하늘색 → 딥 슬레이트 블루/다크 네이비 3톤</b> — <code>data/kbo-stadiums.js</code> 의 <code>gocheok-kiwoom</code> 만 변경. <code>colors.seat</code> <code>#8fc7d9</code> → <code>#2d455e</code> · <code>seats.infield</code> <code>[[\"#2d455e\",76],[\"#385470\",14],[\"#21354a\",10]]</code> · <code>seats.outfield</code> <code>[[\"#2d455e\",78],[\"#385470\",12],[\"#21354a\",10]]</code> · <code>seatDetail</code> 메모 갱신. 흰 돔 천장과 겹쳐 눈부시던 파스텔 하늘색을 없애 공·타구가 훨씬 잘 보입니다. 다른 9개 구장 데이터는 <b>0-diff</b>.",
+      "<b>② 고척돔 전용 좌석 페인터 <code>paintCrowdSeatsDome()</code> 신규</b> — <code>engine/core-scene.js</code>. <code>paintCrowdSeats()</code> 첫 줄에서 <code>preset.id === \"gocheok-kiwoom\" || preset.render.dome</code> 일 때만 이 페인터로 분기합니다(나머지 9개 구장은 기존 페인터 그대로). 512px(6.5m) 타일 = <b>8줄 연속 가로 티어(벤치/계단식 줄)</b> 스트라이프 — 세로 좌석 구분선·작은 네모/점 반복 <b>0개</b>. 줄마다 윗면 밝고 아래로 갈수록 살짝 어두워지는 부드러운 그라데이션 + 디딤판 그림자, 색은 3톤을 <b>2줄 묶음(1.6m) 밴드 단위</b>로만 저대비 사용. 세로 계단 통로는 타일 경계(6.5m 간격)에만 <b>44px(≈0.56m) 넓은 통로 1줄</b>.",
+      "<b>③ 범위·불변식</b> — 변경 파일 5개: <code>engine/core-scene.js</code>(<code>paintCrowdSeatsDome</code> 추가 + <code>paintCrowdSeats</code> 분기 1줄) · <code>data/kbo-stadiums.js</code>(<code>gocheok-kiwoom</code> 좌석 색만) · <code>data/patch-notes.js</code> · <code>index.html</code> · <code>ARCHITECTURE.md</code>. 구장 구조·물리·게임 로직 <b>0-diff</b> · 다른 9개 구장은 before/after 픽셀 대조(광주·잠실·수원·사직·창원, 파노라마·중견수 뷰)에서 전광판 시계 영역 밖 차이 <b>0px</b>.",
+      "<b>🔬 검증</b> — esprima 구문 오류 <b>0</b> · pageerrors <b>0</b> · consoleErrors <b>0</b> · 1280×720 캡처: <code>tmp/task56/gocheok56_before_1280.png</code> vs <code>gocheok56_after_1280.png</code>(전체 좌석 파노라마) · <code>gocheok56_after_close_1280.png</code>(외야 좌석 근접) · <code>gocheok56_before_home.png</code> / <code>gocheok56_after_home.png</code>(타석 시점) · 좌석 타일 단독 <code>tile56_infield.png</code>·<code>tile56_outfield.png</code>에서 점/격자 <b>0</b> 확인.",
+      "<b>백업 완료</b> — 기존 <b>v0.52-stable</b>(8232556) 태그는 그대로 두었고, 작업 후 <b>/workspace/backups/baseball-3d_56th_stable</b> 에 통째로 백업했습니다. 커밋 + 태그 <b>v0.53-stable</b> · 미러 <code>/workspace/tmp/kbo3d_deploy</code> → <code>kbo3d/kbo3d.github.io</code> · 라이브 3곳(kbo3d.github.io · kbo-baseball-3d.vercel.app · ierem123.github.io/baseball-3d) HTTP 200 · SHA-256 일치 확인."
+    ]
+  },
+  {
+    v: "v0.52", date: "2026.12.31", latest: false, newLabel: "",
     items: [
       "<b>⚡ 55차(v0.52) — ABS 파울 마커도 노란색 통일 + ABS 원 크기 소폭 확대·모든 원 크기 동일화</b> — 유진님 \"파울도 노란색\" · \"그 원이 아주 조금 더 크게 해주고\" · \"크기 다 동일하게 해줘\".",
       "<b>① 파울 ABS 마커 → 스트라이크와 같은 노란색 #facc15</b> — <code>engine/scene-sync.js</code> <code>drawFxOverlay()</code> 의 <code>absCol</code>: 파울(<code>m.kind === \"foul\" || m.foul</code>)은 기존 주황 <code>#fb923c</code> 에서 스트라이크와 같은 노랑 <code>#facc15</code> 로 바뀌었고, 볼은 초록 <code>#4ade80</code> 그대로입니다. 이제 ABS 자국 색은 <b>스트라이크·파울 = 노랑</b> · <b>볼 = 초록</b> 두 가지뿐입니다.",

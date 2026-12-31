@@ -167,12 +167,12 @@ const KBO_STADIUMS = [
     city: "서울", cityEn: "GOCHEOK", skinKey: null, skinOf: null, capacity: 16601, opened: "2015-11-04", homeDugout: "1루(홈) / 3루(원정)",
     dim: { lf: 99, lcf: null, cf: 122, rcf: null, rf: 99, fenceH: 4.0 },
     fenceH: 4.0, wordmark: "HEROES", wallWord: "KIWOOM HEROES",
-    colors: { fence: "#1f2e66", fencePad: "#2b3d7d", seat: "#8fc7d9", grass: "#70a95a", dirt: "#b5794a", roof: "#b8b6c2", bannerAccent: "#570514", scoreboardBg: "#071a33" },
+    colors: { fence: "#1f2e66", fencePad: "#2b3d7d", seat: "#2d455e", grass: "#70a95a", dirt: "#b5794a", roof: "#b8b6c2", bannerAccent: "#570514", scoreboardBg: "#071a33" },
     shape: "dome", turf: "artificial",
     landmarks: ["국내 유일 완전 돔구장 — 그라운드에서 지붕까지 67.59m", "철골 트러스 + 테프론막·투명 차음막·흡음 내막 3중 지붕(자연 채광, 흰 천장)", "돔 전용 인조잔디 그라운드(천연잔디 없음)", "하늘색 좌석 + 2층 외야석(1층·2층·3층·4층), 지하 1층 불펜", "중앙 전광판 철거 후 좌우 2면 전광판(중앙 타자 시야 확보를 위해 가림)"],
     scoreboard: "좌우 2면 전광판(중앙 없음; 개장 당시 중앙 22.4m×7.68m)",
-    seatDetail: { skyBlue: "#8fc7d9", note: "의자는 하늘색 계열. '다크버건디석/버건디석'은 좌석 등급명(키움 상징색)." },
-    seats: { infield: [["#8fc7d9", 84], ["#a6d4e2", 9], ["#7db8cc", 7]], outfield: [["#8fc7d9", 86], ["#a6d4e2", 8], ["#7db8cc", 6]] },
+    seatDetail: { slate: "#2d455e", slateLight: "#385470", navyDark: "#21354a", note: "56차: 밝은 하늘색(#8fc7d9)이 흰 돔 천장과 겹쳐 눈부시고 도트 격자가 어지러워 차분한 딥 슬레이트 블루/다크 네이비 3톤으로 교체(연속 티어 스트라이프). '다크버건디석/버건디석'은 좌석 등급명(키움 상징색)." },
+    seats: { infield: [["#2d455e", 76], ["#385470", 14], ["#21354a", 10]], outfield: [["#2d455e", 78], ["#385470", 12], ["#21354a", 10]] },
     boards: [
       { live: true, angle: -24, dist: 101.2, w: 19, ratio: 2.26, yc: 14.8 },
       { live: true, angle: 24, dist: 101.2, w: 19, ratio: 2.26, yc: 14.8 }

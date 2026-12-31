@@ -1941,3 +1941,11 @@ CSS 2건 (HTML/JS 어디에도 등장하지 않는 셀렉터): `.dock-top`(1줄)
 
 - **`engine/scene-sync.js` `drawFxOverlay()` `marksOn` 블록**: `absCol` → `(m.strike || m.kind === "foul" || m.foul) ? "#facc15" : "#4ade80"` (파울 주황 `#fb923c` 제거 · 스트라이크·파울 노랑 · 볼 초록). 반지름은 단일 `markR = 9.4 * ms` 로 통일 — `prevMarks`(구 4.8) · `curMarks`(구 6.2 / 최신 8.0 → +17.5%) · `last` 모두 같은 크기. 투명도·선 두께·번호·게임 로직 0-diff. 정밀 송구 `AIM_DOT_HEX.ok = 0xfb923c` 는 유지.
 - **검증**: esprima 0 (engine·ui·data 27파일) · `scene-sync.js` ABS 색 `#fb923c` 잔여 0. **릴리스**: 커밋 + 태그 `v0.52-stable` · 백업 `/workspace/backups/baseball-3d_55th_stable` · 미러 `/workspace/tmp/kbo3d_deploy` → `kbo3d/kbo3d.github.io` · 라이브 3곳 HTTP 200 · SHA-256 일치.
+
+---
+
+## 44. 56차 — 고척 스카이돔 좌석 색상·시인성 개선 (딥 슬레이트 블루 3톤 + 연속 티어 스트라이프) (v0.53)
+
+- **`data/kbo-stadiums.js` `gocheok-kiwoom`**: `colors.seat` `#8fc7d9` → `#2d455e` · `seats.infield` `[["#2d455e",76],["#385470",14],["#21354a",10]]` · `seats.outfield` `[["#2d455e",78],["#385470",12],["#21354a",10]]` · `seatDetail` 갱신. 다른 9개 구장 0-diff.
+- **`engine/core-scene.js` `paintCrowdSeatsDome(preset, zone)` 신규** — `paintCrowdSeats()` 첫 줄에서 `preset.id === "gocheok-kiwoom" || preset.render.dome` 일 때만 분기. 512px(6.5m) 타일: 8줄 연속 가로 티어 스트라이프(세로 좌석 구분선·도트 0) · 줄별 윗면 밝고 아래로 어두운 그라데이션 + 디딤판 그림자 · 톤은 3톤을 2줄(1.6m) 밴드 단위로 저대비 사용 · 6.5m 경계마다 44px(≈0.56m) 세로 계단 통로 1줄 · 위/아래 끝값이 같은 실내 조명 그라데이션(타일 이음매 0).
+- **검증**: esprima 0 · pageerrors 0 · 1280 before/after 캡처(`tmp/task56/gocheok56_before_1280.png` / `gocheok56_after_1280.png`, 타석 시점 `gocheok56_before_home.png` / `gocheok56_after_home.png`, 근접 `gocheok56_after_close_1280.png`) · 타일 단독 `tile56_infield.png`·`tile56_outfield.png` 도트/격자 0 · 다른 5개 구장 before/after 픽셀 대조(전광판 영역 외 0px). **릴리스**: 커밋 + 태그 `v0.53-stable` · 백업 `/workspace/backups/baseball-3d_56th_stable` · 미러 `/workspace/tmp/kbo3d_deploy` → `kbo3d/kbo3d.github.io` · 라이브 3곳 HTTP 200 · SHA-256 일치.
