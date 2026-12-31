@@ -161,7 +161,12 @@ function tick(dt) {
   if (S.preciseFx) { S.preciseFx.t += dt; if (S.preciseFx.t >= S.preciseFx.dur) S.preciseFx = null; }
   if (S.preciseImpact) { S.preciseImpact.t += dt; if (S.preciseImpact.t >= S.preciseImpact.dur) S.preciseImpact = null; }
   const _ts = (S.timeScale != null) ? S.timeScale : 1;
-  if (_ts !== 1) dt = dt * _ts;
+  if (_ts !== 1) {
+    // 51차: 슬로우 모션(정밀 송구 ×0.16) — 시뮬레이션 dt 뿐 아니라 팔·다리 애니메이션 시계도 같은 배율로 흐르게
+    //   이번 프레임에서 '벽시계(rawDt) − 게임 dt' 만큼 애니메이션 시계가 뒤처진다(S.animLagMs). 평시(_ts === 1) 0-diff.
+    dt = dt * _ts;
+    S.animLagMs = (S.animLagMs || 0) + (_rawDt - dt) * 1000;
+  }
   S.t += dt;
   runTimers();
   for (let i = 0; i < S.fielders.length; i++) {

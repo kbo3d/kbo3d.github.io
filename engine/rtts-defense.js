@@ -55,6 +55,7 @@ function syncRttsDefChip() {
   if (typeof document === "undefined" || !document.getElementById) return;
   const el = document.getElementById("rtts-def-chip");
   if (el) el.textContent = "🧤 수비 난이도 " + rttsDefenseTierText();
+  if (typeof preciseThrowSyncUI === "function") preciseThrowSyncUI();   // 51차: 정밀 송구 칩 — 커리어 해금 상태(잠김/해금)에 맞춰 표시 갱신(내부 캐시로 변경 시에만 DOM 기록)
 }
 
 // ═════════════════════════════════════════════════════════════
@@ -143,7 +144,12 @@ function rttsKeydown(e) {
 function rttsBindInput() {
   // 20차: 정밀 송구 인게임 소형 토글
   const ptTog = (typeof document !== "undefined" && document.getElementById) ? document.getElementById("rtts-precise-toggle") : null;
-  if (ptTog && ptTog.addEventListener) ptTog.addEventListener("click", (e) => { if (e && e.stopPropagation) e.stopPropagation(); preciseThrowSet(!S.preciseThrow); rttsShowToast(S.preciseThrow ? "정밀 송구 ON" : "정밀 송구 OFF", "gold"); });
+  if (ptTog && ptTog.addEventListener) ptTog.addEventListener("click", (e) => {
+    if (e && e.stopPropagation) e.stopPropagation();
+    const _pst = rttsPreciseState();
+    if (_pst.locked) { rttsShowToast(_pst.why, "gold"); preciseThrowSyncUI(); return; }   // 51차: 잠김(고교·KBO·MLB 미해금) — 토글 무시 + 안내 토스트만
+    preciseThrowSet(!S.preciseThrow); rttsShowToast(S.preciseThrow ? "정밀 송구 ON" : "정밀 송구 OFF", "gold");
+  });
   if (typeof canvas !== "undefined" && canvas && canvas.addEventListener) canvas.addEventListener("pointermove", (e) => { if (S.rttsAim) rttsAimPointer(e); });
   // 포지션 칩
   if (typeof document !== "undefined" && document.querySelectorAll) {
@@ -836,12 +842,12 @@ function rttsOnAirCatch(idx, ent) {
     const base = S.rttsPending; S.rttsPending = 0;
     if ((wasDive || gettingUp) && S.mode === "rtts" && idx === rttsMyIdx()) {
       // 30차: 다이빙·기상 중 선입력 정밀 송구 — 그 순간 슬로우 모션 + 레티클(일어나면서/앉아서), 확정 시 반동 그대로 레이저 송구
-      if (S.preciseThrow && rttsBeginGetupPreciseAim(base, { getupReady: true })) return;
+      if (rttsPreciseThrowEnabled() && rttsBeginGetupPreciseAim(base, { getupReady: true })) return;
       // 18차: '앉아서 송구' 해금 상태 + 빠른 송구 선택 → 일어서지 않고 무릎 상대로 레이저 송구
       if (rttsKneelThrowSkill()) { rttsBeginKneelThrow(idx, base); return; }
       // 다이빙·기상 중에는 일어서기 전에 던지지 않는다 — 눌러 둔 송구는 기상이 끝나면 실행
       S.rttsPending = base; S.rttsPendingUntil = S.t + (ent.diveT || 0) + (ent._rttsGetUp || 0) + 2.6;
-    } else if (S.preciseThrow && S.mode === "rtts" && idx === rttsMyIdx() && !(play.rttsPivot && play.rttsPivot.received)) {
+    } else if (rttsPreciseThrowEnabled() && S.mode === "rtts" && idx === rttsMyIdx() && !(play.rttsPivot && play.rttsPivot.received)) {
       // 39차 긴급 수정: 공중볼 예약 송구(선입력)도 정밀 송구 ON 이면 정밀 송구(슬로우 모션 + 3D 타깃 존)로 진입
       rttsAimBegin(base, true, false);
     } else rttsStartThrow(idx, base, { fromAir: true, ground: false, prebuffered: true });
@@ -865,13 +871,13 @@ function rttsOnGroundPick(idx, ent) {
     const base = S.rttsPending || 0;
     rttsHoldBall(idx, true, wasDive);
     // 30차: 기상 중 선입력 정밀 송구 — 일어나면서(또는 앉은 자세로) 슬로우 모션 레티클
-    if (base && S.preciseThrow && rttsBeginGetupPreciseAim(base, { getupReady: true })) return;
+    if (base && rttsPreciseThrowEnabled() && rttsBeginGetupPreciseAim(base, { getupReady: true })) return;
     // 18차: '앉아서 송구' 해금 + 빠른 송구(선입력) → 일어서지 않고 무릎 상대로 빠른 레이저 송구
     if (base && rttsKneelThrowSkill()) { rttsBeginKneelThrow(idx, base); return; }
     if (base) { S.rttsPending = base; S.rttsPendingUntil = S.t + (ent._rttsGetUp || 0) + 3.0; }
   } else if (S.rttsPending) {
     const base = S.rttsPending; S.rttsPending = 0;
-    if (S.preciseThrow && S.mode === "rtts" && idx === rttsMyIdx() && !(play.rttsPivot && play.rttsPivot.received)) {
+    if (rttsPreciseThrowEnabled() && S.mode === "rtts" && idx === rttsMyIdx() && !(play.rttsPivot && play.rttsPivot.received)) {
       // 39차 긴급 수정: 땅볼 예약 송구(선입력)도 정밀 송구 ON 이면 정밀 송구로 진입 — 먼저 공을 쥔 hold 상태로 만든 뒤 조준 시작
       rttsHoldBall(idx, true);
       rttsAimBegin(base, false, true);
@@ -931,7 +937,7 @@ function rttsBeginKneelThrow(idx, base) {
   const play = S.play, ent = getDefender(idx);
   if (!play || play.ended || play.kind !== "hit" || play.holder !== idx) return false;
   if (S.mode !== "rtts" || idx !== rttsMyIdx() || !rttsKneelThrowSkill()) return false;
-  if (S.preciseThrow) {
+  if (rttsPreciseThrowEnabled()) {
     // 39차 긴급 수정: 앉아서 송구 해금 상태에서도 정밀 송구 ON 이면 무릎 정밀 송구(rttsBeginGetupPreciseAim 의 kneelThrow)로 진입
     if (rttsBeginGetupPreciseAim(base, { getupReady: false })) return true;
   }
@@ -948,6 +954,7 @@ function rttsBeginKneelThrow(idx, base) {
 //   확정 순간 일어선 반동 그대로(fromGetup) 또는 앉은 자세(kneelThrow)로 레이저 송구를 발사한다.
 function rttsBeginGetupPreciseAim(base, opts) {
   const play = S.play;
+  if (!rttsPreciseThrowEnabled()) return false;   // 51차: 정밀 송구 해금 게이트(커리어 hs·kbo·MLB 미해금 잠김)
   if (!play || play.ended || play.kind !== "hit") return false;
   if (S.mode !== "rtts" || S.rttsSteal) return false;
   if (!(base >= 1 && base <= 4)) return false;
@@ -1128,7 +1135,7 @@ function rttsThrowInput(base) {
   const entMe = rttsEntity();
   if (entMe && (entMe.diveT > 0 || (entMe._rttsGetUp || 0) > 0) && S.phase === "play" && play && !play.ended && play.kind === "hit") {
     // 30차: 기상 도중 송구 선입력 + 정밀 송구 ON — 그 순간 슬로우 모션 + 레티클(일어나면서/앉은 자세로)
-    if (play.holder === my && S.preciseThrow && !(play.rttsPivot && play.rttsPivot.received)) {
+    if (play.holder === my && rttsPreciseThrowEnabled() && !(play.rttsPivot && play.rttsPivot.received)) {
       if (rttsBeginGetupPreciseAim(base, { getupReady: !(play.stage === "air") })) return;
     }
     // 18차: '앉아서 송구' 해금 상태에서 공을 쥐고 있으면 — 다이빙/기상 중에도 빠르게 송구 버튼을 누르는 순간
@@ -1143,7 +1150,7 @@ function rttsThrowInput(base) {
     const pvThrow = !!(play.rttsPivot && play.rttsPivot.received);
     // 20차: 정밀 송구 ON — 공을 잡은 뒤 송구 버튼을 누르면 바로 던지지 않고 슬로우 모션 조준 단계로 진입
     //   (병살 피벗은 빠르고 복잡한 연속 동작이라 기존 즉시 송구 유지 — 앉아서 송구·피벗과 충돌 없음)
-    if (S.preciseThrow && !pvThrow) { rttsAimBegin(base, play.stage === "caught", play.stage === "hold" && play.rttsHoldFrom === "ground"); return; }
+    if (rttsPreciseThrowEnabled() && !pvThrow) { rttsAimBegin(base, play.stage === "caught", play.stage === "hold" && play.rttsHoldFrom === "ground"); return; }
     rttsStartThrow(my, base, { fromAir: play.stage === "caught", ground: play.stage === "hold" && play.rttsHoldFrom === "ground", prebuffered: false, pivot: pvThrow });
     return;
   }  // 3차: 병살 피벗 — 피더가 2루로 던지는 동안 1루(등)를 미리 눌러 두면 포구 즉시 피벗 송구(선입력)
@@ -1174,26 +1181,58 @@ const PRECISE_THROW_TS = 0.16;           // 36차: ×0.19 → ×0.16 (조준 중
 const AIM_COMMIT_LOCK = 0.25;            // 43차: 정밀 송구 조준 진입 후 실시간 0.25초 — 실수 더블탭/연타로 바로 발사되지 않게
 // 39차: 조준 중 천천히 공을 빼서 백스윙·코킹·던지기 직전까지 — 실제 윈드업 0.42초를 ×0.16 슬로우 모션으로 재생(실시간 약 0.38/초), 릴리스 직전(0.64)에서 멈춘다
 const AIM_ARM_DUR = 0.42, AIM_ARM_CAP = 0.64;
+// ═════════════════════════════════════════════════════════════
+// 51차: 정밀(레이저) 송구 해금 규칙 — 단일 게이트 rttsPreciseThrowEnabled()
+//   · 커리어 고교(hs) · KBO(kbo): 무조건 잠김 → 일반 송구만(레이저·정밀 조준·슬로우 모션 0회). 훈련 불가.
+//   · 커리어 MLB(mlb) + 미해금: 잠김 → 훈련 탭 '정밀(레이저) 송구' 훈련 3회(preciseTrain 0→3 · 훈련 기회 -1/회)로 해금
+//   · 커리어 MLB + 해금(preciseUnlocked || preciseTrain >= 3): S.preciseThrow 토글대로 동작
+//   · 비커리어(!S.careerOn · '바로 한 판'): 기존 S.preciseThrow ON/OFF 토글 그대로(0-diff)
+//   · 저장값 S.preciseThrow 자체는 절대 덮어쓰지 않는다 — 잠김은 게이트로만 막아 MLB 해금 시 저장값 그대로 부활
+// ═════════════════════════════════════════════════════════════
+const PRECISE_TRAIN_NEED = 3;
+function rttsPreciseState() {
+  if (!(S.careerOn && S.career && S.career.league)) return { locked: false, league: "quick", train: PRECISE_TRAIN_NEED, need: PRECISE_TRAIN_NEED, unlocked: true, canTrain: false, why: "" };
+  const lg = S.career.league;
+  const train = clamp(Math.floor(Number(S.career.preciseTrain) || 0), 0, PRECISE_TRAIN_NEED);
+  const unlocked = !!(S.career.preciseUnlocked || train >= PRECISE_TRAIN_NEED);
+  if (lg !== "mlb") return { locked: true, league: lg, train: train, need: PRECISE_TRAIN_NEED, unlocked: false, canTrain: false, why: "MLB 승격 후 훈련으로 정밀 송구가 해금됩니다" };
+  if (!unlocked) return { locked: true, league: "mlb", train: train, need: PRECISE_TRAIN_NEED, unlocked: false, canTrain: true, why: "MLB 훈련 탭에서 정밀 송구를 해금하세요 (" + train + "/" + PRECISE_TRAIN_NEED + ")" };
+  return { locked: false, league: "mlb", train: PRECISE_TRAIN_NEED, need: PRECISE_TRAIN_NEED, unlocked: true, canTrain: false, why: "" };
+}
+function rttsPreciseThrowEnabled() {
+  const st = rttsPreciseState();
+  if (st.locked) return false;
+  return !!S.preciseThrow;
+}
 function preciseThrowLoad() {
   try { const v = localStorage.getItem(PRECISE_THROW_LS_KEY); S.preciseThrow = (v !== "0"); } catch (e) { S.preciseThrow = true; }
   preciseThrowSyncUI();
   return S.preciseThrow;
 }
+let _ptUiKey = "";
 function preciseThrowSyncUI() {
   if (typeof document === "undefined" || !document.querySelectorAll) return;
   const on = !!S.preciseThrow;
+  const st = rttsPreciseState();   // 51차: 커리어 고교·KBO·MLB 미해금이면 🔒 잠김 표시(토글 무시는 클릭 핸들러 + 게이트가 담당)
+  const key = (on ? "1" : "0") + "|" + (st.locked ? ("L:" + st.league + ":" + st.train) : "ok");
+  if (key === _ptUiKey) return;
+  _ptUiKey = key;
   document.querySelectorAll("#set-precise-throw button").forEach((b) => b.classList.toggle("active", (b.dataset.p === "1") === on));
   const tog = document.getElementById("rtts-precise-toggle");
-  if (tog) { tog.textContent = "🎯 정밀 송구 " + (on ? "ON" : "OFF"); tog.classList.toggle("off", !on); }
+  if (tog) {
+    if (st.locked) { tog.textContent = "🔒 정밀 송구 (MLB 훈련)"; tog.classList.add("off"); tog.classList.add("locked"); if (tog.setAttribute) tog.setAttribute("aria-disabled", "true"); }
+    else { tog.textContent = "🎯 정밀 송구 " + (on ? "ON" : "OFF"); tog.classList.toggle("off", !on); tog.classList.remove("locked"); if (tog.removeAttribute) tog.removeAttribute("aria-disabled"); }
+  }
 }
 function preciseThrowSet(on) {
   S.preciseThrow = !!on;
   try { localStorage.setItem(PRECISE_THROW_LS_KEY, S.preciseThrow ? "1" : "0"); } catch (e) {}
-  if (!S.preciseThrow && S.rttsAim) rttsAimCancel();
+  if (!rttsPreciseThrowEnabled() && S.rttsAim) rttsAimCancel();   // 51차: 꺼짐 또는 잠김 상태로 바뀌면 진행 중 조준 취소
   preciseThrowSyncUI();
   return S.preciseThrow;
 }
 function rttsAimBegin(base, fromAir, ground, extra) {
+  if (!rttsPreciseThrowEnabled()) return false;   // 51차: 정밀 송구 해금 게이트 — 모든 조준 진입 경로의 최종 관문
   const play = S.play; if (!play || play.ended) return false;
   const _dt = rttsDefenseTuning();
   const r0 = _dt.startR0 + Math.random() * (_dt.startR1 - _dt.startR0);   // 43차: 시작 조준점은 바깥 가장자리(무작위 방향 · 고교 0.92~1.08 · KBO 0.95~1.12 · MLB 0.98~1.14)

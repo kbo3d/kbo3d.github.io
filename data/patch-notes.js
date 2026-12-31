@@ -1,5 +1,5 @@
 /**
- * data/patch-notes.js — 패치노트 히스토리 데이터 (v0.1 ~ v0.47) + 타이틀 패치노트 모달(#pn-list) 렌더
+ * data/patch-notes.js — 패치노트 히스토리 데이터 (v0.1 ~ v0.48) + 타이틀 패치노트 모달(#pn-list) 렌더
  *   · PATCH_NOTES: 최신순 배열. 각 항목 { v, date, latest, newLabel, items[] } — items는 <li> 안에 들어가는 HTML.
  *   · 새 차수 추가: PATCH_NOTES 맨 앞에 항목을 넣고 이전 항목의 latest를 지운다.
  *   · index.html의 #patch-notes-modal > #pn-list 에 로드 직후 innerHTML로 그려진다.
@@ -8,7 +8,23 @@
 "use strict";
 const PATCH_NOTES = [
   {
-    v: "v0.47", date: "2026.12.31", latest: true, newLabel: "최신",
+    v: "v0.48", date: "2026.12.31", latest: true, newLabel: "최신",
+    items: [
+      "<b>⚾ 슬로우 모션 팔·다리 속도 동기화 + 정밀(레이저) 송구 MLB 훈련 해금 (51차 · v0.48)</b> — 유진님 <b>\"그 속도 느려질때 팔 다리 움직이는 속도도 느려졌으면 좋겠어\"</b> · <b>\"MLB가면 뭐 그 훈련기회 사용해서 풀 수 있게 바꾸자, 그 전까지는 레이저 송구 그런거 안하고 그냥 송구로만\"</b>. 두 가지를 한 번에 고쳤습니다.",
+      "<b>⏱ ① 슬로우 모션(정밀 송구 조준 ×0.16) — 팔·다리도 정확히 0.16배속으로</b> — 원인: <code>engine/game-loop.js</code> tick 이 <code>dt</code>(물리·시뮬레이션)만 <code>S.timeScale</code> 만큼 늘렸는데, 장면 동기화(<code>scene-sync.js</code> · <code>rtts-defense.js</code>)는 <b>원본 벽시계 <code>now</code>/<code>dt</code></b> 로 자세(숨쉬기·달리기 위상 <code>runPh</code>·크로스페이드·몸 회전)를 돌려 슬로우 중에도 1.0배속으로 펄떡였습니다.",
+      "<b>⚙ 애니메이션 시계 <code>S.animNow</code> · 누적 지연 <code>S.animLagMs</code> 신설</b> — tick 이 느려진 만큼 <code>S.animLagMs += (rawDt − dt)×1000</code> 을 쌓고, <code>syncEngine</code> 이 <b>애니메이션 시각 <code>aNow = now − animLagMs</code></b> 와 <b>애니메이션 dt <code>dtA = dt × timeScale</code></b> 를 만들어 모든 캐릭터 포즈 함수(야수·주자·투수·포수·타자·심판)에 전달합니다. <code>timeScale === 1</code> 이면 <code>aNow === now</code> · <code>dtA === dt</code> 로 <b>기존과 완전 동일(0-diff)</b>. 카메라·HUD·조준 레티클·2D FX(<code>syncAimZone</code>·<code>drawFxOverlay</code>·<code>fovKick</code>)는 벽시계 그대로라 조작 반응성은 그대로입니다. <code>syncFielders</code>/<code>syncCatcherAndUmp</code> 의 dt 최소 클램프는 평시 0.008 그대로, 슬로우(<code>timeScale&lt;1</code>)에서만 0.0005로 낮춰 측정 속도(<code>spdNow</code>)가 보폭·주기를 정확히 유지합니다.",
+      "<b>📊 실측(1프레임 각도 변화, 같은 애니메이션 위상끼리 비교 · 정상 1.0 대비)</b> — 달리는 야수 <b>0.161</b> · 달리는 주자 <b>0.159</b> · 포수 <b>0.160</b> · 투수 <b>0.160</b> · 송구 준비 중인 내야수 <b>0.160</b> (모두 목표 0.14~0.18 안 · before v0.47 은 1.00~1.55). 조준 중 <code>am.arm</code> 증가율 <b>0.381/s = 0.16/0.42 정확히 1회 곱</b>(이중 감속 0.0256 아님) · <code>S.animNow</code> 진행률 <b>0.160</b>. 평상시(<code>timeScale = 1</code>) 뜬공 110프레임 + 땅볼 90프레임 전 리그 팔다리 방향·위치 체크섬 before = after <b>완전 동일</b>.",
+      "<b>🔒 ② 정밀(레이저) 송구 — 커리어 고교·KBO는 잠김, MLB에서 훈련 기회로 해금</b> — 단일 게이트 <code>rttsPreciseThrowEnabled()</code>(<code>engine/rtts-defense.js</code>): <b>고교·KBO = 무조건 잠김</b>(일반 송구만 · 레이저 판정 0 · 슬로우 0 · 훈련 불가) · <b>MLB 미해금 = 잠김</b> → 훈련 탭 <b>정밀(레이저) 송구 훈련</b> <b>−1pt × 3회</b>(<code>preciseTrain 0→1→2→3</code>, 3회째 <code>preciseUnlocked: true</code>) · <b>MLB 해금 = 기존 ON/OFF 토글대로 동작</b> · <b>비커리어('바로 한 판') = 기존 토글 그대로 0-diff</b>. 저장값 <code>S.preciseThrow</code> 는 절대 지우지 않아 MLB 해금 시 그대로 살아납니다. 예약 송구·공중볼·땅볼·무릎 송구·기상 송구 등 모든 진입 경로(<code>rtts-defense.js</code> · <code>rtts-chance-highlight.js</code>)와 <code>rttsAimBegin</code>/<code>rttsBeginGetupPreciseAim</code> 최종 관문이 같은 게이트를 탑니다.",
+      "<b>🚫 레이저 연출 차단</b> — 정밀 조준을 타지 않으므로 <code>play.throwGrade</code>·<code>throwAcc</code> 가 null → <code>perfect</code> 레이저 구속 ×1.10 · '정확한 송구!' 콜아웃 · <code>preciseFx</code>/<code>preciseImpact</code> · <code>laser_throw</code> XP 는 <b>0회</b>. 커리어 훈련: <code>careerPreciseState/Train</code>(<code>ui/career-core.js</code>) · <code>preciseTrain</code>/<code>preciseUnlocked</code> 신규 세이브 필드(옛 세이브 0/false 자동 마이그레이션 · 슬롯별 독립 저장).",
+      "<b>🎨 커리어 UI</b> — 훈련 탭 <b>⚡ 특수 기술</b> 카드에 <b>🎯 정밀(레이저) 송구</b> 항목: 고교/KBO <code>🔒 정밀(레이저) 송구 · MLB 승격 후 훈련 가능</code>(버튼 비활성) · MLB 미해금 <code>정밀(레이저) 송구 훈련 0/3 ~ 2/3</code> + <b>🎯 훈련하기 (-1pt)</b> + 진행 핍 · MLB 해금 <code>🔥 정밀(레이저) 송구 해금 완료</code> 배지(투수 커리어는 별도 카드). RTTS HUD 토글 칩은 미해금 시 <b>🔒 정밀 송구 (MLB 훈련)</b> + 탭하면 안내 토스트(<code>MLB 승격 후 훈련으로 정밀 송구가 해금됩니다</code> / <code>MLB 훈련 탭에서 정밀 송구를 해금하세요 (n/3)</code>)만 뜨고 토글은 무시됩니다.",
+      "<b>📊 검증 (<code>tmp/task51/verify51.py</code>)</b> — 슬로우 모션 5종 관절 각속도 실측 + 이중 감속 0 + 평상시 0-diff + 커리어 hs/kbo 잠김(일반 송구 · throwGrade null · timeScale 1 · aim 0) + MLB 미해금 잠김 → 훈련 3회(trainPts 3→0 · 0→1→2→3) → 해금 → 정밀 송구 발동(aim · ×0.16 · 팔다리 0.16×) + 새로고침 후 유지 + 슬롯별 분리 + 비커리어 0-diff + 390px 캡처 검수.",
+      "<b>🔒 불변식</b> — 50차 점프·무릎 송구 · 48차 전광판 더티 · 47차 <code>AI_PITCH_ZONE_TUNE</code> · 46차 <code>aiBattedBall</code> · 45차 파울 추적/내야 뜬공 · 44차 <code>pComeR</code>/<code>pDiveR</code> · 43차 <code>AIM_COMMIT_LOCK 0.25</code>/포수 사인 · 42차 멀티 슬롯 · 33차 점프 스로우 팔꿈치(0.34~0.535m · 73°~140°) · 타자 폼 마크 3 · 투수 폼 <code>704b38e</code>. 추가 3D 메시·텍스처 <b>0건</b>. <code>verify17_fly.py</code> 0 FAIL · esprima 0 · <code>scope_check.py</code> unresolved 0 · pageerrors 0 · consoleErrors 0. 변경 파일 12개: <code>engine/game-loop.js</code> · <code>engine/gameplay-sim.js</code> · <code>engine/scene-sync.js</code> · <code>engine/rtts-defense.js</code> · <code>engine/rtts-chance-highlight.js</code> · <code>engine/test-hooks.js</code> · <code>ui/career-core.js</code> · <code>ui/career-hub.js</code> · <code>assets/styles.css</code> · <code>data/patch-notes.js</code> · <code>index.html</code> · <code>ARCHITECTURE.md</code>.",
+      "<b>백업 완료</b> — 기존 <b>v0.47-stable</b>(20b84df) 태그는 그대로 두었고, 작업 후 <b>/workspace/backups/baseball-3d_51st_stable</b> 에 통째로 백업했습니다. 커밋 + 태그 <b>v0.48-stable</b> · 미러 <code>/workspace/tmp/kbo3d_deploy</code> → <code>kbo3d/kbo3d.github.io</code> · 라이브 3곳(kbo3d.github.io · kbo-baseball-3d.vercel.app · ierem123.github.io/baseball-3d) SHA-256 일치 확인.",
+      "기존 기능 100% 보존(50차 수비 해금형 점프·무릎 송구 · 48차 전광판 · 47차 AI 볼넷률 · 46차 AI 타구 모델 · 45차 파울 추적 · 44차 투수 관여율 · 43차 연타 방지 · 42차 멀티 슬롯 · 33차 시그니처 폼 · 타자 폼 마크 3 · 투수 폼 704b38e · 60fps 최적화)."
+    ]
+  },
+  {
+    v: "v0.47", date: "2026.12.31", latest: false, newLabel: "",
     items: [
       "<b>⚾ 수비(fld) 스텟 해금형 특수 송구 — 점프 스로우 · 앉아서(무릎) 송구 (50차 · v0.47)</b> — 유진님 \"나중에 수비 스텟 많이 올라가면 사용되게 해줘\" · \"그 앉아서 송구도 동일하게 적용해줘\". 이제 커리어 내 선수의 <b>점프 스로우</b>와 <b>앉아서(무릎) 송구</b>는 둘 다 <b>수비(fld) 스텟</b>으로만 열립니다.",
       "<b>📊 해금 3단계 (점프·무릎 공용)</b> — <b>fld &lt; 75 잠김</b>: 점프 스로우 0% · 무릎 송구 잠금(다이빙·기상 뒤 <b>일어서서 기본기 송구</b>) · <b>75~84 해금 Lv.1</b> · <b>85~99 마스터 Lv.2</b>. 비커리어(<code>!S.careerOn</code>)·다른 AI 야수는 기존 리그 성향(고교 0.08 · KBO 0.18 · MLB 0.40)과 AI 앉은 채 송구 100% 그대로(0-diff).",

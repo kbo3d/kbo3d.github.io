@@ -615,7 +615,36 @@ function careerSpecialTrainHtml(c) {
   return `<div class="hub-card wide hb-special${t.tier > 0 ? " done" : ""}" id="hb-special-card">` +
     `<div class="hub-card-title"><span>⚡ 특수 기술 — 점프·무릎 송구</span><small>${t.badge}</small></div>` +
     `<div class="hbs-desc">${desc}</div>` +
-    `<div class="hbs-row"><span class="hbs-state s${t.tier}" id="hb-throw-state">수비 ${t.fld} · ${t.name}</span><span class="hbs-slots">수비 <b>75</b>+ 해금 · <b>85</b>+ 마스터</span></div></div>`;
+    `<div class="hbs-row"><span class="hbs-state s${t.tier}" id="hb-throw-state">수비 ${t.fld} · ${t.name}</span><span class="hbs-slots">수비 <b>75</b>+ 해금 · <b>85</b>+ 마스터</span></div>` +
+    careerPreciseTrainHtml(c) + `</div>`;   // 51차: 같은 특수 기술 카드 안에 정밀(레이저) 송구 항목 추가
+}
+// ── 51차: 정밀(레이저) 송구 항목 — 고교/KBO 잠김 · MLB 미해금 훈련(0/3~2/3 · -1pt) · MLB 해금 완료 배지 ──
+function careerPreciseTrainHtml(c) {
+  const p = (typeof careerPreciseState === "function") ? careerPreciseState(c) : null;
+  if (!p) return "";
+  const cls = p.unlocked ? "unlocked" : (p.canTrain ? "train" : "locked");
+  let st, btn;
+  if (p.unlocked) {
+    st = `<span class="hbs-prec-state ${cls}" id="hb-precise-state">🔥 정밀(레이저) 송구 해금 완료</span>`;
+    btn = `<span class="hbs-prec-done" id="hb-precise-done">해금 완료</span>`;
+  } else if (p.canTrain) {
+    const pts = careerTrainPts(c), can = pts >= CAREER_PRECISE_TRAIN_COST;
+    st = `<span class="hbs-prec-state ${cls}" id="hb-precise-state">정밀(레이저) 송구 훈련 <b id="hb-precise-train">${p.train}/${p.need}</b></span>`;
+    btn = `<button class="hb-special-btn" id="hb-precise-train-btn" data-precise-train="1" type="button"${can ? "" : " disabled"} title="${can ? "훈련 기회 1회를 써서 정밀 송구 해금 훈련을 진행합니다" : "훈련 기회가 없어요 — 핵심 경기를 뛰면 +1 충전돼요"}">${can ? "🎯 훈련하기 (-1pt)" : "훈련 기회 부족"}</button>`;
+  } else {
+    st = `<span class="hbs-prec-state ${cls}" id="hb-precise-state">🔒 정밀(레이저) 송구 · MLB 승격 후 훈련 가능</span>`;
+    btn = `<button class="hb-special-btn off" id="hb-precise-train-btn" type="button" disabled>🔒 잠김</button>`;
+  }
+  const pips = Array.from({ length: p.need }, function (_, i) { return `<i class="${i < p.train ? "on" : ""}"></i>`; }).join("");
+  return `<div class="hbs-precise ${cls}" id="hb-precise-row">` +
+    `<div class="hbs-prec-head"><span class="hbs-prec-title">🎯 정밀(레이저) 송구</span>${st}<span class="hbs-prec-pips" id="hb-precise-pips" aria-hidden="true">${pips}</span></div>` +
+    `<div class="hbs-prec-desc">정밀 조준(슬로우 모션 ×0.16)으로 베이스를 겨냥해 완벽 조준 시 레이저 송구. 고교·KBO에서는 잠겨 있고, <b>MLB에서 훈련 기회 -1pt × ${p.need}회</b>로 해금합니다. 해금 전에는 일반 송구만 나갑니다.</div>` +
+    `<div class="hbs-prec-act">${btn}</div></div>`;
+}
+function careerPreciseCardHtml(c) {
+  return `<div class="hub-card wide hb-special hb-special-precise" id="hb-precise-card">` +
+    `<div class="hub-card-title"><span>⚡ 특수 기술 — 정밀(레이저) 송구</span><small>MLB 훈련으로 해금</small></div>` +
+    careerPreciseTrainHtml(c) + `</div>`;
 }
 function careerHubTrainHtml(c) {
   const list = careerTrainingList(c.pos); const cur = careerTrainingKey(c);
@@ -643,7 +672,7 @@ function careerHubTrainHtml(c) {
     `<div class="hb-train-preview">${preview}</div>` +
     `<div class="hb-train-note">시즌 결산 등급 성장(S +5 ~ D +1 · F 핵심 −1)에 <b>훈련 보너스</b>가 더해져 실제 스텟에 반영됩니다. <b>특화 훈련</b>은 핵심 스텟 +2~+3. 선택은 자동 저장.<span class="htn-direct"><br><b>🏋️ 훈련 실행</b>은 훈련 기회 1회를 써서 <b>스텟 XP를 바로</b> 지급합니다(특화 주 +60 · 부 +35 · XP 100에서 스텟 +1, 상한 99/하한 30). 기회는 직접 뛴 핵심 경기 1판마다 <b class="htp-plus">+1</b> 충전(최대 5).</span></div>` +
     `<div class="hub-card-sub">등급별 기본 성장</div><div class="hb-grade-row"><span>S <b>+5</b></span><span>A <b>+4</b></span><span>B <b>+3</b></span><span>C <b>+2</b></span><span>D <b>+1</b></span><span>E <b>±0</b></span><span>F <b>−1</b></span></div>` +
-    `</div>` + (c.pos !== "P" ? careerSpecialTrainHtml(c) : "") + ((c.pos === "P") ? careerPitchUnlockHtml(c) : "");   // 29차: 투수는 새 구종 습득 카드 추가 · 50차: 야수는 점프·무릎 송구 해금 카드(fld 스텟 안내)
+    `</div>` + (c.pos !== "P" ? careerSpecialTrainHtml(c) : "") + ((c.pos === "P") ? (careerPitchUnlockHtml(c) + careerPreciseCardHtml(c)) : "");   // 29차: 투수는 새 구종 습득 카드 추가 · 50차: 야수는 점프·무릎 송구 해금 카드(fld 스텟 안내) · 51차: 정밀(레이저) 송구 훈련 항목
 }
 // ── 18차: 가을야구 브래킷 카드 (WC → 준PO → PO → KS) ──
 function careerPostseasonCardHtml(c) {
@@ -885,6 +914,7 @@ function renderCareerHub() {
   const tr = document.getElementById("hub-pane-train");
   if (tr) tr.querySelectorAll(".hb-train-opt").forEach(function (b) { b.addEventListener("click", function (e) { if (e && e.preventDefault) e.preventDefault(); careerSetTraining(b.dataset.train); }); });
   if (tr) tr.querySelectorAll(".hb-train-run").forEach(function (b) { b.addEventListener("click", function (e) { if (e && e.preventDefault) e.preventDefault(); if (b.disabled) return; const r = careerTrainExecute(b.dataset.run); if (r && r.ok && typeof playSound === "function") playSound("nice"); renderCareerHub(); }); });   // 25차: 집중 훈련 직접 실행 버튼
+  if (tr) tr.querySelectorAll("[data-precise-train]").forEach(function (b) { b.addEventListener("click", function (e) { if (e && e.preventDefault) e.preventDefault(); if (b.disabled) return; const r = careerPreciseTrain(career); if (r && r.ok && typeof playSound === "function") playSound(r.unlocked ? "nice" : "tick"); renderCareerHub(); }); });   // 51차: 정밀(레이저) 송구 해금 훈련 버튼(-1pt)
   if (tr) tr.querySelectorAll(".hba-btn").forEach(function (b) { b.addEventListener("click", function (e) { if (e && e.preventDefault) e.preventDefault(); if (b.disabled) return; const r = careerPitchUnlock(career, b.dataset.unlock); if (r && r.ok && typeof playSound === "function") playSound("nice"); renderCareerHub(); }); });   // 29차: 새 구종 습득 버튼
   const hp = document.getElementById("hub-club-list");
   if (hp) hp.querySelectorAll(".club-opt").forEach(function (b) { b.addEventListener("click", function (e) { if (e && e.preventDefault) e.preventDefault(); careerClubPickFromHub(b.dataset.club); }); });

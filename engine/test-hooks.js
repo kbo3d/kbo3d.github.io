@@ -643,3 +643,20 @@ if (window.__BB) {
     renderModal: function () { if (typeof renderCareerSlotsModal === "function") renderCareerSlotsModal(); return true; }
   };
 }
+
+// ── 51차 테스트 훅: 슬로우 모션 팔·다리 속도 동기화(animLagMs · animNow) · 정밀(레이저) 송구 해금 게이트 ──
+if (window.__BB) {
+  window.__BB.slow51 = {
+    lag: function () { return S.animLagMs || 0; },
+    animNow: function () { return S.animNow || 0; },
+    animClock: function (now) { return now - (S.animLagMs || 0); },
+    dtFloor: function () { return (typeof syncAnimDtFloor === "number") ? syncAnimDtFloor : null; },
+    preciseState: function () { return rttsPreciseState(); },
+    preciseEnabled: function () { return rttsPreciseThrowEnabled(); },
+    preciseUiKey: function () { return _ptUiKey; }
+  };
+  if (window.__BB.career) {
+    window.__BB.career.preciseState = function (c) { return careerPreciseState(c || career); };
+    window.__BB.career.preciseTrain = function (c) { return careerPreciseTrain(c || career); };
+  }
+}

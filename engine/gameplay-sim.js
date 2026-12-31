@@ -181,6 +181,8 @@ const S = {
   kFx: null,                // 22차: 삼진 팝 배지(K/ꓘ) { t0, dur, whiff, kind }
   pitchResult: null,        // 22차: 투구 직후 결과 배지 상태 { html, tone, t, until }
   timeScale: 1,             // 20차: 정밀 송구 슬로우 모션 게임 타임스케일(평시 1)
+  animLagMs: 0,             // 51차: 슬로우 모션 동안 쌓인 벽시계 지연(ms) — 애니메이션 시각 = now − animLagMs (팔·다리 속도 동기화)
+  animNow: 0,               // 51차: 스케일된 애니메이션 시각(ms) — syncEngine 이 매 프레임 갱신(자세 함수 now 로 전달)
   preciseThrow: true,       // 20차: 더쇼 스타일 정밀 송구 ON/OFF(localStorage baseball3d_v26_precise_throw)
   rttsAim: null,            // 20차: 정밀 송구 조준 상태 { base, t, dur, ax, ay, ... }
   aimCamK: 0,               // 21차: 정밀 송구 조준 중 카메라 미세 FOV 줌(0→1, 실시간)
@@ -513,7 +515,7 @@ function startMode(m) {
   S.gaugeT = 0; S.gaugeGrade = null; S.gaugeWf = 1;
   S.aiApproach = null;
   S.fatigueShown = false;
-  S.zoneMark = null; S.pitchMarks = []; S.pitchMarksPrev = []; S.rttsAim = null; S.aimCamK = 0; S.preciseFx = null; S.preciseImpact = null; S.timeScale = 1; S.shake = 0; S.hitStop = 0; hitStop = 0;
+  S.zoneMark = null; S.pitchMarks = []; S.pitchMarksPrev = []; S.rttsAim = null; S.aimCamK = 0; S.preciseFx = null; S.preciseImpact = null; S.timeScale = 1; S.animLagMs = 0; S.animNow = 0; S.shake = 0; S.hitStop = 0; hitStop = 0;
   S.catcherSign = null; S.pitchFx = null; S.kFx = null; S.pitchResult = null;
   if (typeof hidePitchResult === "function") hidePitchResult();
   S.batSwing = 0; S.batRecover = 0; S.pitchAnim = 0; S.throwAnim = 0; S.batterLeftBox = false;

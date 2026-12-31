@@ -11,6 +11,7 @@
 // Per-frame sync: drive every rig, ball, trail, particles & overlays from game state
 // ─────────────────────────────────────────────────────────────
 let engLastNow = 0;
+let syncAnimDtFloor = 0.008;   // 51차: syncFielders/syncCatcherAndUmp 의 dt 최소 클램프 — 평시 0.008(기존 그대로) · 슬로우 모션에선 ×timeScale 만큼 작아진 dtA 를 살리도록 0.0005
 let metricsState = { t0: -99, kmh: 0, launch: 0, show: false };
 // ── 22차: 투구 연출 공용 상수·스크래치 (구종별 PERFECT 트레일 색 · FX 투영 임시점) ──
 const PITCH_TRAIL_RGB = { four: [1.0, 0.95, 0.78], two: [0.86, 1.0, 0.86], slider: [0.30, 0.94, 1.0], curve: [0.36, 0.60, 1.0], change: [0.38, 1.0, 0.68], fork: [1.0, 0.74, 0.30] };
@@ -68,7 +69,7 @@ function syncFielders(now, dt) {
     const f = S.fielders[i], rig = RIGS.fielders[i];
     const ent = lineupEntry(fieldT, FIELDER_POS_NAMES[i]);
     if (rig.teamKey !== fieldT.key + ":" + ent.num + ":" + ent.name) dressRig(rig, fieldT, ent.num, ent.name);
-    const dtm = Math.max(0.008, dt || 0.016);
+    const dtm = Math.max(syncAnimDtFloor, dt || 0.016);
     const moveSpd = (f._px != null) ? Math.hypot(f.x - f._px, f.z - f._pz) / dtm : 0;
     f._px = f.x; f._pz = f.z;
     // 17차: 실제로 화면에 그려지는 루트 이동 속도(realSpeed) — f.x/f.z 차이·_coverFrom 글라이드·직접 보정까지 모두 반영한다.
@@ -595,7 +596,7 @@ function catSnapBlend(rig, w) {   // w=0 → _snapA, w=1 → _snapB
 }
 
 function syncCatcherAndUmp(now, dt) {    const pl = S.play;
-  const dtc = Math.max(0.008, dt || 0.016);
+  const dtc = Math.max(syncAnimDtFloor, dt || 0.016);
   const homePlay = !!(pl && pl.kind === "hit" && !pl.ended && (pl.throwTarget === 4 || pl.cutoffToHome || (pl.stage === "hold" && pl.throwTarget === 4)));
   const showCatcher = S.mode === "pitch" || S.mode === "rtts" || homePlay;
   const showUmp = S.mode === "pitch";
@@ -1474,11 +1475,20 @@ function syncEngine(now) {
   if (!engineOK) return;
   const dt = Math.min(0.05, Math.max(0.0001, (now - engLastNow) / 1000));
   engLastNow = now;
-  syncFielders(now, dt);
-  syncPitcher(now, dt);
-  syncCatcherAndUmp(now, dt);
-  syncBatter(now, dt);
-  syncRunners(now, dt);
+  // 51차: 슬로우 모션(S.timeScale < 1) 팔·다리 애니메이션 속도 동기화
+  //   · 애니메이션 시각 aNow(ms) = 벽시계 now − tick 이 누적한 지연(S.animLagMs) → timeScale=1 이면 aNow === now (0-diff)
+  //   · 애니메이션 dtA(s) = 벽시계 dt × timeScale → runPh·크로스페이드·방향 보간이 게임 속도와 같은 배율로 흐른다
+  //   · 카메라·HUD·조준 반응(FX 오버레이·syncAimZone·fovKick 등)은 기존 벽시계 dt/now 유지
+  const _tsA = (S.timeScale != null && S.timeScale > 0) ? S.timeScale : 1;
+  const dtA = (_tsA === 1) ? dt : dt * _tsA;
+  syncAnimDtFloor = (_tsA === 1) ? 0.008 : 0.0005;
+  const aNow = (_tsA === 1 && !(S.animLagMs > 0)) ? now : (now - (S.animLagMs || 0));
+  S.animNow = aNow;
+  syncFielders(aNow, dtA);
+  syncPitcher(aNow, dtA);
+  syncCatcherAndUmp(aNow, dtA);
+  syncBatter(aNow, dtA);
+  syncRunners(aNow, dtA);
   // re-attach the held ball to THIS frame's posed glove/hand (syncFielders / syncPitcher cached _gloveW/_handW above):
   // holdBallAtFielder in tick ran before the pose was updated, so without this the ball trails the glove/hand by one frame
   const _plGlue = S.play;
@@ -1486,7 +1496,7 @@ function syncEngine(now) {
     const _hfGlue = getDefender(_plGlue.holder);
     if (_hfGlue) placeHeldBall(_hfGlue, clamp(S.throwAnim, 0, 1));
   }
-  syncBallAndTrail(now, dt);
+  syncBallAndTrail(now, dtA);
   syncAimZone(now);   // 31차: 3D 정밀 송구 타깃 존
   syncParticles();
   updateFenceShake(dt);

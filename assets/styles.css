@@ -2354,6 +2354,25 @@ body.rtts-mode .rtts-toast {
 .hbs-state { font-size: 10px; font-weight: 900; padding: 2px 8px; border-radius: 999px; border: 1px solid rgba(148,163,184,0.4); color: #cfe3f3; background: rgba(255,255,255,0.06); white-space: nowrap; }
 .hbs-state.s1 { border-color: rgba(125,211,252,0.55); color: #bae6fd; background: rgba(56,189,248,0.12); }
 .hbs-state.s2 { border-color: rgba(255,209,102,0.65); color: #ffe6a6; background: rgba(255,209,102,0.14); }
+/* ── 51차: 정밀(레이저) 송구 훈련 항목 (특수 기술 카드 내부 섹션) · 잠김 RTTS 칩 ── */
+.hbs-precise { margin-top: 7px; padding: 6px 8px; border-radius: 10px; border: 1px solid rgba(148,163,184,0.35); background: rgba(255,255,255,0.05); display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.hbs-precise.train { border-color: rgba(125,211,252,0.55); background: rgba(56,189,248,0.10); }
+.hbs-precise.unlocked { border-color: rgba(255,209,102,0.65); background: rgba(255,209,102,0.12); box-shadow: 0 0 10px rgba(255,209,102,0.14); }
+.hbs-prec-head { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 6px; flex: 1 1 auto; min-width: 0; }
+.hbs-prec-title { font-size: 10px; font-weight: 900; color: #cfe3f3; white-space: nowrap; }
+.hbs-prec-state { font-size: 9.5px; font-weight: 900; padding: 2px 7px; border-radius: 999px; border: 1px solid rgba(148,163,184,0.4); color: #cfe3f3; background: rgba(255,255,255,0.06); white-space: nowrap; }
+.hbs-prec-state.train { border-color: rgba(125,211,252,0.55); color: #bae6fd; background: rgba(56,189,248,0.12); }
+.hbs-prec-state.unlocked { border-color: rgba(255,209,102,0.65); color: #ffe6a6; background: rgba(255,209,102,0.14); }
+.hbs-prec-state.locked { color: #9db3c8; }
+.hbs-prec-pips { display: inline-flex; gap: 3px; }
+.hbs-prec-pips i { width: 7px; height: 7px; border-radius: 50%; background: rgba(255,255,255,0.16); }
+.hbs-prec-pips i.on { background: linear-gradient(180deg, #7dd3fc, #38bdf8); box-shadow: 0 0 6px rgba(56,189,248,0.7); }
+.hbs-prec-desc { flex: 1 1 100%; font-size: 9px; font-weight: 700; color: #b9cde0; line-height: 1.4; word-break: keep-all; }
+.hbs-prec-desc b { color: #ffe6a6; }
+.hbs-prec-act { flex: 0 0 auto; }
+.hbs-prec-done { font-size: 9.5px; font-weight: 900; color: #ffe6a6; }
+.hbs-precise .hb-special-btn { min-height: 26px; font-size: 9.5px; padding: 0 8px; }
+.rtts-precise-chip.locked { border-color: rgba(148,163,184,0.4); background: rgba(148,163,184,0.12); color: #9db3c8; }
 
 /* ── 경기 후 인터뷰 (결과 카드) ── */
 .cr-interview { margin: 0 0 7px; padding: 7px 9px 8px; border-radius: 12px; border: 1px solid rgba(125,211,252,0.45); background: rgba(56,189,248,0.08); text-align: left; }

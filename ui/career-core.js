@@ -63,6 +63,9 @@ const CAREER_TRAIN_XP_MAIN = 60, CAREER_TRAIN_XP_SUB = 35;   // 특화 주 스�
 const CAREER_PITCH_ORDER = ["four", "two", "slider", "curve", "change", "fork"];
 const CAREER_PITCH_START_ARSENAL = ["four", "slider", "change"];
 const CAREER_PITCH_UNLOCK_COST = 2;   // 구종 1종 습득에 드는 훈련 기회(trainPts) — 훈련 1회 실행(-1회)의 두 배
+// ── 51차: 정밀(레이저) 송구 해금 — 커리어 고교·KBO는 잠김(훈련 불가) · MLB에서 훈련 기회 1회(-1pt)씩 3회(preciseTrain 0→3)로 해금 ──
+const CAREER_PRECISE_TRAIN_NEED = 3;
+const CAREER_PRECISE_TRAIN_COST = 1;
 
 
 function careerClub(id) {
@@ -98,6 +101,7 @@ function newCareer(name, pos, club) {
     kneelThrowUnlocked: false,   // 13차: 향후 커리어 훈련 '앉아서 송구' 해금 훅 (기본 false — 아직 해금 방법 없음, 기상 중 빠른 송구를 무릎 송구로 잇는 자리)
     // ── 18차: 특수 기술 훈련('앉아서 송구') 진행도·슬롯 · 인터뷰 인기/케미 · 우승 반지·가을야구 기록 ──
     skills: { kneelThrowUnlocked: false }, kneelThrowProg: 0, kneelTrainSessions: 1,
+    preciseTrain: 0, preciseUnlocked: false,   // 51차: 정밀(레이저) 송구 훈련 0→3 · 해금 — MLB에서만 훈련 가능(고교·KBO 잠김)
     popularity: 50, chemistry: 50, rings: [], postHistory: [], postStats: zeroCareerStats(), postseason: null, interviews: {},
     community: [], commFlags: [], standings: null, streak: { type: null, n: 0 }, lastGame: null,
     kboLeague: null, messages: [],   // 30차: KBO 연승·연패 분위기 기록(kboLeague.streaks) · 카톡/메시지 이벤트(messages)
@@ -209,6 +213,10 @@ function careerSanitize(c) {
   c.kneelThrowUnlocked = !!(c.kneelThrowUnlocked || c.skills.kneelThrowUnlocked || c.kneelThrowProg >= 100);
   c.skills.kneelThrowUnlocked = !!c.kneelThrowUnlocked;
   if (c.kneelThrowUnlocked) c.kneelThrowProg = 100;
+  // ── 51차 마이그레이션: 정밀(레이저) 송구 훈련 진행도(0~3) · 해금 — 옛 세이브는 기본 0/false
+  c.preciseTrain = clamp(Math.floor(Number(c.preciseTrain) || 0), 0, CAREER_PRECISE_TRAIN_NEED);
+  c.preciseUnlocked = !!(c.preciseUnlocked || c.preciseTrain >= CAREER_PRECISE_TRAIN_NEED);
+  if (c.preciseUnlocked) c.preciseTrain = CAREER_PRECISE_TRAIN_NEED;
   c.popularity = clamp(Math.floor(Number(c.popularity == null ? 50 : c.popularity) || 0), 0, 100);
   c.chemistry = clamp(Math.floor(Number(c.chemistry == null ? 50 : c.chemistry) || 0), 0, 100);
   if (!Array.isArray(c.rings)) c.rings = [];
@@ -1234,6 +1242,42 @@ function careerKneelTrain(c) {
   }
   saveCareer();
   return { ok: true, prog: c.kneelThrowProg, unlocked: unlocked, sessions: c.kneelTrainSessions, gain: k.gain };
+}
+
+// ── 51차: 정밀(레이저) 송구 훈련 — MLB에서만 훈련 가능(고교·KBO 잠김 · MLB 미해금 잠김 · 3회 훈련으로 해금) ──
+function careerPreciseState(c) {
+  c = c || career;
+  const need = CAREER_PRECISE_TRAIN_NEED;
+  if (!c) return { league: null, train: 0, need: need, unlocked: false, canTrain: false, locked: true, reason: "커리어 없음", pct: 0 };
+  const lg = c.league;
+  const train = clamp(Math.floor(Number(c.preciseTrain) || 0), 0, need);
+  const unlocked = !!(c.preciseUnlocked || train >= need);
+  const mlb = lg === "mlb";
+  const canTrain = mlb && !unlocked;
+  const pct = unlocked ? 100 : Math.round((train / need) * 100);
+  let reason = "";
+  if (lg === "hs") reason = "MLB 승격 후 훈련 가능 — 고교에서는 정밀(레이저) 송구가 잠겨 있습니다";
+  else if (lg === "kbo") reason = "MLB 승격 후 훈련 가능 — KBO에서는 정밀(레이저) 송구가 잠겨 있습니다";
+  else if (mlb && !unlocked) reason = "MLB 훈련 탭에서 정밀(레이저) 송구를 해금하세요 (" + train + "/" + need + ")";
+  return { league: lg || null, train: unlocked ? need : train, need: need, unlocked: unlocked, mlb: mlb, canTrain: canTrain, locked: !(mlb && unlocked), reason: reason, pct: pct };
+}
+function careerPreciseTrain(c) {
+  c = c || career; if (!c) return { ok: false, reason: "커리어 없음" };
+  const st = careerPreciseState(c);
+  if (st.unlocked) return { ok: false, reason: "이미 해금한 특수 기술", unlocked: true, train: st.train, need: st.need, pts: careerTrainPts(c) };
+  if (!st.mlb) return { ok: false, reason: "MLB 승격 후 훈련 가능", locked: true, league: st.league, train: st.train, need: st.need, pts: careerTrainPts(c) };
+  const pts = careerTrainPts(c);
+  if (pts < CAREER_PRECISE_TRAIN_COST) return { ok: false, reason: "훈련 기회가 없어요 — 다음 핵심 경기를 뛰면 +1 충전돼요", train: st.train, need: st.need, pts: 0 };
+  c.trainPts = pts - CAREER_PRECISE_TRAIN_COST;
+  c.preciseTrain = clamp(st.train + 1, 0, st.need);
+  let unlocked = false;
+  if (c.preciseTrain >= st.need) {
+    c.preciseTrain = st.need; c.preciseUnlocked = true; unlocked = true;
+    if (!Array.isArray(c.badges)) c.badges = [];
+    if (c.badges.indexOf("정밀 송구 해금") < 0) c.badges.push("정밀 송구 해금");
+  }
+  if (typeof saveCareer === "function") saveCareer();
+  return { ok: true, train: c.preciseTrain, need: st.need, unlocked: unlocked, pts: c.trainPts, cost: CAREER_PRECISE_TRAIN_COST };
 }
 
 // ── 18차: 경기 후 짧은 인터뷰 선택지 (3지선다 → 인기·팀 케미·커뮤니티 여론 반응) ──

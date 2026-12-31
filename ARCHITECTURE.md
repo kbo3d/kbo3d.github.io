@@ -1773,3 +1773,53 @@ CSS 2건 (HTML/JS 어디에도 등장하지 않는 셀렉터): `.dock-top`(1줄)
 - 총 **87 PASS · 0 FAIL** (static 29 · jump_fld 26 · kneel_fld 18 · ui 13 · regress 1).
 - **불변식**: 33차 점프 스로우 팔꿈치 교정(0.34~0.535m · 73°~140°) · 48차 전광판 더티 · 47차 `AI_PITCH_ZONE_TUNE` · 46차 `aiBattedBall` · 45차 `FOUL_CHASE_REACT 0.36`·`carryBat` · 44차 `pComeR`/`pDiveR` · 43차 `AIM_COMMIT_LOCK 0.25` · 42차 멀티 슬롯 · `releaseAiPitch` 0-diff — 전부 무변경. `verify17_fly.py` 0 FAIL · esprima 0 · `scope_check.py` unresolved 0 · pageerrors 0 · consoleErrors 0.
 - 커밋 + 태그 `v0.47-stable` · 백업 `/workspace/backups/baseball-3d_50th_stable` · 미러 `/workspace/tmp/kbo3d_deploy` → `kbo3d/kbo3d.github.io` · 라이브 3곳 HTTP 200 · 변경 파일 SHA-256 일치.
+
+---
+
+## 39. 51차 — 슬로우 모션 팔·다리 속도 동기화 + 정밀(레이저) 송구 MLB 훈련 해금 (v0.48)
+
+> 유진님: **"그 속도 느려질때 팔 다리 움직이는 속도도 느려졌으면 좋겠어"** · **"MLB가면 뭐 그 훈련기회 사용해서 풀 수 있게 바꾸자, 그 전까지는 레이저 송구 그런거 안하고 그냥 송구로만"**
+> 변경 파일 12개: `engine/game-loop.js` · `engine/gameplay-sim.js` · `engine/scene-sync.js` · `engine/rtts-defense.js` · `engine/rtts-chance-highlight.js` · `engine/test-hooks.js` · `ui/career-core.js` · `ui/career-hub.js` · `assets/styles.css` · `data/patch-notes.js` · `index.html` · `ARCHITECTURE.md` — 새 3D 메시·텍스처 0.
+
+### 1) 슬로우 모션 팔·다리 속도 동기화 — 애니메이션 시계 `S.animNow` / 누적 지연 `S.animLagMs`
+
+- **원인**: `engine/game-loop.js` `tick()` 은 `dt = dt * S.timeScale` 로 물리·시뮬레이션만 ×0.16으로 늘렸지만, `syncEngine(now)` 은 벽시계 rAF `now` 와 `(now − engLastNow)` 로 자세를 만들었다. 그래서 `poses-anim.js` 의 `T = opts.now`(유휴·레디 숨쉬기, `wait_catch` 흔들림, `runPhase == null` 기본 위상)와 `scene-sync.js`/`rtts-defense.js` 의 `runPh += dt*freq`·크로스페이드·방향 보간·`poseCrouch` 숨쉬기가 슬로우 중에도 1.0배속으로 펄떡였다.
+- **`engine/game-loop.js` `tick()`**: `_ts !== 1` 이면 `dt *= _ts` 와 함께 `S.animLagMs += (_rawDt − dt) * 1000` (ms). `_ts === 1` 이면 아무 일도 없다(0-diff).
+- **`engine/gameplay-sim.js`**: `S.animLagMs: 0` · `S.animNow: 0` 신설. `startMode` 리셋 블록에서 `S.animLagMs = 0; S.animNow = 0;`.
+- **`engine/scene-sync.js` `syncEngine(now)`**:
+  - `dtA = (_tsA === 1) ? dt : dt * _tsA` · `aNow = (_tsA === 1 && !(S.animLagMs > 0)) ? now : now − S.animLagMs` · `S.animNow = aNow`.
+  - `syncFielders(aNow, dtA)` · `syncPitcher(aNow, dtA)` · `syncCatcherAndUmp(aNow, dtA)` · `syncBatter(aNow, dtA)` · `syncRunners(aNow, dtA)` · `syncBallAndTrail(now, dtA)`(공 스핀 시각만) — 캐릭터 자세·달리기 위상·크로스페이드·몸 회전은 전부 `aNow`/`dtA` 로 통일.
+  - `syncAimZone(now)` · `syncOverlays(now, dt)` · `drawFxOverlay(now)` · `fovKick`/`camPunch` · `updateCamera(S.rttsAim ? _rawDt : dt)` — HUD·조준 레티클·카메라 등 반응성 영역은 벽시계 그대로.
+  - `syncAnimDtFloor` — 기존 `Math.max(0.008, dt)` 최소 클램프가 ×0.16 의 `dtA`(60fps 0.00267)를 덮어 속도 측정(`spdNow`)이 3분의 1로 낮아지던 것 방지: 평시 0.008(기존 그대로) · `_tsA < 1` 일 때만 0.0005.
+  - 슬로우 중 이중 감속 0: `rttsAimTick` 의 `am.arm += rawDt * PRECISE_THROW_TS / AIM_ARM_DUR`(0.16/0.42 = 0.381/s)는 기존 그대로 — 조준 중 송구 준비 포즈는 `opts.arm` 만으로 구동되므로 추가 곱셈 없음. 기상 중 정밀 송구(fromGetup)의 기상은 30차 설계대로 실시간(rawDt) 유지.
+
+| 실측 (1프레임 관절 방향각 변화 · 같은 애니메이션 위상 · normal 대비 slow 비율) | 달리는 야수 | 달리는 주자 | 포수 | 투수 | 송구 준비 중인 내야수 |
+|---|---|---|---|---|---|
+| before v0.47 | 1.55 | 1.00 | 1.00 | 1.00 | 0.160 |
+| **after v0.48** | **0.161** | **0.159** | **0.160** | **0.160** | **0.160** |
+
+### 2) 정밀(레이저) 송구 해금 — MLB 훈련 (커리어 전용 게이트)
+
+- **단일 게이트(`engine/rtts-defense.js`)**: `PRECISE_TRAIN_NEED = 3` · `rttsPreciseState()` → `{ locked, league, train, need, unlocked, canTrain, why }` · **`rttsPreciseThrowEnabled()`**.
+
+| 상태 | 정밀 송구 | 근거 |
+|---|---|---|
+| 비커리어 `!S.careerOn` ('바로 한 판') | `S.preciseThrow` ON/OFF 토글 그대로 (0-diff) | `rttsPreciseState().locked = false` |
+| 커리어 고교(`hs`) · KBO(`kbo`) | **잠김** — 일반 송구만 · 레이저 0 · 슬로우 0 · 훈련 불가 | `locked: true, canTrain: false` |
+| 커리어 MLB 미해금 (`preciseTrain < 3 && !preciseUnlocked`) | **잠김** — 훈련 탭에서 −1pt × 3회 | `canTrain: true` |
+| 커리어 MLB 해금 (`preciseUnlocked \|\| preciseTrain >= 3`) | `S.preciseThrow` 토글대로 동작 | `locked: false` |
+
+- **진입 경로 전수**: `rttsOnAirCatch`(공중 예약·기상 중) · `rttsOnGroundPick`(땅볼 예약·기상 중) · `rttsBeginKneelThrow` · `rttsBeginGetupPreciseAim` · `rttsThrowInput`(즉시 송구) · `rttsFinishGetup`(기상 후 예약, `rtts-chance-highlight.js`) → 모두 `rttsPreciseThrowEnabled()`. 최종 관문으로 `rttsAimBegin` · `rttsBeginGetupPreciseAim` 첫 줄에서도 같은 게이트를 검사.
+- **저장값 불변**: `S.preciseThrow`(localStorage `baseball3d_v26_precise_throw`)는 절대 덮어쓰지 않는다 — 커리어 잠김은 게이트로만 막고 MLB 해금 시 저장값 그대로 부활. `preciseThrowSet` 은 `!rttsPreciseThrowEnabled() && S.rttsAim` 이면 진행 중 조준 취소.
+- **레이저 연출 0**: 조준을 타지 않으므로 `play.throwGrade`/`throwAcc` 는 null → `fielding-play.js` 의 `throwGrade === "perfect"`(구속 ×1.10 · '정확한 송구!' 콜아웃 · `laser_throw` XP) · `preciseFx`/`preciseImpact` · 악송구 분기 모두 0회.
+- **세이브 필드(`ui/career-core.js`)**: `newCareer` 에 `preciseTrain: 0, preciseUnlocked: false` · `careerSanitize` 마이그레이션(옛 세이브 0/false, 3 이상이면 자동 해금) · `CAREER_PRECISE_TRAIN_NEED = 3` · `CAREER_PRECISE_TRAIN_COST = 1` · `careerPreciseState(c)` · `careerPreciseTrain(c)` — MLB만 −1pt, 3회째 `preciseUnlocked: true` + 배지 '정밀 송구 해금'. 슬롯(42차) 은 커리어 JSON 전체를 저장하므로 슬롯별 독립.
+- **UI (`ui/career-hub.js` · `assets/styles.css`)**: 훈련 탭 ⚡ 특수 기술 카드 안 `#hb-precise-row` — `🔒 정밀(레이저) 송구 · MLB 승격 후 훈련 가능`(비활성 `🔒 잠김`) / `정밀(레이저) 송구 훈련 n/3` + 진행 핍 + `🎯 훈련하기 (-1pt)`(`#hb-precise-train-btn`, `data-precise-train`) / `🔥 정밀(레이저) 송구 해금 완료`. 투수 커리어는 별도 `#hb-precise-card`. RTTS HUD 칩 `#rtts-precise-toggle` 은 `preciseThrowSyncUI()` 가 잠김 시 `🔒 정밀 송구 (MLB 훈련)` + `.locked` 로 표시하고, 클릭하면 `rttsPreciseState().why` 안내 토스트만(토글 무시). `_ptUiKey` 캐시로 변경 시에만 DOM 기록(매 프레임 호출은 `syncRttsDefChip` 경유).
+- **테스트 훅(`engine/test-hooks.js`)**: `__BB.slow51` `{ lag, animNow, animClock, dtFloor, preciseState, preciseEnabled, preciseUiKey }` · `__BB.career.preciseState/preciseTrain`.
+
+### 3) 검증 (`tmp/task51/verify51.py`)
+
+- **slow_sync**: 위 표 5종(달리는 야수·달리는 주자·포수·투수·송구 준비 중 내야수) 각속도 비율 0.14~0.18 · before 대비 개선 · `S.animNow` 진행률 0.160 · `am.arm` 0.381/s(= 0.16/0.42, 이중 감속 0) · 평시(ts=1) 뜬공 110프레임 + 땅볼 90프레임 체크섬 before = after 완전 동일.
+- **gate**: 커리어 hs·kbo 잠김(일반 송구 · aim null · timeScale 1 · throwGrade null · preciseFx 없음) · MLB 미해금(0/3·1/3) 잠김 → 훈련 3회(trainPts 3→2→1→0 · preciseTrain 0→1→2→3) → 해금 → aim 진입 · ×0.16 · 팔다리 0.16× · 비커리어 토글 0-diff(before 와 동일).
+- **save_ui**: 새로고침 후 해금 유지 · 슬롯별 분리(슬롯 A MLB 해금 / 슬롯 B 고교 잠김) · 허브 카드 텍스트 5상태 · HUD 칩 잠김/해금 · 390×844 캡처 · 패치노트 v0.48.
+- **불변식**: 50차 fld 해금형 점프·무릎 송구 · 48차 전광판 더티 · 47차 `AI_PITCH_ZONE_TUNE` · 46차 `aiBattedBall` · 45차 `FOUL_CHASE_REACT 0.36`·`carryBat` · 44차 `pComeR`/`pDiveR` · 43차 `AIM_COMMIT_LOCK 0.25` · 42차 멀티 슬롯 · 33차 점프 팔꿈치(0.34~0.535m · 73°~140°) · `verify17_fly.py` 0 FAIL · esprima 0 · `scope_check.py` unresolved 0 · pageerrors 0 · consoleErrors 0.
+- 커밋 + 태그 `v0.48-stable` · 백업 `/workspace/backups/baseball-3d_51st_stable` · 미러 `/workspace/tmp/kbo3d_deploy` → `kbo3d/kbo3d.github.io` · 라이브 3곳 HTTP 200 · 변경 파일 SHA-256 일치.
