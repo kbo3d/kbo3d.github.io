@@ -1,5 +1,5 @@
 /**
- * data/patch-notes.js — 패치노트 히스토리 데이터 (v0.1 ~ v0.55) + 타이틀 패치노트 모달(#pn-list) 렌더
+ * data/patch-notes.js — 패치노트 히스토리 데이터 (v0.1 ~ v0.56) + 타이틀 패치노트 모달(#pn-list) 렌더
  *   · PATCH_NOTES: 최신순 배열. 각 항목 { v, date, latest, newLabel, items[] } — items는 <li> 안에 들어가는 HTML.
  *   · 새 차수 추가: PATCH_NOTES 맨 앞에 항목을 넣고 이전 항목의 latest를 지운다.
  *   · index.html의 #patch-notes-modal > #pn-list 에 로드 직후 innerHTML로 그려진다.
@@ -8,7 +8,21 @@
 "use strict";
 const PATCH_NOTES = [
   {
-    v: "v0.55", date: "2027.01.01", latest: true, newLabel: "최신",
+    v: "v0.56", date: "2027.01.01", latest: true, newLabel: "최신",
+    items: [
+      "<b>🎞️ 59차(v0.56) — 선수 움직임 자연화 1라운드: 송구 모션 C1(PCHIP) 보간 + 중간 키프레임 보강(야수·포수·주자)</b> — 사용자 원문 \"한번 밤새 애들 움직임에 프레임 추가해볼래? 다 자연스러워지게\" · 추가 지시 \"특히 송구에 집중해서 해봐\". 새 3D 메시·머티리얼·드로우콜 <b>0 추가</b>(순수 보간 곡선·키프레임만).",
+      "<b>① 보간 엔진 — 키마다 멈칫하던 kf() → PCHIP(kfS) C1 연속 + 릴리스 가드</b> — <code>engine/poses-anim.js</code>. 기존 <code>kf()</code> 는 키 구간마다 smoothstep(양끝 기울기 0)이라 빠른 동작에서 키마다 <b>감속→재가속('멈칫')</b> 이 생겼습니다. 송구 계열(<code>throw</code>·<code>ground_throw</code>·<code>throwSpecialPose</code>·<code>throw_seated</code>)의 비-가드 채널을 <code>kfS()</code>(단조 3차 에르미트, 키를 관통)로 교체하고, 판정·물리에 쓰이는 <b>릴리스 프레임 손 위치</b>를 만드는 채널만 전용 가드 <code>kfG/kfGs/kfGu</code> 로 보간했습니다 — <code>p ≤ 0.50</code> kfS → <code>0.50~0.74</code> smooth 블렌드 → <b><code>0.74 ≤ p &lt; 1.00</code> 기존 kf 와 비트 단위 동일</b> → <code>p ≥ 1.00</code>(릴리스 뒤) kfS. 최악 조건(dt 상한 0.05s × 최단 윈드업 ≈0.20s)에서도 릴리스 직전 프레임 진행도 ≥ 0.753 → <b>releaseThrow 의 dist·tt·발사각 0-diff</b>.",
+      "<b>② 송구 팔 궤적 — cock 가슴→어깨 뒤 스윙을 '호(arc)'로 분산 + 팔꿈치 폴(eHintR) 특이점 제거</b> — 인필드 3/4: 0.16~0.34 사이 0.53m 직선 스윕을 반경이 거의 일정한 slerp 호 키(0.22·0.28)로 나누고 시작을 0.10 부터 이지인. 아웃필드 오버핸드 0.14~0.30(0.193·0.247 키), 숏암 0.24~0.36(0.30 키), 사이드암 0.16~0.30(0.23 키), 점프 스로우 0.22~0.36(0.29 키)도 같은 방식. 인필드/오버핸드 <code>eHintR</code> 은 팔 방향과 거의 평행(정렬 sin 0.22~0.27)하던 구간을 팔을 따라 도는 폴 키(0.12·0.20·0.27·0.36·0.48·0.60)로 재설계 → 정렬 sin <b>0.81~0.93</b>.",
+      "<b>③ ground_throw(땅볼 줍기→스텝→송구)</b> — 왼발 착지가 0.76→0.80(약 1프레임)에 내려꽂히던 것을 <b>0.73→0.77→0.81→0.86</b> 3~4프레임 체중 이동으로 분산(오른발 스텝·<code>footPitchL</code>·<code>hintL</code> 무릎 폴 회전도 분산). 점프 스로우(땅볼)는 뜬 구간에 다리를 살짝 더 접어(<code>footL +0.18→+0.26</code>) 무릎이 완전 신전 경계(0.889m)를 넘나들며 튀던 것 제거. toss/flip 은 <code>kfGu(u)</code> 가드.",
+      "<b>④ throwSpecialPose(언더핸드 토스·글러브 플립) · throw_seated(앉아서 송구)</b> — 토스 왼손(글러브)이 가슴 앞→등 뒤로 0.14~0.50 에 꺾여 가던 것을 slerp 호 키(0.23·0.32·0.41)로, 플립 글러브 손도 0.18~0.36 에 중간 키(0.27). 앉아서 송구는 sp=0(다이빙 스키드 끝)에서 시작 기울기를 낮추는 이지인 키(0.014) + 몸을 일으키며 공을 모으는 0.08~0.16 구간 손을 몸쪽으로 당겨 팔이 완전 신전 클램프 경계를 넘지 않게 조정(0.12 키 추가, 0.16·0.34 키 조정). 포수 도루 저지 송구는 같은 인필드 3/4 송구를 씁니다.",
+      "<b>⑤ 포수 도루 저지 송구 전환부 1프레임 스냅 제거</b> — <code>engine/rtts-chance-highlight.js</code> <code>rttsStealCatcherPose</code>: 릴리스 순간 <code>armVal</code> 이 곧바로 1.35(팔로우스루 끝)로 튀었다가 0.34초 동안 1.0 으로 되감기던 것을 <b>1.0 → 1.35 정방향 팔로우스루</b>로 수정(첫 프레임 0.483m 스냅 → 0.000). <code>engine/scene-sync.js</code>: 도루 윈드업 첫 0.15초 동안 직전 크라우치 자세에서 가슴 gather 로 <b>cross-fade</b>(진입 첫 프레임 0.528m → 0.133m), 송구 종료 뒤 크라우치 복귀도 0.18초 cross-fade(0.731m → 0.074m). 시각 전용 — 판정·타이밍 불변.",
+      "<b>🔬 검증 수치 — 프레임 간 최대 저크(관절각·관절위치 3차 차분, 60fps · <code>tmp/task59/probe59.py</code> before→after)</b> — 인필드 3/4(0.44s) elbowR <b>107,745 → 33,649 (−69%)</b> · 포수 도루 저지 elbowR 81,538 → handR 27,979 (−66%) · 인필드 퀵(0.26s) 89,797 → 51,333 (−43%) · 아웃필드 오버핸드 kneeL 117,972 → 92,639(−21%) · 러닝 kneeL 81,019 → 45,729(−44%) · 숏암 elbowR 63,709 → 44,826(−30%) · 사이드암 38,395 → 32,331(−16%) · 점프 63,368 → 56,911(−10%) · 플립 elbowL 132,174 → 76,744(−42%) · 토스 117,238 → 98,534(−16%) · 땅볼 fast 3/4 kneeL 94,905 → 65,581(−31%) · 땅볼 slow 70,475 → 59,132(−16%) · 땅볼 외야 124,728 → 65,581(−47%) · 땅볼 점프 110,186 → 80,704(−27%) · 앉아서 송구 kneeL 136,454 → elbowR 88,604(−35%). 땅볼 사이드암은 릴리스 가드 구역 값 그대로(107,039 = before 동일, 0-diff). <b>비송구 포즈(dive·tag_slide·slide·run·포수 toss)는 모든 채널 완전 동일</b>.",
+      "<b>🔒 0-diff 검증</b> — 가드 구간 <code>p∈[0.74,1.0)</code> 손 좌표 0.001 간격 스윕 before/after 완전 동일 · 전체 경기 3종(바로 한 판 타격 15,599틱 · 커리어 SS 2,823틱 · 커리어 P 7,862틱, 시드 고정) <b>최종 스코어·아웃·이닝·플레이 상태 전이 trace 100% 동일</b> + <code>releaseThrow</code> 기록 24건(오버핸드·숏암·3/4·사이드암·토스)의 <b>릴리스 위치·속도 벡터 비트 단위 동일</b> · 타격 <code>batterPoseAt(0.42)</code>·투구 <code>posePitcher(0.80)</code>·<code>pitcherReleaseHand</code> 동일 · <code>verify17_fly.py</code> 0 FAIL · esprima 0 · pageerrors 0 · consoleErrors 0 · 실명 0건 · <code>new THREE.</code> 추가 0.",
+      "<b>백업 완료</b> — 기존 <b>v0.55-stable</b>(f5ac6c7) 태그는 그대로 두었고, 작업 후 <b>/workspace/backups/baseball-3d_59th_stable</b> 에 통째로 백업했습니다. 커밋 + 태그 <b>v0.56-stable</b> · 미러 <code>/workspace/tmp/kbo3d_deploy</code> → <code>kbo3d/kbo3d.github.io</code> · 라이브 3곳(kbo3d.github.io · kbo-baseball-3d.vercel.app · ierem123.github.io/baseball-3d) HTTP 200 · SHA-256 일치 확인."
+    ]
+  },
+  {
+    v: "v0.55", date: "2027.01.01", latest: false, newLabel: "",
     items: [
       "<b>⚾ 58차(v0.55) — 내야(SS·2B·3B·1B) 플라이 아웃 빈도 추가 대폭 축소</b> — 사용자 \"유격수 같은 위치에서 플라잉 아웃 나오는 빈도 더 줄여 겁나 재미없네\".",
       "<b>① <code>rttsRollChance</code> SS·2B·3B — texas 6% → 2%</b> — <code>engine/rtts-chance-highlight.js</code>. 아슬아슬한 내야 플라이(texas)를 <b>6% → 2%</b>(<code>r &lt; 0.02</code>)로 다시 절반 이하로 줄이고, 빠진 4%는 땅볼·강습·병살/피벗으로 흡수했습니다. 새 분포: texas <b>2%</b> · 피벗 9%(<code>r &lt; 0.11</code>) · 병살 9%(<code>r &lt; 0.20</code>, 1루 주자 + 0/1사일 때만 — 조건이 아니면 땅볼) · 땅볼 <b>50%</b>(<code>r &lt; 0.70</code>, 43%→50%) · 강습/하드 원바운드 16%(<code>r &lt; 0.86</code>) · 직선타 14%(<code>r &lt; 1.00</code>) · 팝플라이 0%. <b>texas + 팝플라이 합계 6% → 2%</b>.",

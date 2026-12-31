@@ -689,12 +689,33 @@ function syncCatcherAndUmp(now, dt) {    const pl = S.play;
         poseCrouch(cat, "catcher", { now: now, dt: dt, mitt: S.mitt, aim: aimTgt, toss: tossP, foulT: foulOn ? pl.t : null, foulSide: foulOn ? (pl.spray >= 0 ? 1 : -1) : 0, watchYaw: foulWatchYaw });
         catSnap(cat, cat._snapB);
         catSnapBlend(cat, 1 - hpW);
-      } else if (S.mode === "rtts" && rttsStealCatcherPose(now, dtc, cat)) {
+      } else if (S.mode === "rtts" && S.rttsSteal && (S.rttsSteal.phase === "windup" || S.rttsSteal.phase === "throw" || S.rttsSteal.phase === "after") && rttsStealCatcherPose(now, dtc, cat)) {
         // 포수(내 선수) 도루 저지 송구 포즈 — rttsStealCatcherPose가 cat을 직접 구동
+        // 59차: 진입 1프레임 스냅 제거 — 도루 윈드업 첫 0.15초(anim 0→0.30) 동안 직전 크라우치 자세에서 가슴 gather 로 cross-fade (시각 전용)
+        const stS = S.rttsSteal;
+        const eIn = stS.phase === "windup" ? smooth(0, 0.30, stS.anim) : 1;
+        catSnapInit(cat);
+        if (eIn < 1) {
+          cat.root.position.set(0, 0, CATCHER_Z); cat.root.rotation.set(0, 0, 0);
+          poseCrouch(cat, "catcher", { now: now, dt: dt });
+          catSnap(cat, cat._snapA);
+          rttsStealCatcherPose(now, dtc, cat);
+          catSnap(cat, cat._snapB);
+          catSnapBlend(cat, eIn);
+        }
+        cat._wasSteal = true;
       } else {
+        // 59차: 도루 저지 송구 종료(phase after → S.rttsSteal 해제) 뒤 크라우치로 1프레임에 돌아가던 스냅 — 직전 송구 자세에서 0.18초 cross-fade (시각 전용)
+        if (cat._wasSteal) { catSnapInit(cat); catSnap(cat, cat._snapA); cat._stealExitT = 0; cat._wasSteal = false; }
         cat.root.position.set(0, 0, CATCHER_Z);
         cat.root.rotation.set(0, 0, 0);
         poseCrouch(cat, "catcher", { now: now, dt: dt, mitt: S.mitt, aim: aimTgt, toss: tossP, foulT: foulOn ? pl.t : null, foulSide: foulOn ? (pl.spray >= 0 ? 1 : -1) : 0, watchYaw: foulWatchYaw });
+        if (cat._stealExitT != null) {
+          cat._stealExitT += dtc;
+          const kw = clamp(cat._stealExitT / 0.18, 0, 1);
+          if (kw >= 1) cat._stealExitT = null;
+          else { catSnap(cat, cat._snapB); catSnapBlend(cat, kw * kw * (3 - 2 * kw)); }
+        }
       }
       if (cat.handLocalL) { rigWorld(cat, cat.handLocalL[0], cat.handLocalL[1], cat.handLocalL[2], _V7); cat._gloveW = { x: _V7.x, y: _V7.y, z: _V7.z }; }
       if (cat.handLocalR) { rigWorld(cat, cat.handLocalR[0], cat.handLocalR[1], cat.handLocalR[2], _V7); cat._handW = { x: _V7.x, y: _V7.y, z: _V7.z }; }

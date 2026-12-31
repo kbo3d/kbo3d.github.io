@@ -1209,7 +1209,9 @@ function rttsStealCatcherPose(now, dtc, cat) {
     yaw = destYaw * te;
     armVal = clamp(st.anim, 0, 1);
   } else {
-    const fk = clamp(1 - (st.flightT || 0) / 0.34, 0, 1);
+    // 59차: 릴리스 직후 팔로우스루 방향 수정 — 기존엔 릴리스 순간 armVal 이 곧바로 1.35(팔로우스루 끝)로 튀었다가 0.34초 동안 1.0 으로 되감겨
+    //   릴리스 프레임에 1프레임 스냅 + 역재생이 보였다. 이제 윈드업 끝(arm=1.0)에서 이어 0.34초 동안 1.0→1.35 로 자연스럽게 팔로우스루한다.
+    const fk = clamp((st.flightT || 0) / 0.34, 0, 1);
     armVal = 1.0 + fk * 0.35;
   }
   cat.root.position.set(0, 0, CATCHER_Z);
