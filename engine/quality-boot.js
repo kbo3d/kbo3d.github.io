@@ -453,6 +453,13 @@ function boot() {
   enterTitle();
   let lastT = performance.now();
   let lastNow = lastT;
+  // 53차: 첫 실제 렌더가 끝난 뒤에만 #app 공개(그 전까지 인라인 CSS가 #061320 배경만 보여준다 — FOUC/깜빡임 0)
+  let bootRevealed = false;
+  function revealBoot() {
+    if (bootRevealed) return;
+    bootRevealed = true;
+    if (typeof document !== "undefined" && document.body && document.body.classList) document.body.classList.add("boot-ready");
+  }
   function loop(now) {
     if (typeof requestAnimationFrame === "function") requestAnimationFrame(loop);
     const rafMs = now - lastNow; lastNow = now;
@@ -482,6 +489,7 @@ function boot() {
     const dt = Math.min(0.05, Math.max(0.0001, frameMs / 1000));
     if (titleActive) tickTitle(dt); else tick(dt);
     render(now);
+    revealBoot();   // 53차: 타이틀 첫 프레임이 실제로 그려진 직후 1회 공개
     // ── FPS 계측 + 60fps 자동 하향(Auto-Governor): rolling ~1.2s < 52fps → 높음→보통→낮음 ──
     perf.frames++; perf.winDur += frameMs;
     if (perf.winDur >= 1200) {
@@ -504,4 +512,5 @@ function boot() {
     }
   }
   if (typeof requestAnimationFrame === "function") requestAnimationFrame(loop);
+  else revealBoot();   // 53차: rAF가 없는 환경에서도 화면이 영원히 숨겨지지 않게
 }

@@ -1,5 +1,5 @@
 /**
- * data/patch-notes.js — 패치노트 히스토리 데이터 (v0.1 ~ v0.49) + 타이틀 패치노트 모달(#pn-list) 렌더
+ * data/patch-notes.js — 패치노트 히스토리 데이터 (v0.1 ~ v0.50) + 타이틀 패치노트 모달(#pn-list) 렌더
  *   · PATCH_NOTES: 최신순 배열. 각 항목 { v, date, latest, newLabel, items[] } — items는 <li> 안에 들어가는 HTML.
  *   · 새 차수 추가: PATCH_NOTES 맨 앞에 항목을 넣고 이전 항목의 latest를 지운다.
  *   · index.html의 #patch-notes-modal > #pn-list 에 로드 직후 innerHTML로 그려진다.
@@ -8,7 +8,19 @@
 "use strict";
 const PATCH_NOTES = [
   {
-    v: "v0.49", date: "2026.12.31", latest: true, newLabel: "최신",
+    v: "v0.50", date: "2026.12.31", latest: true, newLabel: "최신",
+    items: [
+      "<b>⚡ 로딩 화면에서 인게임 HUD가 잠깐 보이던 깜빡임(FOUC) 완전 제거 (53차 · v0.50)</b> — 유진님 \"로딩 화면에 개임 화면 잠깐 뜨는거 맘에 안들어 안뜨게 해줘\". 이제 첫 프레임까지는 <b>#061320 어두운 배경만</b> 보이고, 타이틀 화면이 실제로 그려진 뒤에 한 번에 나타납니다.",
+      "<b>🔍 원인</b> — <code>index.html</code>의 <code>&lt;body&gt;</code>에 초기 <code>class=\"title-mode\"</code> 가 없어서, 외부 스크립트 15개(Three.js 포함)가 로드·실행되고 <code>boot()</code> 의 <code>enterTitle()</code> 이 <code>title-mode</code> 를 붙이기 전까지 <b>인게임 HUD(점수판 LIONS 0 - 0 EAGLES · 1회 말 · 타자/투수/수비 탭 · 스윙 버튼 · FPS/그래픽 품질 칩)가 그대로 그려졌습니다</b>. 느린 네트워크(three.min.js 지연)에서 이 구간이 길게 보였습니다.",
+      "<b>⚙ 수정 — <code>index.html</code></b>: <code>&lt;body class=\"title-mode\"&gt;</code> 로 파싱 첫 순간부터 인게임 HUD를 숨김. <code>&lt;head&gt;</code> 에 초경량 <b>Critical Inline CSS</b> 추가 — <code>html,body</code> 배경 <code>#061320</code>·<code>overflow:hidden</code>, <code>body:not(.boot-ready) #app { visibility: hidden }</code>, <code>body.title-mode</code> 인게임 HUD·FX <code>display:none !important</code>. 외부 <code>assets/styles.css</code> 가 아직 도착하지 않아도 인게임 HUD·원문 텍스트가 1프레임도 보이지 않습니다.",
+      "<b>⚙ 수정 — <code>engine/quality-boot.js</code></b>: <code>boot()</code> 루프에 <code>revealBoot()</code> 추가 — 첫 <code>render(now)</code> 가 끝난 직후 <b>딱 1회</b> <code>document.body.classList.add(\"boot-ready\")</code> 로 <code>#app</code>(타이틀 화면 + 3D)을 공개합니다. rAF가 없는 환경에서는 <code>else revealBoot()</code> 로 영원히 숨는 일이 없게 안전장치. 타이틀 카메라·메뉴·전환(<code>enterTitle/leaveTitle</code>)·게임 플레이·디자인은 <b>0-diff</b>.",
+      "<b>🔬 검증 (<code>tmp/task53/verify53.py</code> · <code>verify53.result.json</code>) 33 PASS · 0 FAIL</b> — ① <b>수정 전(HEAD v0.49)</b>: three.min.js 4초 지연 중 <code>.top-ui·#scorebug·#dock-bat·#perf-tools</code> 노출·스크린샷 3,926색(HUD가 그려짐), 정상 로드에서도 HUD 노출 2프레임(rAF 68~74ms) 재현 ② <b>수정 후</b>: 같은 지연 중 <code>#app visibility:hidden</code>·HUD 표시 0·스크린샷 <b>단일색(#061320/#04101b)</b>, CSS 2.5초 지연 첫 페인트도 단색 배경만, 정상 로드 rAF+MutationObserver <b>HUD 노출 0프레임</b>·<code>boot-ready</code> 는 첫 렌더 뒤(4~239프레임) ③ 타이틀에서 <b>바로 한 판 → 타격</b>: HUD·스코어버그·스윙 버튼·품질 칩 정상 표시·타이틀 숨김, 홈 복귀 시 다시 숨김 ④ <b>커리어 시작</b>: 커리어 허브 → 핵심 경기 시작 → RTTS 인게임 HUD 정상 표시 ⑤ <code>verify17_fly.py</code> 0 FAIL · esprima 0 · <code>scope_check.py</code> unresolved 0 · pageerrors 0 · consoleErrors 0.",
+      "<b>🔒 불변식</b> — 52차 타구 거리 고정 · 51차 슬로우 모션 팔·다리·정밀 송구 MLB 해금 · 50차 점프·무릎 송구 · 48차 전광판 더티 · 47차 AI 볼넷률 · 46차 AI 타구 모델 · 45차 파울 추적 · 44차 투수 관여율 · 43차 연타 방지 · 42차 멀티 슬롯. 게임 로직·물리·3D <b>0-diff</b> · 추가 메시·텍스처 0건. 변경 파일 4개: <code>index.html</code> · <code>engine/quality-boot.js</code> · <code>data/patch-notes.js</code> · <code>ARCHITECTURE.md</code> (<code>assets/styles.css</code> 무변경).",
+      "<b>백업 완료</b> — 기존 <b>v0.49-stable</b>(cbef211) 태그는 그대로 두었고, 작업 후 <b>/workspace/backups/baseball-3d_53rd_stable</b> 에 통째로 백업했습니다. 커밋 + 태그 <b>v0.50-stable</b> · 미러 <code>/workspace/tmp/kbo3d_deploy</code> → <code>kbo3d/kbo3d.github.io</code> · 라이브 3곳(kbo3d.github.io · kbo-baseball-3d.vercel.app · ierem123.github.io/baseball-3d) SHA-256 일치 확인."
+    ]
+  },
+  {
+    v: "v0.49", date: "2026.12.31", latest: false, newLabel: "",
     items: [
       "<b>📏 타구 비거리(m) 표시 — 첫 착지·아웃(포구)·홈런 순간에 딱 고정 (52차 · v0.49)</b> — 유진님 <b>\\\"그 공 거리 m 로 해주잖아? 그거 땅에 닿으면 딱 멈추게 해줘\\\"</b> · <b>\\\"아웃되거나\\\"</b>.",
       "<b>🔍 원인</b> — 타격 직후 표시되는 비거리 칩(<code>#met-dist</code>, <code>engine/scene-sync.js</code>)이 매 프레임 <code>Math.hypot(b.x, b.z)</code> 를 다시 계산해, 공이 땅에 떨어져 굴러가거나 야수가 잡아 아웃이 되거나 송구로 베이스에 날아가는 동안에도 숫자가 계속 뛰었습니다. 굴러가는 단계(<code>ground</code>)에서도 <code>play.maxDist</code> 가 계속 갱신됐습니다.",

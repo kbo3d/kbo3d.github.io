@@ -5,10 +5,19 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover" />
 <meta name="theme-color" content="#061320" />
 <title>3D 프로야구</title>
+<!-- 53차: Critical Inline CSS — 외부 CSS·스크립트(Three.js 포함)가 로드되기 전 첫 페인트에서도 인게임 HUD·원문 텍스트가 1프레임도 보이지 않는다 -->
+<style>
+html, body { margin: 0; width: 100%; height: 100%; background: #061320; overflow: hidden; }
+body:not(.boot-ready) #app { visibility: hidden; }
+body.title-mode .top-ui, body.title-mode #perf-tools, body.title-mode #metrics, body.title-mode #callout, body.title-mode #banner,
+body.title-mode #dock-bat, body.title-mode #dock-pitch, body.title-mode #pause-overlay, body.title-mode #modal,
+body.title-mode #rtts-bar, body.title-mode #rtts-pad, body.title-mode #rtts-skip, body.title-mode #rtts-toast, body.title-mode #rtts-sim,
+body.title-mode #rtts-card, body.title-mode #career-result, body.title-mode #fx, body.title-mode #hl-badge, body.title-mode .hl-sim-cover { display: none !important; }
+</style>
 <!-- 전체 CSS: assets/styles.css (역할별 8블록) -->
 <link rel="stylesheet" href="assets/styles.css" />
 </head>
-<body>
+<body class="title-mode">
 <div id="app">
   <canvas id="game"></canvas>
   <canvas id="fx"></canvas>
@@ -368,13 +377,13 @@
     </div>
 
     <!-- 14차: 타이틀 구석 초소형 패치노트 버튼 (flex 흐름 — 메뉴 아래 오른쪽 구석) -->
-    <button class="title-patch-btn" id="title-patch-btn" type="button" aria-label="패치노트 열기"><span class="tpb-ver">v0.49</span><span class="tpb-dot">·</span>패치노트</button>
+    <button class="title-patch-btn" id="title-patch-btn" type="button" aria-label="패치노트 열기"><span class="tpb-ver">v0.50</span><span class="tpb-dot">·</span>패치노트</button>
 
     <!-- 14차: 전체 개발 히스토리 모달 (최신순 · 다크 글래스) -->
     <div id="patch-notes-modal" role="dialog" aria-modal="true" aria-label="패치노트">
       <div class="pn-card">
         <div class="pn-head">
-          <div class="pn-title">패치노트<small>KBO 야구 3D · 전체 개발 히스토리 v0.1 → v0.49</small></div>
+          <div class="pn-title">패치노트<small>KBO 야구 3D · 전체 개발 히스토리 v0.1 → v0.50</small></div>
           <button class="pn-x" id="pn-close-btn" type="button" aria-label="패치노트 닫기">✕</button>
         </div>
         <div class="pn-list" id="pn-list"></div>

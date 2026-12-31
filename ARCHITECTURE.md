@@ -1851,3 +1851,37 @@ CSS 2건 (HTML/JS 어디에도 등장하지 않는 셀렉터): `.dock-top`(1줄)
 - ⑤ 다음 타구 시작: `frozenDist` 리셋 → 칩 1→2→3…36m 다시 상승.
 - 회귀: `verify17_fly.py` 0 FAIL · esprima 0 · `scope_check.py` unresolved 0 · pageerrors 0 · consoleErrors 0.
 - 릴리스: 커밋 + 태그 `v0.49-stable` · 백업 `/workspace/backups/baseball-3d_52nd_stable` · 미러 `/workspace/tmp/kbo3d_deploy` → `kbo3d/kbo3d.github.io` · 라이브 3곳 HTTP 200 · SHA-256 일치.
+
+---
+
+## 41. 53차 — 로딩 화면 인게임 HUD 깜빡임(FOUC) 제거 (v0.50)
+
+> 유진님: **"로딩 화면에 개임 화면 잠깐 뜨는거 맘에 안들어 안뜨게 해줘"**
+> 변경 파일 4개: `index.html` · `engine/quality-boot.js` · `data/patch-notes.js` · `ARCHITECTURE.md` — 게임 로직·물리·3D·`assets/styles.css` 0-diff.
+
+### 1) 원인
+
+- `index.html` 의 `<body>` 에 초기 `class="title-mode"` 가 없었다 → 외부 스크립트 15개(Three.js 포함)가 로드·실행되고 `boot()` 의 `enterTitle()` 이 `title-mode` 를 붙이기 전까지 인게임 HUD(`.top-ui` 점수판 `LIONS 0 - 0 EAGLES` · `1회 말` · 타자/투수/수비 탭 · `#dock-bat` · `#perf-tools` 등)가 그대로 그려졌다.
+- `assets/styles.css` 가 도착하기 전 첫 페인트에도 인라인 스타일이 없어 HTML 원문이 그대로 노출될 수 있었다.
+
+### 2) 수정
+
+- **`index.html`**
+  - `<head>` 에 초경량 **Critical Inline CSS** 추가(외부 CSS보다 먼저):
+    - `html, body { margin:0; width:100%; height:100%; background:#061320; overflow:hidden; }`
+    - `body:not(.boot-ready) #app { visibility: hidden; }` — 부팅 첫 렌더 전까지 `#app`(HUD·타이틀·캔버스) 전체 비표시.
+    - `body.title-mode .top-ui, body.title-mode #perf-tools, #metrics, #callout, #banner, #dock-bat, #dock-pitch, #pause-overlay, #modal, #rtts-*, #career-result, #fx, #hl-badge, .hl-sim-cover { display:none !important; }` — `styles.css` 의 title-mode 숨김 목록과 동일한 부분집합.
+  - `<body class="title-mode">` — HTML 파싱 첫 순간부터 인게임 HUD가 title-mode 로 숨겨진다.
+  - 타이틀 패치노트 버전 표기 `v0.49` → `v0.50` (버튼 · 모달 부제).
+- **`engine/quality-boot.js` `boot()`**
+  - 루프 안 첫 `render(now)` 직후 1회 `revealBoot()` → `document.body.classList.add("boot-ready")`. 그 전까지 `#app` 은 `visibility:hidden`, 화면에는 `#061320` 배경만 보인다.
+  - `requestAnimationFrame` 이 없는 환경에서는 `else revealBoot()` 로 즉시 공개(영구 숨김 방지). `S.paused` 분기·`scoreboardDirty` 1프레임 렌더(48차)·FPS 자동 하향 로직은 무변경.
+  - `enterTitle()`/`leaveTitle()`/`startMode()` 경로는 수정 없음 — `body.title-mode` 가 처음부터 붙어 있어 `boot()` 중 `startMode("bat")` 구간에도 HUD가 한 프레임도 보이지 않는다.
+
+### 3) 검증 (`tmp/task53/verify53.py` · `verify53.result.json` · `verify53.log`)
+
+- **대조군(수정 전 HEAD v0.49, `tmp/task53/before`)**: `three.min.js` 4초 지연 중 `.top-ui·#scorebug·#dock-bat·#perf-tools` 표시 · 스크린샷 3,926색(HUD 그려짐) · CSS 2.5초 지연 첫 페인트도 HUD 노출 · 정상 로드 rAF 68~74ms 에 HUD 노출 2프레임.
+- **수정 후(v0.50)**: 같은 지연에서 `#app visibility:hidden` · HUD 표시 0 · 스크린샷 단일색(`#061320`/`#04101b`) · CSS 2.5초 지연 첫 페인트도 단색 배경만 · 정상 로드 rAF+MutationObserver **HUD 노출 0프레임** · `boot-ready` 는 첫 렌더 프레임 뒤(4~239프레임) 1회 · `boot-ready` 전 타이틀 노출 0.
+- **전환**: `바로 한 판 → 타격` → `.top-ui·#scorebug·#dock-bat·#perf-tools` 표시 · `title-mode` 해제 · 타이틀 숨김 / `exitToTitle()` → `title-mode` 재진입 · HUD 다시 숨김 / `커리어 시작` → 커리어 허브(타이틀 숨김) → `핵심 경기 시작` → RTTS 인게임 HUD 표시.
+- **회귀**: `verify17_fly.py` **FAILS 0** · pageerrors 0 · consoleErrors 0 · esprima 0 · `scope_check.py` unresolved 0. (index.html 인라인 `<script>` 블록 2개 모두 OK — `check_esprima_blocks.py` 의 2번 블록은 HTML 주석 안 `<script>` 문자열을 잡는 기존 정규식 아티팩트.)
+- **릴리스**: 커밋 + 태그 `v0.50-stable` · 백업 `/workspace/backups/baseball-3d_53rd_stable` · 미러 `/workspace/tmp/kbo3d_deploy` → `kbo3d/kbo3d.github.io` · 라이브 3곳 HTTP 200 · 변경 파일 SHA-256 일치.
