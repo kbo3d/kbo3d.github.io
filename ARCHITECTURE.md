@@ -1515,3 +1515,83 @@ CSS 2건 (HTML/JS 어디에도 등장하지 않는 셀렉터): `.dock-top`(1줄)
 - 회귀: 43차 정밀 송구 연타 잠금(0.25초·3리그×5경로)·시작 조준 반경 500회 샘플·포수 사인 2,000구(v0.41 verify43 실측과 필드 단위 0-diff)·42차 멀티 슬롯 훅 → `verify44.py` **PASS 106 · FAIL 0**. `verify17_fly.py` 0 FAIL · esprima 0 · scope_check 0 · pageerrors 0 · consoleErrors 0.
 - 변경 파일(v0.41-stable 대비 6개): `engine/rtts-defense.js` · `engine/fielding-play.js` · `engine/test-hooks.js` · `data/patch-notes.js` · `index.html` · `ARCHITECTURE.md`.
 - 커밋 + 태그 `v0.42-stable` · 백업 `/workspace/backups/baseball-3d_44th_stable` · 미러 `/workspace/tmp/kbo3d_deploy` → `kbo3d/kbo3d.github.io` · 라이브 3곳 SHA-256 일치.
+
+---
+
+## 34. 45차 — 파울 타구 끝까지 추적 · 타자 입장 배트 자세 · 내야 뜬공 아슬아슬한 플라이 5~7% (v0.43)
+
+유진님 요청(2026-12-31): `"파울 타구 좀 끝까지 안 따라가는 버그가 있네 라인 끝까지는 따라가게 고쳐줘"` · `"그리고 그 타자 들어올때 배트 위치 생각 안한거 같애 되게 부자연 스러우니까 고쳐주고"` · `"그 유격수 같은거 할때 플라잉 아웃 타구 같은건 아주 가끔 좀 받기 어렵게 줘"` → `"한 5~7%로 맞춰줘"`. 세 항목 정밀·최소 변경. 44차 투수 관여율 2~3%대(`pComeR`·`pDiveR`)·43차 연타 잠금/포수 사인·42차 멀티 슬롯·41차 KBO 스텟·40차 타격/마찰·36차 수비 난이도·`타자 폼 마크 3`·투수 폼(`704b38e`)·시그니처 폼 전부 보존.
+
+### 1) 파울 타구 라인·관중석 경계 끝까지 추적 (`engine/fielding-play.js` · `engine/gameplay-sim.js` · `engine/scene-sync.js` · `engine/rtts-defense.js`)
+
+- **원인**: ① `FOUL_CHASE_REACT = 0.50` 으로 반응이 늦다. ② `chasing` 이 `play.stage === "ground" && !play.foul` 이라 파울 땅볼/바운드에 `play.foul = true` 가 찍히는 순간 야수가 제자리에 멈춘다(`foulWatch`, foul 후 이동 0m). ③ `clampToStadium` 옆 경계 `15.8 + t*(FL-17)` 는 외야 쪽 파울 지역에서 실제 윙 스탠드 벽보다 8~10m 안쪽이라, 파울 뜬공·굴러가는 파울 타구가 경계 앞에서 멈춘다.
+- **수정**:
+  - `const FOUL_CHASE_REACT = 0.36;` (0.50 → 0.36).
+  - `foulRollRestPoint(maxT)` 신설 — `stepGroundBall`·`foulStandsSurf` 와 같은 물리로 굴러가는 파울 타구가 멈추는 지점(관중석 벽·경기장 경계)을 예측한다.
+  - `foulGroundChase = play.kind === "hit" && play.stage === "ground" && play.foul && !play.ended` — `chasing` 에 포함. 파울 땅볼/바운드도 가장 가까운 야수(직전 `foulChaserIdx` 1.5m 우선)가 예측 정지 지점까지 추격한다. 공이 관중석·경계에 멈추면(`foulStands`) 공 좌표를 경계로 클램프한 지점까지 마저 달려가고, 0.35m 안에 닿으면 `foulWatch`(ready_field 자세로 공을 지켜본다)로 전환한다.
+  - `clampToFoulChase(o)` 신설 (`gameplay-sim.js`) — 파울을 쫓는 야수(`f._foulChase`)에 한해 윙 스탠드 안쪽 벽 0.5m 앞까지(`vW = 14.256 - 0.01414·aW`, `aW = u - 7.9`, `u = (|x|+z)/√2`, `foulStandsSurf` 와 같은 기하) · 백스톡 벽(r15.6) 0.4m 앞 `r15.2` 까지 허용. 담장 `FENCE_DIST-1.1` 과 홈 근처(`aW<0`)는 기존 `clampToStadium` 그대로. 다른 야수·페이어 타구 경계는 0-diff.
+  - `updateFieldersIdle`(데드 구간): 쫓던 수비수가 공이 굴러가는 동안은 `foulRollRestPoint(1.5)` 로, 공이 멈춘 뒤에는 `{ball.x, ball.z}` 클램프 좌표로 마저 추격(0.35m 안에서 관전). `moveFielders` 최대 속도 `S.phase === "play" || f._foulChase` — 데드 구간에도 파울 추격자는 전력질주.
+  - `scene-sync` 땅볼 추격 시선 `(!p.foul || f._foulChase)` — 파울 추격 중에도 고개가 공을 따라간다. `rttsAimFielder` 에서 `_foulChase = false` 리셋. `resetFielders` 에서 `_foulChase/_foulWatch` 리셋.
+  - 파울 데드볼 판정(`resolveFoulBallInPlay`)·주자 복귀·투구 카운트·공 물리 **0줄 변경**.
+- **실측** (`tmp/task45/verify45.py` · before v0.42 vs after v0.43 · 10 시나리오, `foulT`·`foulStandsT`·`endedT`·`endStage`·`strikes`·`outs`·공 궤적 0-diff):
+
+| 시나리오 | before foul 후 이동 · 최종 공↔야수 | after foul 후 이동 · 최종 공↔야수 |
+|---|---|---|
+| 파울 뜬공(좌측 라인 → 관중석) | 0.7m · 6.9m | **3.8m · 2.5m** (관중석 벽 앞 경계) |
+| 깊은 파울 뜬공(좌측 라인 외야 → 굴러 정지) | 0.7m · 17.1m (총 추격 23.1m) | **20.3m · 0.3m** (총 추격 44.0m) |
+| 파울 땅볼(좌측 라인) | fouler 없음 · 0m · 최근접 20.4m | **19.6m 추격 · 4.7m** |
+| 파울 땅볼(우측 라인) | fouler 없음 · 0m · 최근접 20.5m | **20.3m 추격 · 2.9m** |
+| 약한 파울 굴림(3루 라인) | fouler 없음 · 0m | **17.4m 추격 · 3.9m** |
+| 파울 라인드라이브(3루 쪽) | 0.7m · 34.1m | **20.9m · 13.6m** |
+| 파울 플라이 포구 4케이스(짧은 라인·백홈·근접 관중석·3루 foul) | caught | caught (동일) |
+
+### 2) 타자 입장(`walkup`) 배트 자세·걷기 자연화 (`engine/scene-sync.js` · `engine/poses-anim.js`)
+
+- **원인**: 입장(`wu.headDown === false`)이 야수 전력질주 `poseFielder "run"`(stride 0.55 · runPh 7.4)을 그대로 쓰고, 오른손이 크게 흔들리는 팔 위에 배트를 고정 벡터 `(0.16, 0.88, -0.34)` 로 얹어 배트가 손·어깨·머리와 따로 놀았다.
+- **수정**:
+  - 입장: `wu.runPh += dt * 6.3` · `stride: 0.42` · `carryBat: !wu.headDown`. 퇴장(`wu.headDown === true`)은 기존 그대로(`runPh 7.4` · stride 0.36 · `gazePitch 0.62` · `hideBat`).
+  - `poseFielder "run"` 에 `opts.carryBat` 분기 신설 — 오른손 `[0.225 + 0.010·sin, 1.035 + 0.014·cos2 + 0.010·sin, 0.135 + 0.045·sin]`(걸음에 맞춘 미세 흔들림만), `eHintR [0.85, -0.40, -0.45]`(팔꿈치 아래로), 왼팔은 스윙 폭 72%로 줄여 자연스러운 걷기 스윙. `opts.carryBat` 없는 야수 달리기는 0-diff.
+  - `syncBatter`: 배트를 `rig.handLocalR` 에서 **방향 `(0.14, 0.94, -0.31)`(위·뒤로 비스듬히) × 9cm 아래**에 놓아(`placeBat(hand - u*0.09, u)`) 오른손이 그립 중간을 쥐고 오른 어깨 앞에 세워 든 모양이 된다.
+- **실측** (`verify45.py` · 1280×720 · `tmp/task45/shots/walkup_02.png` · `walkup_05.png` · `walkup_085.png` 직접 육안 검수 완료):
+
+| 항목 | before v0.42 | after v0.43 |
+|---|---|---|
+| 오른손 y 흔들림(0.2/0.5/0.85) | 25cm | **2cm** |
+| 오른손 z 흔들림 | 27cm | **8cm** |
+| 배트 방향 | 고정 `(0.167, 0.920, -0.355)` · 손에 붙어 팔 따라 휘둘림 | 고정 `(0.140, 0.940, -0.310)` · 오른 어깨 앞 세워 듦 |
+| 손↔그립 | knob = hand (0cm) | **knob 이 손에서 9.0cm 아래 — 그립 중간을 쥠** |
+| 배트 축↔어깨 / 헬멧 / 목 / 몸통 | 손 주변 0.2~0.5m 휘둘러 몸통 통과 | **0.132~0.135 / 0.352~0.368 / 0.310~0.314 / 0.242~0.265m — 관통 0** |
+| 배트 끝 높이 | 1.71~1.87m | 1.744~1.768m |
+| 퇴장(headDown) | 배트 숨김 · gazePitch 0.62(headPitch 0.55 클램프) | 그대로 |
+
+### 3) 내야(SS·2B·3B·1B) 뜬공 — 아슬아슬한 플라이 6% (`engine/rtts-defense.js` · `engine/rtts-chance-highlight.js`)
+
+- **① `rttsBiasHit` 내야 분기** — 기존 땅볼 72% / 뜬공 28% 분포에서 `hi = Math.random()` 이 `0.94` 이상인 **6%** 만 "받기 어려운 아슬아슬한 플라이"로 교체. 나머지 94%는 기존 분포 그대로(땅볼 72%[+1B/3B 라인드라이브 28%] · 쉬운 뜬공 22%).
+  - 깊은 텍사스: `ex 36.4~38.0` · `la 19~30°` · `sp = baseAng ± 4°` 이내(머리 위·뒤).
+  - 옆 갭·라인 경계: `sp = baseAng ±(10.5~15°)` (1B·3B 는 안쪽 갭으로만 — 바깥은 ±45° 클램프) · `ex 30~36` · `la 15~28°`.
+  - 분리 기준(검증): 깊은 = `launch ≥ 19 && exit > 36.2` · 갭 = `|spray - baseAng| > 10.1 && launch ≥ 12` — 쉬운 뜬공(exit ≤ 36 · |off| ≤ 10)과 겹치지 않는다.
+- **② 실제 찬스 경로 `rttsRollChance`** (SS·2B·3B, `chasePos`) — 뜬공 13.1~13.4% → **5.8~6.2%**: `texas` 10% → **6%**(`r < 0.06`) · `pop` 3% 제거(`tLiner = 1.0` → 직선타 15%) · `pivot` `r<0.15`(9%) · `dp` `r<0.23`(8%) · 땅볼 43% · 강습 15% 그대로. 1루수·외야(CF) 분포 100% 동일.
+- **③ `texas` 를 더 받기 어렵게** — `rttsChanceAccept` texas: 출발→낙하 **4.6~11.5m → 5.5~12.8m** · 뒤 `dz ≤ 18.0` · 옆 `|dx| ≤ 12.5` · `ac.d ≤ 13.2` · 2번째 야수와 여유 `0.5 → 0.3`. `rttsChanceBall` texas: `spray ±8° → ±10°` · `launch 34~46 → 33~46` · exit 3B `28~32 → 28~32.6` / SS·2B `32~35.5 → 32~36.2` · tries `280 → 320`.
+- **실측** (`verify45.py` · 시드 고정):
+
+| 포지션 | 2,000타구 시드1 hard | 4시드 풀드 8,000타구 hard | before v0.42 | hard 낙하 거리(avg / 최소) vs 쉬운 뜬공 avg |
+|---|---|---|---|---|
+| SS | 45/887 = **5.07%** | 215/3631 = **5.92%** | 0% | 12.3m / 6.5m vs 6.6m |
+| 2B | 49/925 = **5.30%** | 204/3717 = **5.49%** | 0% | 12.9m / 6.8m vs 6.6m |
+| 3B | 55/903 = **6.09%** | 252/3669 = **6.87%** | 0% | 19.4m / 6.4m vs 7.8m |
+| 1B | 50/934 = **5.35%** | 220/3722 = **5.91%** | 0% | 19.2m / 5.6m vs 8.1m |
+
+| 구분 | before v0.42 | after v0.43 |
+|---|---|---|
+| rttsRollChance SS·2B·3B 뜬공(무주자 / 1루주자) | 13.1~13.4% (texas 9.8~10.1 · pop 3.3~3.5) | **5.8~6.2%** (texas만 · pop 0) |
+| 1B · CF rollChance | — | **100% 동일** (1B 16.9/17.2% · CF 불변) |
+| texas 채움(3리그×3포지션×60) | 60/60 | **60/60** |
+| texas 낙하 d0 | 5.00~11.45m (avg 8.2~8.6) | **5.56~12.72m** (avg 8.7~9.3) |
+
+### 4) 불변식 · 검증 (`tmp/task45/verify45.py`)
+
+- 44차 투수(P) 관여율: 4,000타구 × 3리그 before(v0.42)=after(v0.43) **0-diff** (in-play 1160/1382/1530 · 관여 30(2.59%)/39(2.82%)/34(2.22%) — verify44 기록과 정확히 동일).
+- 43차 `AIM_COMMIT_LOCK` 0.25·포수 사인 0.97/0.99/0.96 · 42차 멀티 슬롯 5 · 41차 KBO 스텟 · 40차 마찰 0.85/0.59·0.82/0.55 · 36차 `RTTS_DEF_TUNE` 13수치 — 전부 그대로.
+- `verify17_fly.py` 0 FAIL · esprima 0 · `scope_check.py` unresolved 0 · pageerrors 0 · consoleErrors 0.
+- 변경 파일(v0.42-stable 대비 9개): `engine/fielding-play.js` · `engine/gameplay-sim.js` · `engine/poses-anim.js` · `engine/rtts-chance-highlight.js` · `engine/rtts-defense.js` · `engine/scene-sync.js` · `data/patch-notes.js` · `index.html` · `ARCHITECTURE.md`.
+- 커밋 + 태그 `v0.43-stable` · 백업 `/workspace/backups/baseball-3d_45th_stable` · 미러 `/workspace/tmp/kbo3d_deploy` → `kbo3d/kbo3d.github.io` · 라이브 3곳 SHA-256 일치.

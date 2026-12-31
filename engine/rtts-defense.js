@@ -213,10 +213,29 @@ function rttsBiasHit(exit, launch, spray, q, barrel) {
   } else if (pos === "SS" || pos === "2B" || pos === "3B" || pos === "1B") {
     const baseAng = pos === "SS" ? -13.7 : pos === "2B" ? 13.7 : pos === "3B" ? -37.3 : 37.3;
     const jit = pos === "SS" || pos === "2B" ? 10 : 8.5;
-    sp = baseAng + j() * jit;
-    if (Math.random() < 0.72) { la = -6 + Math.random() * 14; ex = 23 + Math.random() * 12; }
-    else { la = 12 + Math.random() * 15; ex = 27 + Math.random() * 9; }
-    if (pos === "1B" || pos === "3B") { if (Math.random() < 0.28) { la = 4 + Math.random() * 13; ex = 29 + Math.random() * 8; } }
+    const hi = Math.random();
+    if (hi >= 0.94) {
+      // 45차: 아슬아슬한 내야 플라이(전체의 6%) — 내야수 머리 위·뒤쪽 깊은 텍사스/외야 경계 또는 양옆 갭·라인 경계.
+      //   전력질주·다이빙으로 쫓아가야 잡히는 코스로만 뽑고, 나머지 94%(땅볼 72% · 쉬운 뜬공 22%)는 28차 분포 그대로.
+      //   · 깊은 텍사스: exit 36.4~38.0(쉬운 뜬공 최대 36·1B/3B 라인드라이브 최대 37 과 겹치지 않는 깊이) · launch 19~30° · 정면 머리 위·뒤
+      //   · 갭/라인 경계: spray 옵셋 ±10.5~15° (1B·3B 는 안쪽 갭으로만 — 바깥은 파울 라인 ±45° 클램프에 걸린다) · exit 30~36 · launch 15~28°
+      if (Math.random() < 0.5) {
+        ex = 36.4 + Math.random() * 1.6;
+        la = 19 + Math.random() * 11;
+        sp = baseAng + j() * Math.min(4, jit);
+      } else {
+        const side = pos === "1B" ? -1 : pos === "3B" ? 1 : (Math.random() < 0.5 ? -1 : 1);
+        sp = baseAng + side * (10.5 + Math.random() * 4.5);
+        ex = 30 + Math.random() * 6;
+        la = 15 + Math.random() * 13;
+      }
+    } else {
+      sp = baseAng + j() * jit;
+      if (hi < 0.72) {
+        la = -6 + Math.random() * 14; ex = 23 + Math.random() * 12;
+        if (pos === "1B" || pos === "3B") { if (Math.random() < 0.28) { la = 4 + Math.random() * 13; ex = 29 + Math.random() * 8; } }
+      } else { la = 12 + Math.random() * 15; ex = 27 + Math.random() * 9; }
+    }
   } else {
     const baseAng = pos === "LF" ? -26.6 : pos === "CF" ? 0 : 26.6;
     const jit = pos === "CF" ? 14 : 9;
@@ -465,7 +484,7 @@ function rttsPivotAssist(f) {
   return { x: dx / d, z: dz / d, mag: clamp(d / 1.6, 0.5, 1) };
 }
 function rttsAimFielder(f) {
-  f._coverSprint = false; f._cutoffRun = false; f._foulWatch = false; f._chase = false; f._rttsMove = false;
+  f._coverSprint = false; f._cutoffRun = false; f._foulWatch = false; f._chase = false; f._foulChase = false; f._rttsMove = false;
   const play = S.play;
   // 3차: 병살 피벗 — 피더가 공을 잡아 2루로 던지는 동안에도 2루 커버로 계속 이동할 수 있다
   const pvMove = !!(S.mode === "rtts" && S.phase === "play" && play && play.rttsPivot && !play.rttsPivot.received && !play.rttsPivot.done && play.holder !== rttsMyIdx() && (play.stage === "windup" || play.stage === "throw"));

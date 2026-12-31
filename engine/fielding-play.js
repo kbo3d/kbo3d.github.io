@@ -209,8 +209,27 @@ function predictGroundThrough() {
   return { through: through, x: ex, z: ez, depth: maxD };
 }
 
-// 파울 타구 수비 반응 시작 시각(타구 순간 기준 초) — 공이 뜬 것을 확인하고 반응하는 시간
-const FOUL_CHASE_REACT = 0.50;
+// 파울 타구 수비 반응 시작 시각(타구 순간 기준 초) — 공이 뜬 것을 확인하고 반응하는 시간 (45차: 0.50 → 0.36, 파울 타구도 조금 더 빨리 반응해 끝까지 쫓는다)
+const FOUL_CHASE_REACT = 0.36;
+// 45차: 굴러가는 파울 타구가 최종적으로 멈추는 지점(관중석 벽·경기장 안쪽 경계까지) — updatePlay의 stepGroundBall·foulStandsSurf와
+//   같은 물리로 예측한다. 파울 데드볼 판정·주자 복귀 규칙은 그대로 두고, 수비수의 '시각적 추격 목표 좌표'로만 쓴다.
+function foulRollRestPoint(maxT) {
+  const b = S.ball;
+  const sb = { x: b.x, y: b.y, z: b.z, vx: b.vx, vy: b.vy, vz: b.vz, backSpin: b.backSpin, sideSpin: b.sideSpin };
+  const step = 0.06, lim = (maxT != null) ? maxT : 2.6;
+  let ex = sb.x, ez = sb.z, t = 0;
+  for (let i = 0; i < 48; i++) {
+    stepGroundBall(sb, step);
+    t += step;
+    ex = sb.x; ez = sb.z;
+    const syF = foulStandsSurf(sb.x, sb.z);
+    if (syF >= 0 && sb.y <= syF + 0.15) break;            // 관중석 앞 벽 — 공이 여기서 멈춘다
+    if (Math.hypot(sb.x, sb.z) > FENCE_DIST - 1.1) break;
+    if (Math.hypot(sb.vx, sb.vz) < 0.8) break;            // 굴러 멈춤
+    if (t >= lim) break;
+  }
+  return { x: ex, z: ez };
+}
 function updateFieldersAI(dt) {
   const play = S.play;
   const b = S.ball;
@@ -219,9 +238,11 @@ function updateFieldersAI(dt) {
   const fairReacted = play && play.t >= 0.52;
   // 파울 타구도 페어 타구처럼 타구 순간 뒤 반응해 예상 낙하 지점(관중석이면 경계)으로 쫓아간다
   const foulReacted = play && play.t >= FOUL_CHASE_REACT;
-  const chasing = play && ((play.stage === "air" && ((!isFoulAir && fairReacted) || (isFoulAir && foulReacted))) || (play.stage === "ground" && !play.foul && fairReacted));
-  // 파울 타구가 파울 지역에 떨어지면(데드볼) 쫓던 수비수는 그 자리에 멈춰 서서 공을 지켜본다
-  const foulWatch = (play && play.foul && play.stage === "ground" && play.foulChaserIdx != null) ? play.foulChaserIdx : -1;
+  // 45차: 파울 땅볼/바운드 타구 — 공이 굴러가는 동안은 멈출 지점까지, 관중석·경계에 공이 멈춘 뒤에도 그 공 앞 경계까지 마저 달려간다
+  const foulGroundChase = !!(play && play.kind === "hit" && play.stage === "ground" && play.foul && !play.ended);
+  let chasing = play && ((play.stage === "air" && ((!isFoulAir && fairReacted) || (isFoulAir && foulReacted))) || (play.stage === "ground" && ((!play.foul && fairReacted) || foulGroundChase)));
+  // 파울 타구가 관중석/경계에 멈춰 선 뒤에만 쫓던 수비수는 그 자리에 서서 공을 지켜본다 (45차: 공 앞 경계에 다 도착했을 때도 포함)
+  let foulWatch = (play && play.foul && play.stage === "ground" && !foulGroundChase && play.foulChaserIdx != null) ? play.foulChaserIdx : -1;
   let chaser = -1, px = b.x, pz = b.z;
   if (chasing) {
     if (play.stage === "air") {
@@ -240,7 +261,7 @@ function updateFieldersAI(dt) {
         }
       }
       const tgtP = { x: sx, z: clamp(sz, -10.5, FENCE_DIST - 1.1) };
-      clampToStadium(tgtP);
+      if (isFoulAir) clampToFoulChase(tgtP); else clampToStadium(tgtP);
       px = tgtP.x; pz = tgtP.z;
       let minD = 1e18;
       for (let i = 0; i < S.fielders.length; i++) {
@@ -262,6 +283,22 @@ function updateFieldersAI(dt) {
           if (cd0 <= 9.5) chaser = -2;
         }
       }
+    } else if (foulGroundChase) {
+      // 45차: 굴러가는 파울 타구 추격 — 가장 가까운 야수(전에 쫓던 foulChaserIdx 가 있으면 1.5m 우선)가 공이 멈출 지점(파울 라인·관중석 경계 끝)으로 끝까지 따라간다.
+      //   공이 관중석·경계에 멈춘 뒤에는 그 공 바로 앞 경계 좌표로 마저 달려가고, 0.35m 안에 닿으면 foulWatch(ready_field 자세로 공을 지켜본다)로 전환.
+      const live = !play.foulStands && Math.hypot(b.vx || 0, b.vz || 0) > 0.6 && play.foulTimer > 0.02;
+      const tgt = live ? foulRollRestPoint(play.foulTimer) : { x: b.x, z: b.z };
+      clampToFoulChase(tgt);
+      const prevF = play.foulChaserIdx;
+      let bd = 1e18;
+      for (let i = 0; i < 7; i++) {
+        const f = S.fielders[i];
+        const d = Math.hypot(f.x - tgt.x, f.z - tgt.z) - (i === prevF ? 1.5 : 0);
+        if (d < bd) { bd = d; chaser = i; }
+      }
+      if (chaser < 0) chaser = 5;
+      px = tgt.x; pz = tgt.z;
+      if (Math.hypot(S.fielders[chaser].x - px, S.fielders[chaser].z - pz) < 0.35) { chasing = false; foulWatch = chaser; }
     } else {
       const g = computeGroundChaser();
       chaser = g.idx; px = g.x; pz = g.z;
@@ -276,7 +313,7 @@ function updateFieldersAI(dt) {
       }
     }
     play.chaserIdx = chaser;
-    if (isFoulAir) play.foulChaserIdx = chaser;
+    if (isFoulAir || foulGroundChase) play.foulChaserIdx = chaser;
   }
   // 컷오프 예고: 외야수가 공을 처리할 상황이고 리드 주자가 3루/홈으로 달리고 있으면
   // 유격수(좌·중견수) / 2루수(우익수)가 미리 컷오프 자리로 스퍼트해 들어간다
@@ -326,6 +363,7 @@ function updateFieldersAI(dt) {
     f._cutoffRun = false;
     f._chase = !!chasing && i === chaser;
     f._foulWatch = i === foulWatch;
+    f._foulChase = !!(chasing && i === chaser && (isFoulAir || foulGroundChase)) || (i === foulWatch);   // 45차: 파울 타구 추격·관전 중(넓은 경계·시선·속도 처리)
     if (throwing) {
       if (play.holder === i) { f.tx = f.x; f.tz = f.z; }
       else if (play.throwTarget === 200 && i === (play.cutoffIdx != null ? play.cutoffIdx : 2)) {

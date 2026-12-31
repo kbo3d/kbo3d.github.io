@@ -1333,6 +1333,18 @@ function poseFielder(rig, pose, opts) {
       eHintL[0] = lerp(eHintL[0], -0.85, guR * 0.55); eHintL[1] = lerp(eHintL[1], -0.05, guR * 0.55); eHintL[2] = lerp(eHintL[2], 0.15, guR * 0.55);
       gloveRot[0] = lerp(gloveRot[0], -0.15, guR * 0.6); gloveRot[1] = lerp(gloveRot[1], 0.05, guR * 0.6); gloveRot[2] = lerp(gloveRot[2], 0.1, guR * 0.6);
     }
+    // 45차: 타자 입장(carryBat) — 오른손에 배트 그립을 쥐고 오른 어깨 앞에 세워 든 자세.
+    //   오른팔은 걸음에 맞춰 아주 작게만 흔들리고(배트가 손을 따라 안정적으로 이동), 왼팔만 자연스럽게 스윙한다.
+    //   야수 달리기(opts.carryBat 없음)는 위 evalRunPose 결과 그대로 → 0-diff.
+    if (opts.carryBat) {
+      const cs = Math.sin(ph), cb = Math.cos(2 * ph);
+      handR[0] = 0.225 + 0.010 * cs;
+      handR[1] = 1.035 + 0.014 * cb + 0.010 * cs;
+      handR[2] = 0.135 + 0.045 * cs;
+      eHintR[0] = 0.85; eHintR[1] = -0.40; eHintR[2] = -0.45;
+      handL[1] = lerp(0.92, handL[1], 0.72);
+      handL[2] = lerp(0.08, handL[2], 0.72);
+    }
   } else if (pose === "ground_throw") {
     // ── 인필드 땅볼 줍기→송구 연속 동작 (오른손잡이) ──
     //  0.00–attach  approach & drop: 무릎·골반을 낮추고 글러브를 공으로 뻗는다

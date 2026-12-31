@@ -231,7 +231,7 @@ function resetFielders() {
     const f = S.fielders[i];
     f.x = f.hx; f.z = f.hz; f.tx = f.hx; f.tz = f.hz; f.yaw = Math.atan2(-f.hx, -f.hz);
     f.drawYaw = null; f.postGazeT = 0; f.postGazeSrc = null; f.runPh = 0; f.vx = 0; f.vz = 0; f.seatedThrow = false; f._diveRecover = 0; f._coverFrom = null; f._coverT = 0; f._chase = false;
-    f._waitCatch = false; f._wcSnap = null; f._wcT = null; f._rttsGetUp = 0; f._rttsGetUpDur = 0; f._rttsGetDp0 = null;
+    f._waitCatch = false; f._wcSnap = null; f._wcT = null; f._rttsGetUp = 0; f._rttsGetUpDur = 0; f._rttsGetDp0 = null; f._foulChase = false; f._foulWatch = false;
   }
 }
 function resetPitcher() {
@@ -289,6 +289,39 @@ function clampToStadium(o) {
     const s = (FENCE_DIST - 1.1) / d; o.x *= s; o.z *= s;
   }
 }
+// 45차: 파울 타구를 쫓는 수비수 전용 경계 — 관중석 안쪽 벽(불스탠드 윙 벽·백스톡 벽) 바로 앞까지 추격할 수 있게 넓힌다.
+//   (clampToStadium 의 옆 경계 15.8+t*(FL-17) 은 외야 쪽 파울 지역에서 실제 윙 스탠드 벽보다 8~10m 안쪽이라, 파울 타구가 경계까지 굴러가도 중간에 멈춰 섰다)
+//   · foulStandsSurf 와 같은 기하: 윙 벽은 파울 라인 바깥 vW = 14.256 - 0.01414·aW (aW = u-7.9, u=(|x|+z)/√2) → 그보다 0.5m 안쪽까지
+//   · 홈 뒤(z<=0)는 백스톡 벽(r15.6) 0.4m 앞인 r15.2 까지 · 담장은 FENCE_DIST-1.1 그대로 · 홈 근처(aW<0)는 기존 clampToStadium 그대로
+function clampToFoulChase(o) {
+  if (o.z < -10.5) o.z = -10.5;
+  if (o.z <= 0) {
+    const d0 = Math.hypot(o.x, o.z);
+    if (d0 > 15.2) { const s = 15.2 / d0; o.x *= s; o.z *= s; }
+    return;
+  }
+  const inv = Math.SQRT1_2, FL = FENCE_DIST * inv;
+  const ax0 = Math.abs(o.x);
+  const u0 = (ax0 + o.z) * inv;
+  let maxSide;
+  if (u0 < 7.9) {
+    const t = clamp((o.z + 12) / (FL + 12), 0, 1);
+    maxSide = 15.8 + t * (FL - 17.0);
+  } else {
+    let xw = ax0;
+    for (let k = 0; k < 4; k++) {
+      const u = (xw + o.z) * inv;
+      const aW = clamp(u - 7.9, 0, 85.0);
+      const vW = 14.256 - 0.01414 * aW;
+      xw = o.z + Math.SQRT2 * (vW - 0.5);
+    }
+    maxSide = Math.max(xw, 0);
+  }
+  if (o.x > maxSide) o.x = maxSide;
+  else if (o.x < -maxSide) o.x = -maxSide;
+  const d = Math.hypot(o.x, o.z);
+  if (d > FENCE_DIST - 1.1) { const s = (FENCE_DIST - 1.1) / d; o.x *= s; o.z *= s; }
+}
 function moveFielders(dt) {
   const reacting = S.play && S.play.kind === "hit" && S.play.t < (S.play.reaction || 0);
   for (let i = 0; i < S.fielders.length; i++) {
@@ -329,7 +362,7 @@ function moveFielders(dt) {
     const coverRun = !!f._coverSprint;
     const chaseRun = !!f._chase && !coverRun;
     const _spdMul = (S.mode === "rtts" && i === rttsMyIdx()) ? careerStatMul("spd") : leagueFieldMul();   // 5차: 커리어 주력 · 15차: 리그별 수비 스피드(고교 0.86 · MLB 1.10 · 바로 한 판 1.00)
-    const maxSpd = (S.phase === "play") ? f.speed * (coverRun ? 1.26 : 1) * _spdMul : Math.min(f.speed, 3.2) * _spdMul;
+    const maxSpd = (S.phase === "play" || f._foulChase) ? f.speed * (coverRun ? 1.26 : 1) * _spdMul : Math.min(f.speed, 3.2) * _spdMul;
     // smooth acceleration ramp + braking curve as fielder approaches target
     // (chasing a ground ball: sprint right to the ball — the old 2.2m easy-settle brake made him stop ~2m short
     //  and reach for a dive instead of fielding it cleanly in a low ready stance)
@@ -356,7 +389,7 @@ function moveFielders(dt) {
       const ndx = f.tx - f.x, ndz = f.tz - f.z;
       if (dx * ndx + dz * ndz < 0 && d < 0.6) { f.x = f.tx; f.z = f.tz; f.vx = 0; f.vz = 0; }
     }
-    clampToStadium(f);
+    if (f._foulChase) clampToFoulChase(f); else clampToStadium(f);
   }
 }
 function getDefender(idx) { return idx === 7 ? S.pitcher : (idx === -2 ? S.rttsCat : S.fielders[idx]); }
@@ -394,12 +427,22 @@ function movePitcher(dt) {
 }
 function updateFieldersIdle(dt) {
   const pl = S.play;
-  // 파울 데드볼 구간: 쫓던 수비수는 그 자리에 서서 공을 지켜본다 (다른 수비수는 홈 포지션으로)
+  // 45차: 파울 데드볼 구간 — 쫓던 수비수는 파울 타구가 아직 굴러가고 있으면 그 공이 멈출 지점까지,
+  //   공이 멈춘 뒤에도 그 공 앞 경계까지 마저 달려간다. 0.35m 안에 닿으면 그 자리에 서서 공을 지켜본다 (판정·주자 규칙은 그대로)
   const hold = (pl && pl.kind === "hit" && pl.foul && !pl.caught && pl.foulChaserIdx != null) ? pl.foulChaserIdx : -1;
+  let fRoll = null;
+  if (hold >= 0 && pl.stage === "ground" && S.ball.visible) {
+    const live = !pl.foulStands && Math.hypot(S.ball.vx || 0, S.ball.vz || 0) > 0.6;
+    fRoll = live ? foulRollRestPoint(1.5) : { x: S.ball.x, z: S.ball.z };
+    clampToFoulChase(fRoll);
+    const hf = S.fielders[hold];
+    if (hf && Math.hypot(hf.x - fRoll.x, hf.z - fRoll.z) < 0.35) fRoll = null;
+  }
   for (let i = 0; i < S.fielders.length; i++) {
     const f = S.fielders[i];
-    if (i === hold) { f.tx = f.x; f.tz = f.z; f._foulWatch = true; f._chase = false; }
-    else { f.tx = f.hx; f.tz = f.hz; f._chase = false; f._foulWatch = false; }
+    if (i === hold && fRoll) { f.tx = fRoll.x; f.tz = fRoll.z; f._foulWatch = false; f._chase = true; f._foulChase = true; }
+    else if (i === hold) { f.tx = f.x; f.tz = f.z; f._foulWatch = true; f._chase = false; f._foulChase = true; }
+    else { f.tx = f.hx; f.tz = f.hz; f._chase = false; f._foulWatch = false; f._foulChase = false; }
   }
   S.pitcher.tx = 0; S.pitcher.tz = MOUND_Z;
   if (S.mode === "rtts") { rttsIdleAim(); }

@@ -349,7 +349,7 @@ function syncFielders(now, dt) {
             gloveUpRun = 0.62;
           }
           // 땅볼을 옆으로 쫓아 달릴 때: 몸은 목표 지점(달리는 방향)으로 두고 고개는 공을 계속 따라간다
-          if (((f._chase || f._rttsMove) && p && p.kind === "hit" && p.stage === "ground" && !p.foul) || f._cutoffRun) {
+          if (((f._chase || f._rttsMove) && p && p.kind === "hit" && p.stage === "ground" && (!p.foul || f._foulChase)) || f._cutoffRun) {
             const ballYaw = Math.atan2(S.ball.x - f.x, S.ball.z - f.z);
             runGaze = Math.atan2(Math.sin(ballYaw - (f.drawYaw != null ? f.drawYaw : yaw)), Math.cos(ballYaw - (f.drawYaw != null ? f.drawYaw : yaw)));
             if (f._chase && p && p.wallHit) {
@@ -719,11 +719,19 @@ function syncBatter(now, dt) {
     rig.root.rotation.set(0, wu.yaw, 0);
     rig.root.scale.setScalar(1);
     rig.root.visible = true;
-    wu.runPh = (wu.runPh || 0) + (dt || 0.016) * 7.4;
-    poseFielder(rig, "run", { now: now, seed: 1.3, runPhase: wu.runPh, dt: dt, showGlove: false, stride: wu.headDown ? 0.36 : 0.55, gazePitch: wu.headDown ? 0.62 : null });
+    // 45차: 입장(wu.headDown=false)은 야수 전력질주 대신 느긋한 걷기 리듬 + 배트 캐리 자세(carryBat).
+    //   퇴장(wu.headDown=true)은 기존 그대로(고개 숙임 + 배트 숨김 · runPh 7.4 · stride 0.36).
+    wu.runPh = (wu.runPh || 0) + (dt || 0.016) * (wu.headDown ? 7.4 : 6.3);
+    poseFielder(rig, "run", { now: now, seed: 1.3, runPhase: wu.runPh, dt: dt, showGlove: false, stride: wu.headDown ? 0.36 : 0.42, gazePitch: wu.headDown ? 0.62 : null, carryBat: !wu.headDown });
     if (rig.glove) rig.glove.visible = false;
     if (wu.headDown) hideBat(rig);
-    else if (rig.handLocalR) placeBat(rig, rig.handLocalR[0], rig.handLocalR[1], rig.handLocalR[2], 0.16, 0.88, -0.34);
+    else if (rig.handLocalR) {
+      // 45차: 배트는 오른손이 그립 중간(손에서 9cm 위)을 쥐고 오른 어깨 앞에서 위·뒤로 비스듬히 세워진 자세 — 손과 배트가 한 몸으로 안정적으로 움직인다
+      const bdx = 0.14, bdy = 0.94, bdz = -0.31;
+      const bl = Math.hypot(bdx, bdy, bdz) || 1;
+      const ux = bdx / bl, uy = bdy / bl, uz = bdz / bl;
+      placeBat(rig, rig.handLocalR[0] - ux * 0.09, rig.handLocalR[1] - uy * 0.09, rig.handLocalR[2] - uz * 0.09, ux, uy, uz);
+    }
     return;
   }
   // keep the batter rig visible through contact, extension & follow-through (and the bat drop at 0.30s)

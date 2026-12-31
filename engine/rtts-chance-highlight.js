@@ -133,15 +133,16 @@ function rttsRollChance() {
     // 28차(유진님 "유격수 같은거 수비할때 플라잉 아웃 조금만 나오게 해줘 계속 나오니까 재미없어"):
     //   24차에서 텍사스 42% + 팝플라이 4% = 46%까지 올려 둔 내야 뜬공을 13%로 대폭 축소하고,
     //   남은 87%를 땅볼·강습 땅볼·병살/피벗·직선타에 고르게 재배분한다(SS·2B·3B 공통).
-    //   · 텍사스 10% (낙하점은 출발 위치에서 4.6~11.5m — rttsChanceAccept 의 texas 거리 제한 유지, 달려가야 잡는 뜬공만)
-    //   · 병살/피벗 17% (1루 주자 + 0/1사일 때만: SS/2B 피벗 9%[r<0.19] · 병살 8%[r<0.27], 조건이 아니면 땅볼로 흡수)
-    //   · 땅볼 43% (r<0.70) · 강습/하드 원바운드 15% (r<0.85) · 직선타 12% (r<0.97) · 팝플라이 3%
+    // 45차(유진님 "플라잉 아웃 타구 같은건 아주 가끔 좀 받기 어렵게 줘" → "한 5~7%로 맞춰줘"):
+    //   SS·2B·3B 뜬공을 다시 6%로 줄이고(쉬운 팝플라이 3% 제거 → 직선타에 흡수), 남는 6%는 전부 달려가야 잡는 texas(아슬아슬한 플라이)로만.
+    //   · texas 6% (r<0.06) · 병살/피벗 17% (1루 주자 + 0/1사일 때만: 피벗 9%[r<0.15] · 병살 8%[r<0.23], 조건이 아니면 땅볼로 흡수)
+    //   · 땅볼 r<0.70 (43%) · 강습/하드 원바운드 15% (r<0.85) · 직선타 15% (r<1.00) · 팝플라이 0%
     //   1루수는 기존 분포 그대로(텍사스 없음 · 병살 34% · 땅볼 20~54% · 강습 14% · 직선타 15% · 팝플라이 17%) — 1루 뒤는 파울 지역에 가깝다.
     const chasePos = pos !== "1B";
-    if (chasePos && r < 0.10) return { pos: pos, kind: "texas" };
+    if (chasePos && r < 0.06) return { pos: pos, kind: "texas" };
     // 3차: 병살 피벗(릴레이) 찬스 — 1루 주자 + 0/1사에서 옆 내야수가 땅볼을 잡아 2루 커버한 나에게 송구
     //   · SS ← 2B(4-6-3) · 2B ← SS(6-4-3) 또는 3B(5-4-3)
-    const tDp = chasePos ? 0.27 : 0.34, tPiv = chasePos ? 0.19 : 0.26;
+    const tDp = chasePos ? 0.23 : 0.34, tPiv = chasePos ? 0.15 : 0.26;
     if (S.bases[0] && S.outs < 2 && r < tDp) {
       if ((pos === "SS" || pos === "2B") && r < tPiv) {
         const feeder = pos === "SS" ? 1 : (Math.random() < 0.5 ? 2 : 3);
@@ -149,7 +150,7 @@ function rttsRollChance() {
       }
       return { pos: pos, kind: "dp", weak: weak };
     }
-    const tGround = chasePos ? 0.70 : 0.54, tHard = chasePos ? 0.85 : 0.68, tLiner = chasePos ? 0.97 : 0.83;
+    const tGround = chasePos ? 0.70 : 0.54, tHard = chasePos ? 0.85 : 0.68, tLiner = chasePos ? 1.0 : 0.83;
     if (r < tGround) return { pos: pos, kind: "ground", weak: weak };
     if (r < tHard) return { pos: pos, kind: "hard", weak: weak };
     if (r < tLiner) return { pos: pos, kind: "liner" };
@@ -809,6 +810,7 @@ function rttsChanceAccept(exit, launch, spray, pos, meIdx, kind, ch) {
   if (meIdx <= 3) {
     if (ch.kind === "texas") {
       // 20차: 텍사스 블룹 — 내야수 뒤쪽·내외야 사이에 떨어지는 느린 뜬공(뒤로 달려가 잡는 손맛). 기존 AI/수동 감속·포구 반경과 그대로 호환
+      // 45차: "받기 어렵게" — 출발 위치에서 낙하점까지 5.5~12.8m(기존 4.6~11.5m) · 옆·뒤 범위 확대(dz≤둘18.0 · |dx|≤12.5) · 2번째 야수와의 여유도 축소(ac.d+0.3≤second)
       if (launch < 28 || launch > 52) return false;
       const rad = Math.hypot(sh.x, sh.z);
       if (rad > 46.0 || rad < 26) return false;                     // 내외야 사이(내야수가 뒤로 쫓을 수 있는 범위)
@@ -817,12 +819,12 @@ function rttsChanceAccept(exit, launch, spray, pos, meIdx, kind, ch) {
       if (ac.idx !== meIdx) return false;
       const me = S.fielders[meIdx];
       const dz = sh.z - me.hz, dx = sh.x - me.hx;
-      if (dz < 1.0 || dz > 16.5) return false;                       // 내야수 뒤쪽
-      if (Math.abs(dx) > 10.5) return false;
-      // 24차: 출발 위치에서 낙하점까지 4.6~11.5m — 제자리 팝업이 아니라 실제로 달려가야(또는 다이빙해야) 닿는 원거리 뜬공만
+      if (dz < 1.0 || dz > 18.0) return false;                       // 내야수 뒤쪽
+      if (Math.abs(dx) > 12.5) return false;
+      // 45차: 출발 위치에서 낙하점까지 5.5~12.8m — 전력질주나 다이빙으로 쫓아가야 닿는 아슬아슬한 원거리 뜬공만
       const d0 = Math.hypot(sh.x - me.x, sh.z - me.z);
-      if (d0 < 4.6 || d0 > 11.5) return false;
-      return ac.d <= 12.5 && ac.d + 0.5 <= ac.second;
+      if (d0 < 5.5 || d0 > 12.8) return false;
+      return ac.d <= 13.2 && ac.d + 0.3 <= ac.second;
     }
     if (launch >= 8) {
       const ac = rttsAirChaserOf(sh.x, sh.z);
@@ -866,9 +868,10 @@ function rttsChanceBall(ch) {
       // 8차 후속: 강한 하드 찹퍼 — 음의 발사각(-18°~-8°)으로 바닥을 강하게 때려 높게 튀는 원바운드(표시 115~155 km/h), 좌우로 넓게 빠지는 코스
       mk = () => ({ exit: 45 + Math.random() * 16, launch: -18 + Math.random() * 10, spray: clamp(ang + j() * 24, -42, 42) });
     } else if (ch.kind === "texas") {
-      // 20차: 텍사스 블룹 — 똑 떨어지는 느린 뜬공(실제 타구 시작 z≈0.5 기준: SS/2B exit 32~35.5 → 낙하 z 38~45 · 3B exit 28~32 → z 24~30)
-      if (pos === "3B") mk = () => ({ exit: 28 + Math.random() * 4.0, launch: 34 + Math.random() * 12, spray: clamp(ang + j() * 8, -45, 45) });
-      else mk = () => ({ exit: 32 + Math.random() * 3.5, launch: 34 + Math.random() * 12, spray: clamp(ang + j() * 8, -45, 45) });
+      // 20차: 텍사스 블룹 — 똑 떨어지는 느린 뜬공(실제 타구 시작 z≈0.5 기준: SS/2B exit 32~36.2 → 낙하 z 38~46 · 3B exit 28~32.6 → z 24~31)
+      // 45차: 옆·뒤로 더 넓게(±10° · launch 33~46) — rttsChanceAccept 의 5.5~12.8m 안에 드는 아슬아슬한 원거리 뜬공만 채택된다
+      if (pos === "3B") mk = () => ({ exit: 28 + Math.random() * 4.6, launch: 33 + Math.random() * 13, spray: clamp(ang + j() * 10, -45, 45) });
+      else mk = () => ({ exit: 32 + Math.random() * 4.2, launch: 33 + Math.random() * 13, spray: clamp(ang + j() * 10, -45, 45) });
     } else if (ch.kind === "liner") mk = () => ({ exit: 30 + Math.random() * 12, launch: 3 + Math.random() * 12, spray: clamp(ang + j() * 20, -42, 42) });
     else if (ch.kind === "pop") mk = () => ({ exit: 26 + Math.random() * 10, launch: 47 + Math.random() * 15, spray: ang + j() * 14 });
     // ground / dp: 하드 원바운드 땅볼 — 음의 발사각(-16°~-2°) + 출구속도 33~46 m/s(표시 95~132 km/h), 3-유간·유-2간·선상까지 좌우로 넓게
@@ -885,12 +888,12 @@ function rttsChanceBall(ch) {
     else if (ch.kind === "deep") mk = () => ({ exit: 44 + Math.random() * 9, launch: 27 + Math.random() * 9, spray: ang + j() * 10 });
     else mk = () => ({ exit: 42 + Math.random() * 8, launch: 24 + Math.random() * 9, spray: ang + j() * 9 });
   }
-  const tries = (ch.kind === "assist" || ch.kind === "pivot") ? 220 : (ch.kind === "texas" ? 280 : 70);   // 24차: texas 거리 제한(4.6~11.5m)으로 후보가 줄어 채움 시도 160→280
+  const tries = (ch.kind === "assist" || ch.kind === "pivot") ? 220 : (ch.kind === "texas" ? 320 : 70);   // 24차: texas 거리 제한으로 후보가 줄어 160→280 · 45차 5.5~12.8m 로 넓히며 320
   const _pm = leaguePowerMul();   // 4차: 리그별 AI 타자 파워 — 도달 판정도 같은 출구속도로
   for (let n = 0; n < tries; n++) {
     const c = mk();
     c.exit *= _pm;
-    // 24차: 텍사스 블룹은 리그 파워 배율로 낙하 거리가 흔들리지 않게 보정 — 모든 리그에서 출발 4.6~11.5m 유지
+    // 24차: 텍사스 블룹은 리그 파워 배율로 낙하 거리가 흔들리지 않게 보정 — 모든 리그에서 출발 5.5~12.8m 유지
     if (ch.kind === "texas") c.exit /= _pm;
     if (rttsChanceAccept(c.exit, c.launch, c.spray, pos, meIdx, ch.kind, ch)) return c;
   }
