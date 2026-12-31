@@ -1595,3 +1595,64 @@ CSS 2건 (HTML/JS 어디에도 등장하지 않는 셀렉터): `.dock-top`(1줄)
 - `verify17_fly.py` 0 FAIL · esprima 0 · `scope_check.py` unresolved 0 · pageerrors 0 · consoleErrors 0.
 - 변경 파일(v0.42-stable 대비 9개): `engine/fielding-play.js` · `engine/gameplay-sim.js` · `engine/poses-anim.js` · `engine/rtts-chance-highlight.js` · `engine/rtts-defense.js` · `engine/scene-sync.js` · `data/patch-notes.js` · `index.html` · `ARCHITECTURE.md`.
 - 커밋 + 태그 `v0.43-stable` · 백업 `/workspace/backups/baseball-3d_45th_stable` · 미러 `/workspace/tmp/kbo3d_deploy` → `kbo3d/kbo3d.github.io` · 라이브 3곳 SHA-256 일치.
+
+
+## 35. 46차 — 라이브 AI 타석 절대 타율·MLB 홈런 비율 현실화: AI 타구 모델 `aiBattedBall` (v0.44)
+
+자율 개선 루프 46차. 41차(v0.39) 보고에서 열어 둔 한계(자동 시뮬 타석 `careerStarBatRoll` 은 KBO 현실 타율 `.213~.334` 로 들어왔지만, 직접 관전·투수 플레이하는 **라이브 AI 타석**(`decideAiBatter` → `makeBattedBall` type `"ai"` → 실타구 물리·수비)의 절대 안타율은 높음)와, 44차(v0.42) 보고에서 포착한 "엔진에서 MLB 커리어 표준 AI 타구의 약 20%가 홈런" 을 정밀 측정 → 최소 수정 → 전/후 비교로 해결한 회차.
+
+### 1) 원인 — v0.43 실측(라이브 AI 타석 2,000 PA/리그 · 시드 20261231)
+
+경로: `S.mode='rtts'`(야수 시점) → `releaseRttsPitch()`(리그별 구속·제구·무브먼트·KBO 스타 투수 스텟 반영, 투구 등급 perfect 8% / great 32% / good 50% / miss 10%) → `S.aiPlan = decideAiBatter(S.pitchInfo)` → in-play 시 `makeBattedBall({q, type:"ai", inZone:true})` → `startBattedBall` → 60fps `tick` 으로 실타구 비행·수비수 처리까지 완주. KBO 는 실제 10구단 로스터(2026 실스텟 `tat`) 라인업·선발 로테이션을 그대로 쓴다.
+
+| 리그 | BA | OBP | HR/PA | HR/BIP | K% | BB% | 2B/PA | 인플레이 아웃% |
+|---|---|---|---|---|---|---|---|---|
+| 고교 (v0.43) | .4391 | .5050 | 0.00% | 0.00% | 27.45 | 11.75 | 1.25 | 36.27 |
+| KBO (v0.43) | .4728 | .4870 | 1.05% | 1.40% | 22.55 | 2.70 | 8.45 | 38.46 |
+| MLB (v0.43) | .5566 | .5590 | 14.90% | 18.13% | 17.25 | 0.55 | 6.40 | 32.66 |
+
+- **① 비배럴 AI exit 공식 `(27 + q^0.9 × 11.2) × 1.54`** — 최소 41.6 m/s 에서 시작해 사실상 모든 타구가 강한 라인드라이브로 매핑 → 인플레이의 60~68% 가 안타(실측 q 구간별 1루타 비중 48~85%). 유저 수동 타격(40차)에는 q<0.52 약타구 분기(땅볼 55% / 뜬공 45%)가 있지만 AI 에는 없어서 이 구간도 라인드라이브로 들어갔다.
+- **② MLB `leaguePowerMul 1.12`** 가 이 높은 exit 에 곱해져 **exit 56~62 & launch 20~36° 가 홈런 구간**(스윕 실측)에 대량 진입 → MLB HR/PA 14.90%(HR/BIP 18.13%). 반대로 KBO(스타 파워 스텟 평균 `pow 59.6` → `_sb.pow` 음수)는 HR/BIP 1.40% 로 낮고, 고교(0.85)는 exit 40~48 이 "안타 구간"에 걸려 **배럴(q≥0.90)의 80%가 1루타**가 되는 역전까지 있었다.
+- **③ AI 배럴(q≥0.90) 분기**는 launch 평균 19.9°·exit 가 오히려 비배럴보다 낮아(KBO 49.9 vs 55.9) 배럴의 68%가 뜬공 아웃이었다.
+
+### 2) 수정 — `engine/gameplay-sim.js` 만 (AI 타석 전용 경로)
+
+- **`function aiBattedBall(q)` 신설** — `decideAiBatter` 가 만든 q(컨택·파워 스텟, 리그 컨택/파워 `(lc−1)×0.45`, 투구 등급, 존 중앙 보정이 이미 반영된 0~1)를 **9가지 타구 종류**의 가중치로 매핑하고, 각 구간의 exit·launch·spray(최종 물리 단위)를 생성한다.
+  - `t = clamp((q − 0.25) / 0.75, 0, 1)`
+  - 가중치: 홈런 `hrK·t^2.2` · 2루타 `b2K·t^1.5` · 라인드라이브 `ldK + 0.15·t` · 블룹 `0.085 − 0.03·t` · 내야 관통 `0.035 + 0.02·t` · 뜬공 아웃 `0.18 + 0.30·t` · 팝업 `0.14 − 0.09·t` · 나머지(0.72 땅볼 아웃 / 0.28 약한 땅볼)
+  - 리그 계수(`leagueCfg().key`, 바로 한 판은 KBO 와 동일): **hrK 고교 0.066 · KBO 0.170 · MLB 0.160** · **b2K 0.27/0.25/0.21** · **ldK 0.10/0.055/0.012**
+  - 구간별 기하(엔진 수비 결과 맵으로 보정): 홈런 exit 58~61·launch 22~34 · 2루타 exit 48~54·launch 11~15·|spray| 32~37°(라인) · 라인드라이브 43~48·10~14 · 블룹 37~40·20~30 · 내야 관통 45~50·−8~0·|spray| 16~30 · 뜬공 아웃 44~53·24~38 · 팝업 30~34·40~55 · 땅볼 아웃 34~38·−6~2(정면 확률 `pcP` 고교 0.235 · KBO 0.175 · MLB 0.13, 나머지는 |spray| 5~25°로 벌림) · 약한 땅볼 34~36·−8~2
+  - **보정 근거**: `tmp/task46/sweepmap.json` — `startBattedBall` 에 (exit 32~62 × launch −12~52° × spray 0/12/24/36°) 를 넣어 3리그 실제 수비 처리(1B/2B/HR/FLY/GO)를 전수 실측한 맵(고정 시드·결정론: 같은 입력은 항상 같은 결과).
+  - 호출: `makeBattedBall` 안 `if (_ai && inZ) { const _m = aiBattedBall(q); exit = _m.exit / 1.54; launch = _m.launch; _aiSpray = _m.spray; _aiModeled = true; }` → 아래 일반 분기·`exit *= 0.99 * leaguePowerMul()`·일반 spray 공식을 건너뛴다(`else if (type === "ai" && !_aiModeled)`, `if (_aiSpray != null)`). `!inZ`(파울 타구) 경로는 기존 그대로.
+  - **`type !== "ai"` (유저 수동 타격·찬스)는 이 함수를 호출하지 않는다 → 0-diff.**
+- **`decideAiBatter` (AI 타자 전용) 스윙·컨택 보정**
+  - 존 안 스윙률 `0.60 → 0.68`(초구 `lerp(0.34, 0.76)` · 2스트라이크 0.90 · 3볼 0.78 · 2-0 0.80 · 2-1 0.74 · 1-2 0.86)
+  - 유인구 추격 `0.13 → 0.25`(2스트라이크 경계 0.36/0.14 → 0.44/0.24) × 리그 존 비율 보정 `_chaseAdj = clamp(0.58 / (0.58 × leagueBrkMul), 0.80, 1.30)`(고교 1.22 · KBO 1.00 · MLB 0.88)
+  - `contactProb` 기준 `0.76 → 0.80`
+  - 15차 리그 컨택 배율(고교 0.85 · KBO 1.00 · MLB 1.12)을 `contactProb` 에는 **10% 폭**(`0.90 + 0.10 × _lc`)만 반영 — 고교 27.45% · MLB 17.25% 로 역방향으로 벌어져 있던 삼진율을 정상화. q 쪽 `(lc−1)×0.45`·`_sb.pow` 는 그대로 → 리그·선수 격차는 유지.
+- **변경 없음**: `releaseRttsPitch`/`releaseAiPitch`(AI 투구 생성) · `rttsBiasHit` · `pComeR`/`pDiveR` · `careerStarBatScalars`/`careerStarBatRoll` · `swingWindows`/`judgeUserSwing`(40차 유저 타격) · 폼·연출.
+
+### 3) 실측 before(v0.43) → after(v0.44) — 라이브 AI 타석 2,000 PA/리그 (시드 20261231)
+
+| 리그 | BA | OBP | HR/PA | HR/BIP | K% | BB% | 2B/PA | 인플레이 아웃% | 배럴% | exit 평균 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 고교 before | .4391 | .5050 | 0.00% | 0.00% | 27.45 | 11.75 | 1.25 | 36.27 | 6.00 | 43.1 |
+| 고교 **after** | **.2642** | .3120 | **1.00%** | 1.44% | 23.95 | 6.50 | 3.40 | **64.49** | 6.18 | 43.2 |
+| KBO before | .4728 | .4870 | 1.05% | 1.40% | 22.55 | 2.70 | 8.45 | 38.46 | 8.76 | 51.1 |
+| KBO **after** | **.2704** | .2835 | **2.60%** | 3.35% | 20.65 | 1.80 | 4.75 | **65.76** | 9.03 | 43.3 |
+| MLB before | .5566 | .5590 | 14.90% | 18.13% | 17.25 | 0.55 | 6.40 | 32.66 | 12.83 | 58.0 |
+| MLB **after** | **.2652** | .2685 | **3.60%** | **4.41%** | 17.95 | 0.45 | 5.25 | **67.65** | 13.42 | 44.0 |
+
+- 목표 밴드 판정: **KBO** 타율 .250~.285 ✓(.2704) · HR/PA 1.8~3.2% ✓(2.60) · **MLB** 타율 .240~.275 ✓(.2652) · HR/PA 2.8~4.2% ✓(3.60) · HR/BIP ≤8% ✓(4.41) · **고교** 타율 .245~.290 ✓(.2642) · HR/PA 0.5~1.5% ✓(1.00). 홈런 순서 **MLB 3.60 > KBO 2.60 > 고교 1.00**.
+- 참고: KBO·MLB 볼넷률(1.8%·0.5%)이 낮은 것은 AI 투수 `releaseRttsPitch` 의 3볼 카운트 `inZoneProb = 0.86 × brk`(거의 스트라이크) 구조 때문이며, 이번 범위(`decideAiBatter`·`"ai"` 분기) 밖이라 유지했다(고교는 `brk 0.82` 라 3볼 존 비율 0.705 → 볼넷 11.75% → 추격 보정으로 6.50%).
+- KBO 클래스 격차(라이브 1,000 PA/클래스 · 같은 경로 · 시드 20261231): **구자욱 .3035 · 김도영 .3381 > 평균(65·65·65) .2882 > 하위(48) .2492** · 헛스윙% 28.22/29.42 < 32.96 < 38.03(역순) · HR/PA 3.40/4.30 > 3.10 > 1.90 · 배럴% 9.65/16.44 > 8.76 > 5.45 · K% 16.3/16.7 < 19.4 < 24.5. (41차 `careerStarBatRoll` 시뮬 밴드 .213 < .267 < .319~.334 와 같은 방향.)
+
+### 4) 불변식 · 검증 (`tmp/task46/verify46.py`)
+
+- **유저 수동 타격 0-diff**: 40차(v0.38) `judgeUserSwing` 500타석(before v0.43 vs after v0.44 · 시드 고정) — `grade`·`exit`·`launch`·`spray`·`barrel`·`foulContact`·결과 완전 동일. 헛스윙 12.5% · EARLY/LATE 인플레이 아웃 95%+ · 2루타 8.0% · 홈런 1.7% 지표 그대로.
+- **44차(v0.42) 투수(P) 수비 관여율 재측정** — verify44 `P_SAMPLE_JS` 그대로 4,000타구 × 3리그: **고교 2.45%(36/1467) · KBO=quick 2.74%(42/1533) · MLB 2.29%(36/1574)** (before 2.59/2.82/2.22% · 허용 1.8~3.8% 안). AI 타구 분포 변경으로 MLB 가 4.32% 까지 올랐던 것을 땅볼 좌우 분산 + `pcP` 로 되돌렸다. `pComeR 0.20/0.32/0.40` · `pDiveR 2.10/1.90/1.75` 무변경.
+- **45차(v0.43) 핵심**: `FOUL_CHASE_REACT 0.36` · `clampToFoulChase` · `foulRollRestPoint` · `carryBat` `(0.14, 0.94, -0.31)` · `rttsRollChance` SS/2B/3B `texas 6%`(r<0.06, pop 0) 샘플 분포까지 그대로.
+- 43차 `AIM_COMMIT_LOCK 0.25` · 42차 멀티 슬롯 · 41차 `careerStarBatRoll`·`contact` 부호 `1 +` · 40차 `swingWindows 0.048/0.082/0.128/0.215·0.155`·`outDist 0.10`·`forceFoul 0.24`·갭 라인드라이브·EARLY/LATE · 타자 폼 마크 3 · 시그니처 폼 — 전부 무변경.
+- `verify17_fly.py` 0 FAIL · esprima 0 · `scope_check.py` unresolved 0 · pageerrors 0 · consoleErrors 0.
+- 변경 파일(v0.43-stable 대비 4개): `engine/gameplay-sim.js` · `data/patch-notes.js` · `index.html` · `ARCHITECTURE.md`.
+- 커밋 + 태그 `v0.44-stable` · 백업 `/workspace/backups/baseball-3d_46th_stable` · 미러 `/workspace/tmp/kbo3d_deploy` → `kbo3d/kbo3d.github.io` · 라이브 3곳 SHA-256 일치.

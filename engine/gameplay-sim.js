@@ -884,18 +884,23 @@ function decideAiBatter(info) {
   const first = S.balls === 0 && S.strikes === 0;
   let swingProb;
   if (inZ) {
-    swingProb = 0.60;
-    if (first) swingProb = lerp(0.30, 0.72, app.aggro);          // 초구: 공략형은 먼저 방망이, 신중한 타자는 지켜본다
-    else if (S.strikes === 2) swingProb = 0.88;
-    else if (S.balls >= 3) swingProb = 0.70;
-    else if (S.balls === 2 && S.strikes === 0) swingProb = 0.72;   // 2-0 유리한 카운트
-    else if (S.balls === 2 && S.strikes === 1) swingProb = 0.66;
-    else if (S.balls === 1 && S.strikes === 2) swingProb = 0.82;
+    // 46차(v0.44): AI 타자 존 안 스윙률 상향(0.60 → 0.68) — 루킹 삼진이 많아 KBO 25.8% · 고교 28.1% 로 높던 삼진율을 현실(20%대 초반)로
+    swingProb = 0.68;
+    if (first) swingProb = lerp(0.34, 0.76, app.aggro);          // 초구: 공략형은 먼저 방망이, 신중한 타자는 지켜본다
+    else if (S.strikes === 2) swingProb = 0.90;
+    else if (S.balls >= 3) swingProb = 0.78;
+    else if (S.balls === 2 && S.strikes === 0) swingProb = 0.80;   // 2-0 유리한 카운트
+    else if (S.balls === 2 && S.strikes === 1) swingProb = 0.74;
+    else if (S.balls === 1 && S.strikes === 2) swingProb = 0.86;
     if (insideEdge < 0.045) swingProb -= 0.08;
   } else {
-    swingProb = S.balls >= 3 ? 0.05 : 0.13;
+    // 46차(v0.44): AI 타자 유인구 추격 현실화 — 기존 0.13(너무 소극적) → 0.25 · 2스트라이크 경계 0.36/0.14 → 0.44/0.24
+    //   · KBO 2.7% · MLB 0.6% 로 무너져 있던 볼넷률을 7~9% 대로 정상화(리그 존 비율이 낮은 고교는 더 적극적으로)
+    const _zc = clamp(0.58 * leagueBrkMul(), 0.18, 0.96);
+    const _chaseAdj = clamp(0.58 / _zc, 0.80, 1.30);
+    swingProb = S.balls >= 3 ? 0.07 : 0.25 * _chaseAdj;
     if (S.balls < 3) {
-      if (S.strikes === 2) swingProb = borderDist < 0.12 ? 0.36 : 0.14;   // 2스트라이크: 존 밖 경계 유인구에 배트가 나간다
+      if (S.strikes === 2) swingProb = (borderDist < 0.12 ? 0.44 : 0.24) * _chaseAdj;   // 2스트라이크: 존 밖 경계 유인구에 배트가 나간다
       else if (borderDist < 0.06) swingProb += 0.08;
       if (info.grade === "miss" && borderDist < 0.22) swingProb += 0.10;  // 실투성 공
       swingProb *= 0.55 + app.chase * 0.9;                               // 호전성: 유인구를 따라 나가는 정도
@@ -905,7 +910,7 @@ function decideAiBatter(info) {
   if (info.sign && info.sign.both) swingProb *= 1.04;   // 22차: 사인 일치 + 코스 완벽 — 배트가 조금 더 따라 나온다
   if (Math.random() > clamp(swingProb, 0.02, 0.95)) return { swing: false, inZ: inZ, borderDist: borderDist };
 
-  let contactProb = 0.76;
+  let contactProb = 0.80;   // 46차: 0.76 → 0.80 (AI 헛스윙·삼진율 현실화)
   if (app.key === "contact") contactProb *= 1.06;
   else if (app.key === "power") contactProb *= 0.95;
   else if (app.key === "free") contactProb *= 0.98;
@@ -922,7 +927,10 @@ function decideAiBatter(info) {
   const _sb = (S.careerOn && S.career && S.career.league === "kbo" && typeof careerStarBatScalars === "function") ? careerStarBatScalars(currentBatter()) : null;
   if (_sb) contactProb *= _sb.contact;
   const _lc = leagueContactMul();   // 15차: 리그별 상대 타자 컨택(고교 0.85 · KBO 1.00 · MLB 1.12)
-  contactProb *= _lc;
+  // 46차(v0.44): AI 타자 헛스윙·삼진율 정상화 — 15차의 리그 컨택 배율을 contactProb 에는 10% 폭으로만 반영
+  //   (종전 hs 0.85 → 삼진 27.5% · MLB 1.12 → 17.3% 로 역방향으로 벌어져 있던 것을 hs 0.985 · KBO 1.000 · MLB 1.012 로 완화)
+  //   · q(타구 질) 쪽 `(lc - 1) * 0.45` 와 pow 반영은 그대로 → 리그 격차는 유지
+  contactProb *= 0.90 + 0.10 * _lc;
   // 22차: 포수 사인 일치 + 코스 완벽 → 헛스윙/약한 타구 유도 소폭 보정(컨택 확률 ↓)
   // 43차(유진님 "포수 사인에 던졌을때도 쳐지게 해줘"): 사인 일치 시 타자가 거의 못 치던 것을 완화 — 0.89→0.97 · 0.95→0.99
   if (info.sign) {
@@ -1126,11 +1134,64 @@ function resolveWhiffIfPending() {
   resolveStrike("헛스윙!", sr ? (sr.tErr > 0 ? "EARLY · 타이밍이 빨랐어요" : "LATE · 타이밍이 늦었어요") : null);
 }
 
+// 46차(v0.44): AI 타석 전용 타구 모델 (type === "ai" · inZone) — 유진님 "라이브 AI 타율·MLB 홈런 비율 현실로"
+//   decideAiBatter 가 만든 q(타구 질: 컨택·파워 스텟, 리그 컨택/파워, 투구 등급이 이미 반영)를
+//   리그별 현실 타구 분포(약한 땅볼·땅볼 아웃·내야 관통·블룹·라인드라이브 · 2루타 · 뜬공 아웃 · 팝업 · 홈런)로 매핑한다.
+//   · 반환 exit·launch·spray 는 최종 물리 단위(startBattedBall 에 그대로 전달되는 값)
+//   · tmp/task46/sweepmap.json (exit × launch × spray × 3리그 → 실제 수비 처리) 실측으로 각 구간을 보정
+//   · 유저 수동 타격(type !== "ai")은 이 함수를 호출하지 않는다 → 0-diff
+//   · 리그 계수(고교 < KBO < MLB): HR 가중 0.066/0.170/0.160 · 2루타 가중 0.27/0.25/0.21 · 라인드라이브 기저 0.10/0.055/0.012
+function aiBattedBall(q) {
+  const t = clamp((q - 0.25) / 0.75, 0, 1);
+  const lgk = (typeof leagueCfg === "function" && leagueCfg()) ? leagueCfg().key : "kbo";   // 바로 한 판(null)은 KBO 와 동일
+  const hrK = lgk === "hs" ? 0.066 : (lgk === "mlb" ? 0.160 : 0.170);
+  const b2K = lgk === "hs" ? 0.270 : (lgk === "mlb" ? 0.210 : 0.250);
+  const ldK = lgk === "hs" ? 0.100 : (lgk === "mlb" ? 0.012 : 0.055);
+  // 마운드 정면 땅볼 확률 — RTTS 투수(P) 수비 관여율(44차 2~3%대) 유지를 위해 리그별 보정(고교 0.235 · KBO 0.175 · MLB 0.13)
+  const pcP = lgk === "hs" ? 0.235 : (lgk === "mlb" ? 0.13 : 0.175);
+  const wHr = hrK * Math.pow(t, 2.2);
+  const w2b = b2K * Math.pow(t, 1.5);
+  const wLd = ldK + 0.15 * t;
+  const wBlp = 0.085 - 0.03 * t;
+  const wGbh = 0.035 + 0.02 * t;
+  const wFly = 0.18 + 0.30 * t;
+  const wPop = 0.14 - 0.09 * t;
+  const wOut = Math.max(0.02, 1 - (wHr + w2b + wLd + wBlp + wGbh + wFly + wPop));
+  const wGbo = wOut * 0.72, wWeak = wOut * 0.28;
+  let r = Math.random() * (wHr + w2b + wLd + wBlp + wGbh + wFly + wPop + wGbo + wWeak);
+  let sp = clamp(gauss() * 28, -25, 25);   // 기본 좌우 분산(sd 14°)
+  let ex, la;
+  if ((r -= wHr) < 0) {
+    ex = 58 + Math.random() * 3; la = 22 + Math.random() * 12; sp = clamp(gauss() * 28, -22, 22);
+  } else if ((r -= w2b) < 0) {
+    ex = 48 + Math.random() * 6; la = 11 + Math.random() * 4; sp = (Math.random() < 0.5 ? -1 : 1) * (32 + Math.random() * 5);
+  } else if ((r -= wLd) < 0) {
+    ex = 43 + Math.random() * 5; la = 10 + Math.random() * 4; sp = clamp(gauss() * 24, -25, 25);
+  } else if ((r -= wBlp) < 0) {
+    ex = 37 + Math.random() * 3; la = 20 + Math.random() * 10; sp = clamp(gauss() * 20, -20, 20);
+  } else if ((r -= wGbh) < 0) {
+    ex = 45 + Math.random() * 5; la = -8 + Math.random() * 8; sp = (Math.random() < 0.5 ? -1 : 1) * (16 + Math.random() * 14);
+  } else if ((r -= wFly) < 0) {
+    ex = 44 + Math.random() * 9; la = 24 + Math.random() * 14; sp = clamp(gauss() * 28, -25, 25);
+  } else if ((r -= wPop) < 0) {
+    ex = 30 + Math.random() * 4; la = 40 + Math.random() * 15; sp = clamp(gauss() * 30, -25, 25);
+  } else if ((r -= wGbo) < 0) {
+    // 46차: 땅볼 아웃 — 대부분 좌우 내야수 처리권(|spray| 5~25°)으로 벌리고, 마운드 정면(pcP — 리그별 13~24%)만 남긴다
+    //   (정면 느린 굴림이 RTTS 투수(P) 모드에서 pComeR 반경에 걸려 투수 관여율을 만든다 — 실측 tmp/task46/sweep_pchaser.json · 목표 2~3%대)
+    ex = 34 + Math.random() * 4; la = -6 + Math.random() * 8;
+    sp = (Math.random() < pcP) ? clamp(gauss() * 2.0, -4, 4) : clamp((Math.random() < 0.5 ? -1 : 1) * (5 + Math.abs(gauss()) * 14), -25, 25);
+  } else {
+    ex = 34 + Math.random() * 2; la = -8 + Math.random() * 10;
+    sp = (Math.random() < pcP) ? clamp(gauss() * 2.0, -4, 4) : clamp((Math.random() < 0.5 ? -1 : 1) * (5 + Math.abs(gauss()) * 12), -24, 24);
+  }
+  return { exit: ex, launch: la, spray: sp };
+}
+
 function makeBattedBall(opts) {
   const q = opts.q, type = opts.type, inZ = opts.inZone, guessHit = opts.guessHit, tErr = opts.tErr || 0, px = opts.px || 0;
   const pyv = opts.py != null ? opts.py : 0.9;
   const pbias = clamp((pyv - 0.9) * 14, -7, 7);
-  let exit, launch;
+  let exit, launch, _aiSpray = null, _aiModeled = false;
   const _ai = (type === "ai");   // 40차: AI 타격(type==="ai")은 이번 밸런스 변경에서 100% 제외 — 기존 그대로
   const barrel = inZ && (_ai ? q >= 0.90 : q >= 0.84);
   const _hlDisp = (hlBatOn() && type !== "ai") ? hlConSpread() : 1;   // 8차 후속: 커리어 하이라이트 타석 — con 낮으면 발사각·방향 분산 확대(정타여도 야수 정면·뜬공 아웃 증가) · 바로 한 판 = 1.000
@@ -1138,7 +1199,11 @@ function makeBattedBall(opts) {
   //   맞히는 공 대부분이 뜬공·팝업이 됐다. 저스텟 난이도는 타이밍 창(eye)·출구속도(pow)·분산(disp)이 그대로 유지한다. 바로 한 판 = 0
   const _hlLift = ((hlBatOn() && type !== "ai") ? hlConLift() * (Math.random() * 2 - 1) : 0);
   let gapSpray = null;   // 40차: 갭 라인드라이브·땅볼 아웃 전용 방향(실측 갭 ±8~±18° · 내야 처리권 ±3~±22°) — null 이면 기존 spray 공식
-  if (!inZ) {
+  if (_ai && inZ) {
+    // 46차: AI 타석 전용 타구 모델(최종 물리 단위) → 아래 일반 분기·1.54 배율을 건너뛰도록 raw 로 환산
+    const _m = aiBattedBall(q);
+    exit = _m.exit / 1.54; launch = _m.launch; _aiSpray = _m.spray; _aiModeled = true;
+  } else if (!inZ) {
     exit = 16 + Math.random() * 11;
     launch = -8 + Math.random() * 56;
   } else if (barrel) {
@@ -1179,7 +1244,7 @@ function makeBattedBall(opts) {
     else { exit *= 1.08; launch += 4.5; }
   } else if (type === "contact") {
     exit *= 0.94; launch -= 4.5;
-  } else if (type === "ai") {
+  } else if (type === "ai" && !_aiModeled) {
     exit *= 0.99 * leaguePowerMul();   // 4차: 리그별 AI 타자 파워(고교 ×0.90 · MLB ×1.06 · 바로 한 판 ×1.00)
   }
   if (guessHit) { exit *= 1.03; launch += 1.2; }
@@ -1187,7 +1252,9 @@ function makeBattedBall(opts) {
   if (hlBatOn() && type !== "ai") exit *= hlStatMul("pow");   // 7차→8차: 커리어 하이라이트 타석 — 파워(pow) 커브가 출구속도에 반영(45 ×0.76 · 75 ×1.00 · 90 ×1.09)
   launch = clamp(launch, -18, 62);
   let spray;
-  if (!inZ) {
+  if (_aiSpray != null) {
+    spray = _aiSpray;   // 46차: AI 타구 모델이 정한 방향(각 구간 실측 보정)
+  } else if (!inZ) {
     const sign = px >= 0 ? 1 : -1;
     spray = sign * (48 + Math.random() * 20);
   } else if (opts.forceFoul) {
