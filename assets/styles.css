@@ -2343,6 +2343,17 @@ body.rtts-mode .rtts-toast {
 .hb-special-btn.off, .hb-special-btn:disabled { opacity: 0.5; cursor: default; }
 .hbs-slots { font-size: 9px; font-weight: 800; color: #9db3c8; }
 .hbs-slots b { font-family: "Barlow Condensed", sans-serif; font-size: 12px; color: #7dd3fc; }
+/* ── 50차: 수비(fld) 스텟 해금형 특수 송구 배지 (점프·무릎 송구) ── */
+.hb-throw { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 1px 6px; margin-top: 6px; padding: 3px 8px; border-radius: 8px; border: 1px solid rgba(148,163,184,0.35); background: rgba(255,255,255,0.05); line-height: 1.25; }
+.hb-throw b { font-size: 10px; font-weight: 900; color: #cfe3f3; white-space: nowrap; }
+.hb-throw small { font-size: 9px; font-weight: 700; color: #9db3c8; white-space: nowrap; }
+.hb-throw.t1 { border-color: rgba(125,211,252,0.55); background: rgba(56,189,248,0.10); }
+.hb-throw.t1 b { color: #bae6fd; }
+.hb-throw.t2 { border-color: rgba(255,209,102,0.65); background: rgba(255,209,102,0.12); box-shadow: 0 0 10px rgba(255,209,102,0.14); }
+.hb-throw.t2 b { color: #ffe6a6; }
+.hbs-state { font-size: 10px; font-weight: 900; padding: 2px 8px; border-radius: 999px; border: 1px solid rgba(148,163,184,0.4); color: #cfe3f3; background: rgba(255,255,255,0.06); white-space: nowrap; }
+.hbs-state.s1 { border-color: rgba(125,211,252,0.55); color: #bae6fd; background: rgba(56,189,248,0.12); }
+.hbs-state.s2 { border-color: rgba(255,209,102,0.65); color: #ffe6a6; background: rgba(255,209,102,0.14); }
 
 /* ── 경기 후 인터뷰 (결과 카드) ── */
 .cr-interview { margin: 0 0 7px; padding: 7px 9px 8px; border-radius: 12px; border: 1px solid rgba(125,211,252,0.45); background: rgba(56,189,248,0.08); text-align: left; }
@@ -2443,6 +2454,8 @@ body.rtts-mode .rtts-toast {
   .hbs-desc { font-size: 12.5px; } .hbs-bar { height: 18px; } .hbs-bar span { font-size: 13px; }
   .hb-special-btn { min-height: 40px; font-size: 14px; padding: 0 16px; border-radius: 11px; }
   .hbs-slots { font-size: 11.5px; } .hbs-slots b { font-size: 15px; }
+  .hb-throw { padding: 5px 11px; border-radius: 11px; } .hb-throw b { font-size: 13px; } .hb-throw small { font-size: 11.5px; }
+  .hbs-state { font-size: 13px; padding: 3px 11px; }
   .cr-interview { padding: 10px 12px 11px; border-radius: 15px; margin-bottom: 10px; }
   .ci-head { font-size: 13px; } .ci-q { font-size: 15px; } .ci-opt b { font-size: 13.5px; } .ci-opt span { font-size: 11.5px; }
   .ci-done b { font-size: 14px; } .ci-done span { font-size: 13px; } .ci-eff { font-size: 12px; } .ci-react { font-size: 11.5px; }
@@ -2482,6 +2495,8 @@ body.rtts-mode .rtts-toast {
   .hb-special { padding: 4px 7px 5px; }
   .hbs-desc { font-size: 8px; line-height: 1.3; } .hbs-bar { height: 10px; margin-top: 3px; } .hbs-bar span { font-size: 8px; right: 4px; }
   .hb-special-btn { min-height: 24px; font-size: 9px; padding: 0 8px; border-radius: 7px; } .hbs-slots { font-size: 8px; } .hbs-slots b { font-size: 10px; }
+  .hb-throw { margin-top: 2px; padding: 1px 5px; border-radius: 5px; } .hb-throw b { font-size: 8px; } .hb-throw small { font-size: 7.5px; }
+  .hbs-state { font-size: 8px; padding: 1px 5px; }
   .cr-interview { padding: 4px 6px 5px; margin: 0 0 4px; border-radius: 9px; }
   .ci-head { font-size: 8.5px; margin-bottom: 1px; } .ci-q { font-size: 10px; margin-bottom: 3px; }
   .ci-opts { gap: 3px; } .ci-opt { padding: 3px 5px; border-radius: 7px; } .ci-opt b { font-size: 9px; } .ci-opt span { font-size: 7.5px; }

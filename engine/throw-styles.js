@@ -2,8 +2,11 @@
  * engine/throw-styles.js — 32차: 상황별 송구 모션 · 송구 물리 · KBO/MLB 리그 성향
  *   · 소유: THROW_LEAGUE · THROW_LEAGUE_IDS · THROW_STYLE_INFO · THROW_STYLE_IDS · THROW_STYLE_TUNE
  *           throwLeagueKey · throwLeague · throwLeagueSpeed · throwStyleInfo · pickThrowStyle
- *   · 참조: app-shell(clamp) · gameplay-sim(S) — 런타임에만. 새 3D 메시·머티리얼 0(순수 파라미터·수치).
+ *           50차: SPECIAL_THROW_FLD · JUMP_FLD · KNEEL_FLD · specialThrowFldTier · specialThrowFldBadge · jumpThrowFldChance · jumpThrowFldDist
+ *                 kneelThrowFldTune · throwerCareerFld
+ *   · 참조: app-shell(clamp) · gameplay-sim(S) · rtts-defense(rttsMyIdx) — 런타임에만. 새 3D 메시·머티리얼 0(순수 파라미터·수치).
  *   · 로드 순서: gameplay-sim.js 다음, fielding-play.js 앞(index.html).
+ *   · 50차: 커리어 내 선수 수비(fld) 스텟 해금형 특수 송구 — 점프 스로우 · 앉아서(무릎) 송구 공용 규칙(§3) · 비커리어·AI 0-diff.
  *
  *   송구 유형 8종 — 리서치(tmp/baseball-throwing-research.md) 3·4장의 TOP 6(+ 숏암 변형)
  *     overhand     오버핸드 / 하이 오버 (외야 크로우홉 장거리·태그업)
@@ -65,9 +68,74 @@ const THROW_STYLE_TUNE = {
   flip:         { aimAdj: 0.10,  bounceFrac: 0 }
 };
 
-// ── 3) 상황 → 송구 유형 선택기 ───────────────────────────────────
-//   ctx = { idx, dist, inf, urgent, pivot, dpFeed, fromGround, chaseDist, reverse, backhand, close, moving, forced, league, rnd, rnd2 }
+// ── 3) 50차: 커리어 내 선수 수비(fld) 스텟 해금형 특수 송구 — 점프 스로우 · 앉아서(무릎) 송구 공용 ──
+//   유진님: "나중에 수비 스텟 많이 올라가면 사용되게 해줘" · "그 앉아서 송구도 동일하게 적용해줘"
+//   · 커리어 내 선수(S.careerOn · idx === rttsMyIdx()) 의 수비(fld) 로만 해금 등급·확률을 정한다.
+//     fld < 75  잠김(0)   : 점프 스로우 0% · 무릎 송구 잠금(다이빙·기상 뒤 일어서서 기본기 송구)
+//     75 ~ 84   해금 Lv.1 : 점프 스로우 0.22~0.40 선형(역동작 22m+) · 무릎 송구 기존 그대로(내야 0.30초·외야 0.36초·×1.06)
+//     85 ~ 99   마스터 Lv.2: 점프 스로우 0.45~0.72 선형(역동작 18m+) · 무릎 송구 강한 릴리스(윈드업 ×0.94→0.84 · 송구 계수 ×1.03→1.10)
+//   · 비커리어(!S.careerOn) · 다른 AI 야수: 기존 리그 성향 lg.special / 기존 동작 100% 그대로(0-diff).
+//   · 새 3D 메시·텍스처 0 — 숫자·확률·배지 문구만.
+const SPECIAL_THROW_FLD = { unlock: 75, master: 85, max: 99 };
+const JUMP_FLD = {
+  lv1Dist: 22, lv2Dist: 18,
+  lv1Min: 0.22, lv1Max: 0.40,       // fld 75 → 0.22 · 80 → 0.32 · 84 → 0.40
+  lv2Min: 0.45, lv2Max: 0.72        // fld 85 → 0.45 · 92 → 0.585 · 99 → 0.72
+};
+const KNEEL_FLD = {
+  lv1WindupMul: 1.00, lv1FactorMul: 1.00,              // 75~84: 기존 앉아서 송구 값 그대로
+  lv2WindupMulMin: 0.94, lv2WindupMulMax: 0.84,        // 85 → 99: 윈드업 배율(작을수록 빠름) — 전송 최소 0.26초 하한은 rttsStartThrow 그대로
+  lv2FactorMulMin: 1.03, lv2FactorMulMax: 1.10         // 85 → 99: 송구 계수 배율(강한 무릎 릴리스)
+};
+function specialThrowFldTier(fld) {
+  const f = Number(fld);
+  if (!isFinite(f) || f < SPECIAL_THROW_FLD.unlock) return 0;
+  return f < SPECIAL_THROW_FLD.master ? 1 : 2;
+}
+function specialThrowFldBadge(fld) {
+  const t = specialThrowFldTier(fld);
+  return t === 0 ? "🔒 점프·무릎 송구 (수비 75+)" : (t === 1 ? "✨ 점프·무릎 송구 해금" : "🔥 점프·무릎 송구 마스터");
+}
+function jumpThrowFldChance(fld) {
+  const t = specialThrowFldTier(fld);
+  if (t === 0) return 0;
+  const f = clamp(Number(fld), SPECIAL_THROW_FLD.unlock, SPECIAL_THROW_FLD.max);
+  if (t === 1) {
+    const k = (f - SPECIAL_THROW_FLD.unlock) / (SPECIAL_THROW_FLD.master - 1 - SPECIAL_THROW_FLD.unlock);   // 75~84 → 0~1
+    return JUMP_FLD.lv1Min + (JUMP_FLD.lv1Max - JUMP_FLD.lv1Min) * k;
+  }
+  const k = (f - SPECIAL_THROW_FLD.master) / (SPECIAL_THROW_FLD.max - SPECIAL_THROW_FLD.master);            // 85~99 → 0~1
+  return JUMP_FLD.lv2Min + (JUMP_FLD.lv2Max - JUMP_FLD.lv2Min) * k;
+}
+function jumpThrowFldDist(fld) { return specialThrowFldTier(fld) >= 2 ? JUMP_FLD.lv2Dist : JUMP_FLD.lv1Dist; }
+function kneelThrowFldTune(fld) {
+  const t = specialThrowFldTier(fld);
+  if (t === 0) return null;
+  if (t === 1) return { tier: 1, windupMul: KNEEL_FLD.lv1WindupMul, factorMul: KNEEL_FLD.lv1FactorMul };
+  const f = clamp(Number(fld), SPECIAL_THROW_FLD.master, SPECIAL_THROW_FLD.max);
+  const k = (f - SPECIAL_THROW_FLD.master) / (SPECIAL_THROW_FLD.max - SPECIAL_THROW_FLD.master);
+  return {
+    tier: 2,
+    windupMul: KNEEL_FLD.lv2WindupMulMin + (KNEEL_FLD.lv2WindupMulMax - KNEEL_FLD.lv2WindupMulMin) * k,
+    factorMul: KNEEL_FLD.lv2FactorMulMin + (KNEEL_FLD.lv2FactorMulMax - KNEEL_FLD.lv2FactorMulMin) * k
+  };
+}
+// 이 송구가 커리어 내 선수(내 수비수)의 것인가 — ctx.fld(검증용 명시) · ctx.isPlayer=false(AI/비커리어 명시) · 아니면 S 로 자동 판별
+//   반환: 커리어 내 선수의 fld(0~99) 또는 null(AI·비커리어 → 기존 리그 성향 그대로)
+function throwerCareerFld(c) {
+  if (c && c.isPlayer === false) return null;
+  if (c && c.fld != null) { const f = Number(c.fld); return isFinite(f) ? clamp(f, 0, SPECIAL_THROW_FLD.max) : null; }
+  if (typeof S === "undefined" || !S.careerOn || !S.career || !S.career.stats) return null;
+  if (S.mode !== "rtts") return null;
+  if (typeof rttsMyIdx === "function" && c && c.idx != null && c.idx !== rttsMyIdx()) return null;
+  const raw = Number(S.career.stats.fld);
+  return clamp(isFinite(raw) ? raw : 60, 0, SPECIAL_THROW_FLD.max);   // 투수 커리어처럼 fld 스텟이 없으면 기준값 60(잠김)
+}
+
+// ── 4) 상황 → 송구 유형 선택기 ───────────────────────────────────
+//   ctx = { idx, dist, inf, urgent, pivot, dpFeed, fromGround, chaseDist, reverse, backhand, close, moving, forced, league, rnd, rnd2, fld?, isPlayer? }
 //   · rnd/rnd2 를 주면 결정론적(검증용). 아니면 Math.random() — 송구 1회당 1~2회만 소비.
+//   · fld/isPlayer 는 50차 검증용 명시값 — 실제 호출부는 idx 로 자동 판별(커리어 내 선수만 fld 해금 적용).
 //   · 반환: { id, name, slot, tag, glove, league, bounce, bounceFrac, aimAdj }
 function pickThrowStyle(ctx) {
   const c = ctx || {};
@@ -77,6 +145,10 @@ function pickThrowStyle(ctx) {
   const chase = Math.max(0, +c.chaseDist || 0);
   const inf = !!c.inf;
   const r0 = (c.rnd != null) ? clamp(+c.rnd, 0, 0.9999) : Math.random();
+  // 50차: 커리어 내 선수는 수비(fld) 스텟 해금 등급으로 점프 스로우 확률·거리 문턱 결정 / AI·비커리어는 기존 lg.special 그대로
+  const careerFld = throwerCareerFld(c);
+  const jumpChance = (careerFld != null) ? jumpThrowFldChance(careerFld) : lg.special;
+  const jumpDist = (careerFld != null) ? jumpThrowFldDist(careerFld) : 22;
   let id = null;
   if (c.forced && THROW_STYLE_INFO[c.forced]) {
     id = c.forced;
@@ -85,8 +157,8 @@ function pickThrowStyle(ctx) {
   } else if (dist <= 10.5 && (c.pivot || c.close || c.cover || c.fromGround)) {
     // 근거리 피드·토스 — 5.4m 이하면 글러브 플립 후보 (리그 확률)
     id = (dist <= 5.4 && r0 < lg.flip) ? "flip" : "toss";
-  } else if (dist >= 22 && (c.reverse || c.backhand) && r0 < lg.special) {
-    id = "jump";                                       // 역동작 깊은 타구 — 점프 스로우 (리그 확률)
+  } else if (dist >= jumpDist && (c.reverse || c.backhand) && r0 < jumpChance) {
+    id = "jump";                                       // 역동작 깊은 타구 — 점프 스로우 (50차: 커리어 내 선수는 fld 해금 확률 · AI·비커리어는 리그 확률 lg.special)
   } else if (c.moving || (c.fromGround && chase >= 1.8)) {
     id = (r0 < 0.42) ? "running" : "shortarm";         // 전진 대시·달리며 던지기
   } else if ((c.pivot || c.dpFeed) && r0 < 0.28 + lg.special * 0.6) {

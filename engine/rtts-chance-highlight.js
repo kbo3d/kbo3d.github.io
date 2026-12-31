@@ -1143,8 +1143,15 @@ function rttsGetupDp(ent, guIn) {
   const g2 = smooth(0.55, 1.0, gu);    // 1.0 → 1.35 (선 자세)
   return dp0 + (1.0 - dp0) * g1 + 0.35 * g2;
 }
-// 13차: 커리어 훈련 '앉아서 송구' 해금 여부 (18차: 훈련 탭 특수 기술 진행도 100% 달성 시 해금 — c.kneelThrowUnlocked / c.skills.kneelThrowUnlocked)
-function rttsKneelThrowSkill() { return !!(S.careerOn && S.career && (S.career.kneelThrowUnlocked || (S.career.skills && S.career.skills.kneelThrowUnlocked))); }
+// 50차: '앉아서 송구(무릎 송구)' 해금을 수비(fld) 스텟으로 — 점프 스로우와 동일 규칙(§ throw-styles.js)
+//   fld < 75 잠김(일어서서 기본기 송구) · 75~84 해금 Lv.1(기존 무릎 송구 그대로) · 85~99 마스터 Lv.2(강한 무릎 송구 릴리스)
+//   · 비커리어(!S.careerOn)는 항상 0(기존과 동일) → careerOn 필수.
+function rttsKneelThrowTier() {
+  if (!(typeof S !== "undefined" && S.careerOn && S.career && S.career.stats)) return 0;
+  if (typeof specialThrowFldTier !== "function") return 0;
+  return specialThrowFldTier(S.career.stats.fld);
+}
+function rttsKneelThrowSkill() { return rttsKneelThrowTier() >= 1; }
 // 기상이 끝난 순간: 기상 중 눌러 둔 송구(선입력)가 있으면 이제 던진다
 function rttsFinishGetup(ent) {
   const play = S.play;
@@ -1156,7 +1163,7 @@ function rttsFinishGetup(ent) {
     // 13차: 기상이 끝난 순간 바로 송구 윈드업 — 기상이 마무리된 자세(공중 포구=wait_catch / 땅볼 포구=ready)에서
     //   가슴 gather→송구로 자연스럽게 잇는 전용 전환(fromGetup). 기상 시간(0.83~1.08초)은 그대로다.
     //   (예전엔 0.12초 땅볼 scoop을 다시 재생하거나 0.28초 만에 150° 돌아 몸이 뚝 튀었다.)
-    //   ⚠ 훅: 커리어 훈련 '앉아서 송구'가 해금되면(rttsKneelThrowSkill) 빨리 누른 송구를 무릎/앉은 송구(throw_seated 계열)로 잇는다 — 기본 false라 지금은 발동 X
+    //   50차: 커리어 내 선수 수비(fld) 75+ 해금 시(rttsKneelThrowSkill) 빨리 누른 송구를 무릎/앉은 송구(throw_seated 계열)로 잇는다
     const getupReady = !(play.stage === "air");   // 14차: 공중 포구(caught)도 이제 기상이 가슴 높이 ready로 끝난다 — 하늘로 든 wait_catch는 공이 아직 공중(air)일 때만
     const kneelHook = rttsKneelThrowSkill();
     // 39차 긴급 수정: 기상이 끝난 순간 눌러 둔 예약 송구도 정밀 송구 ON 이면 정밀 송구(일어선 자세에서 조준 시작)로 진입

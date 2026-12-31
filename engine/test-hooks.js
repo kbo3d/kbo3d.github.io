@@ -469,7 +469,7 @@ if (window.__BB) {
     templates: function () { return CAREER_MSG_TEMPLATES.map(function (t) { return t.key; }); }
   };
   window.__BB.rtts30 = {
-    getup: function () { const e = rttsEntity(); return e ? { diveT: +(e.diveT || 0).toFixed(3), getUp: +((e._rttsGetUp || 0)).toFixed(3), getUpDur: +(e._rttsGetUpDur || 0).toFixed(3), seated: !!e.seatedThrow, kneel: rttsKneelThrowSkill() } : null; },
+    getup: function () { const e = rttsEntity(); return e ? { diveT: +(e.diveT || 0).toFixed(3), getUp: +((e._rttsGetUp || 0)).toFixed(3), getUpDur: +(e._rttsGetUpDur || 0).toFixed(3), seated: !!e.seatedThrow, kneel: rttsKneelThrowSkill(), kneelTier: (typeof rttsKneelThrowTier === "function") ? rttsKneelThrowTier() : 0 } : null; },
     aimed: function () { return !!S.rttsAim; },
     aimFlags: function () { return S.rttsAim ? { base: S.rttsAim.base, fromGetup: !!S.rttsAim.fromGetup, kneelThrow: !!S.rttsAim.kneelThrow, getupReady: !!S.rttsAim.getupReady, dur: S.rttsAim.dur, t: S.rttsAim.t } : null; },
     play: function () { const p = S.play; return p ? { stage: p.stage, holder: p.holder, kneelThrow: !!p.kneelThrow, getupHoldPose: p.getupHoldPose || null, throwBase: p.rttsThrowBase || 0, throwGrade: p.throwGrade || null, throwAcc: p.throwAcc != null ? p.throwAcc : null, userThrow: !!p.rttsUserThrow, isRelay: !!p.isRelay, windupDur: p.windupDur || 0, throwFactor: p.throwFactor || 0 } : null; }
@@ -513,6 +513,11 @@ if (window.__BB) {
     leagueKey: function () { return throwLeagueKey(); },
     leagueSpeed: function () { return throwLeagueSpeed(); },
     pick: function (ctx) { return pickThrowStyle(ctx || {}); },
+    // 50차: 수비(fld) 해금형 특수 송구 — 등급·배지·점프 확률·무릎 송구 배율
+    fld: function (fld) {
+      return { fld: fld, tier: specialThrowFldTier(fld), badge: specialThrowFldBadge(fld), jumpChance: jumpThrowFldChance(fld), jumpDist: jumpThrowFldDist(fld), kneel: kneelThrowFldTune(fld) };
+    },
+    kneelTier: function () { return (typeof rttsKneelThrowTier === "function") ? rttsKneelThrowTier() : 0; },
     sample: function (ctx, n) {
       // 결정론적 표본 분포(내부 LCG) — ctx.rnd/rnd2 는 무시된다
       const out = {}; let seed = ((ctx && ctx.seed) || 20261230) >>> 0;

@@ -1038,13 +1038,16 @@ function rttsStartThrow(idx, base, opts) {
   } else if (opts.kneelThrow) {
     // 18차: '앉아서 송구' 해금 — 다이빙/슬라이딩 직후 일어서지 않고 무릎 꿇은 자세(throw_seated)에서 바로 던지는 빠른 레이저 송구
     //   · 기상(0.85~1.10초)을 생략하고 짧은 gather→whip (인필드 0.30초 · 외야 0.36초) · 송구 계수 1.06
+    // 50차: 수비(fld) 해금 등급 — Lv.1(75~84) 기존 값 그대로(×1.00) · Lv.2 마스터(85~99) 더 빠르고 강한 릴리스(윈드업 ×0.94→0.84 · 송구 계수 ×1.03→1.10)
+    const _kt = (typeof kneelThrowFldTune === "function" && S.careerOn && S.career && S.career.stats) ? kneelThrowFldTune(S.career.stats.fld) : null;
+    const _kw = _kt ? _kt.windupMul : 1, _kf = _kt ? _kt.factorMul : 1;
     play.catchHold = false; play.gloveHeld = true; play.groundScoop = null; play.recvThrow = false;
     play.getupHoldPose = null;
     f.groundScoopThrow = false; f.seatedThrow = true;
     play.pickupStart = f._gloveW ? { x: f._gloveW.x, y: Math.max(0.12, f._gloveW.y), z: f._gloveW.z } : { x: b.x, y: Math.max(0.12, b.y), z: b.z };
     f.catchYaw = f.drawYaw != null ? f.drawYaw : (f.yaw != null ? f.yaw : Math.atan2(-f.x, -f.z));
-    windup = inf ? 0.30 : 0.36;
-    factor = 1.06;
+    windup = (inf ? 0.30 : 0.36) * _kw;
+    factor = 1.06 * _kf;
   } else if (opts.fromGetup) {
     // 13차: 다이빙·슬라이딩 기상 직후 첫 송구 — 기상이 끝난 자세(공중 포구=wait_catch · 땅볼 포구=ready)에서
     //   가슴 gather → plant → 송구로 자연스럽게 넘어간다. 몸 회전은 하체가 먼저 열리고 어깨가 뒤따라 돌며,

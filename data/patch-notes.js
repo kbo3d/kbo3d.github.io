@@ -1,5 +1,5 @@
 /**
- * data/patch-notes.js — 패치노트 히스토리 데이터 (v0.1 ~ v0.46) + 타이틀 패치노트 모달(#pn-list) 렌더
+ * data/patch-notes.js — 패치노트 히스토리 데이터 (v0.1 ~ v0.47) + 타이틀 패치노트 모달(#pn-list) 렌더
  *   · PATCH_NOTES: 최신순 배열. 각 항목 { v, date, latest, newLabel, items[] } — items는 <li> 안에 들어가는 HTML.
  *   · 새 차수 추가: PATCH_NOTES 맨 앞에 항목을 넣고 이전 항목의 latest를 지운다.
  *   · index.html의 #patch-notes-modal > #pn-list 에 로드 직후 innerHTML로 그려진다.
@@ -8,7 +8,21 @@
 "use strict";
 const PATCH_NOTES = [
   {
-    v: "v0.46", date: "2026.12.31", latest: true, newLabel: "최신",
+    v: "v0.47", date: "2026.12.31", latest: true, newLabel: "최신",
+    items: [
+      "<b>⚾ 수비(fld) 스텟 해금형 특수 송구 — 점프 스로우 · 앉아서(무릎) 송구 (50차 · v0.47)</b> — 유진님 \"나중에 수비 스텟 많이 올라가면 사용되게 해줘\" · \"그 앉아서 송구도 동일하게 적용해줘\". 이제 커리어 내 선수의 <b>점프 스로우</b>와 <b>앉아서(무릎) 송구</b>는 둘 다 <b>수비(fld) 스텟</b>으로만 열립니다.",
+      "<b>📊 해금 3단계 (점프·무릎 공용)</b> — <b>fld &lt; 75 잠김</b>: 점프 스로우 0% · 무릎 송구 잠금(다이빙·기상 뒤 <b>일어서서 기본기 송구</b>) · <b>75~84 해금 Lv.1</b> · <b>85~99 마스터 Lv.2</b>. 비커리어(<code>!S.careerOn</code>)·다른 AI 야수는 기존 리그 성향(고교 0.08 · KBO 0.18 · MLB 0.40)과 AI 앉은 채 송구 100% 그대로(0-diff).",
+      "<b>🦘 점프 스로우 (<code>engine/throw-styles.js</code> <code>pickThrowStyle</code>)</b> — 역동작·백핸드 깊은 타구에서 공중 릴리스. <b>Lv.1</b> fld 75 → 22% · 80 → 32% · 84 → 40% (선형, <b>22m+</b>). <b>Lv.2 마스터</b> fld 85 → 45% · 92 → 58.5% · 99 → 72% (선형, <b>18m+</b>까지 완화). <code>reverse || backhand</code> 조건과 외야 오버핸드·원바운드 확률은 그대로이고, 33차 팔꿈치 교정(73°~140°) 포즈는 무변경입니다.",
+      "<b>🧎 앉아서(무릎) 송구 (<code>engine/rtts-defense.js</code> · <code>engine/rtts-chance-highlight.js</code>)</b> — 기존에는 훈련 진행도 100% 해금이었던 것을 수비(fld) 스텟으로 통일했습니다. <b>Lv.1(75~84)</b> 은 기존 무릎 송구 그대로(내야 0.30초 · 외야 0.36초 · 송구 계수 ×1.06). <b>Lv.2 마스터(85~99)</b> 는 더 빠르고 강한 릴리스 — 윈드업 ×0.94→0.84 · 송구 계수 ×1.03→1.10 (fld 85: 0.282초·×1.092 / 92: 0.267초·×1.129 / 99: 0.26초·×1.166). 다이빙·기상 중 빠른 송구 버튼(예약·선입력)은 그대로 트리거이고, 정밀 송구 ON이면 무릎 정밀 조준으로 이어집니다. <b>fld &lt; 75</b> 는 버튼을 눌러도 잠기고 기상이 끝난 뒤 기본기 송구가 나갑니다.",
+      "<b>🏅 커리어 UI 배지 (<code>ui/career-hub.js</code> · <code>assets/styles.css</code>)</b> — <b>📊 내 스텟</b> 카드의 수비 바 바로 아래 한 줄 배지: <b>🔒 점프·무릎 송구 (수비 75+)</b> / <b>✨ 점프·무릎 송구 해금</b> / <b>🔥 점프·무릎 송구 마스터</b> (오른쪽에 현재 점프 확률 · 무릎 Lv 표시). 훈련 탭의 ⚡ 특수 기술 카드도 해금 상태·확률·무릎 릴리스 배율 안내로 교체했습니다.",
+      "<b>📊 검증 (<code>tmp/task50/verify50.py</code>)</b> — <code>pickThrowStyle</code> 결정론 스윕: fld 50·70·74 점프 0%, 75·80·84 = 22·32·40%, 85·92·99 = 45·58.5·72% (경계 rnd 0.3199/0.3200 일치) · 거리 문턱 18m는 Lv.2만(84는 18m에서 0%, 85는 45%) · <code>reverse||backhand</code> 필수 유지. 실제 RTTS 다이빙 포구: fld 60·74 → 기상 후 서서 던지기(0.34초·×0.98) · 75·84 → 무릎 0.30초·×1.06 · 85 → 0.282초·×1.0918 · 92 → 0.267초·×1.1289 · 99 → 0.26초·×1.166 (정밀 송구 ON 경로 포함). 실제 <code>rttsStartThrow</code> 경로(SS 23.2m 역동작 600회): fld 60 0% · 75 20.5% · 99 70.7%. 비커리어·AI 0-diff(그리드 32,400건 before=after · AI 0.18 그대로). 인게임 390×844·1280×720 배지 캡처 검수. 총 87 PASS · 0 FAIL.",
+      "<b>🔒 불변식</b> — 33차 점프 스로우 팔꿈치 교정(0.34~0.535m · 73°~140°) · 48차 전광판 더티 · 47차 <code>AI_PITCH_ZONE_TUNE</code> · 46차 <code>aiBattedBall</code> · 45차 파울 추적·<code>carryBat</code>·내야 뜬공 5~7% · 44차 <code>pComeR</code>/<code>pDiveR</code> · 43차 <code>AIM_COMMIT_LOCK 0.25</code>·포수 사인 · 42차 멀티 슬롯 · AI 다이빙 스톱 앉은 채 송구(<code>fielding-play.js</code> 0-diff) 그대로. 추가 3D 메시·텍스처 <b>0건</b>. <code>verify17_fly.py</code> 0 FAIL · esprima 0 · <code>scope_check.py</code> unresolved 0 · pageerrors 0 · consoleErrors 0. 변경 파일 9개: <code>engine/throw-styles.js</code> · <code>engine/rtts-chance-highlight.js</code> · <code>engine/rtts-defense.js</code> · <code>engine/test-hooks.js</code> · <code>ui/career-hub.js</code> · <code>assets/styles.css</code> · <code>data/patch-notes.js</code> · <code>index.html</code> · <code>ARCHITECTURE.md</code>.",
+      "<b>백업 완료</b> — 기존 <b>v0.46-stable</b>(9ec8f7a) 태그는 그대로 두었고, 작업 후 <b>/workspace/backups/baseball-3d_50th_stable</b> 에 통째로 백업했습니다. 커밋 + 태그 <b>v0.47-stable</b> · 미러 <code>/workspace/tmp/kbo3d_deploy</code> → <code>kbo3d/kbo3d.github.io</code> · 라이브 3곳(kbo3d.github.io · kbo-baseball-3d.vercel.app · ierem123.github.io/baseball-3d) SHA-256 일치 확인.",
+      "기존 기능 100% 보존(49차 10구장 누수 점검 · 48차 전광판 · 47차 AI 볼넷률 · 46차 AI 타구 모델 · 45차 파울 추적 · 44차 투수 관여율 · 43차 연타 방지 · 42차 멀티 슬롯 · 33차 시그니처 폼 · 타자 폼 마크 3 · 투수 폼 704b38e · 60fps 최적화)."
+    ]
+  },
+  {
+    v: "v0.46", date: "2026.12.31", latest: false, newLabel: "",
     items: [
       "<b>⚾ 외야 대형 전광판 실시간 동기화(더티 플래그) + 47차 스크린샷의 '하단 회색 띠 · 전광판 1회 말' 원인 규명 (48차 · v0.46)</b> — 유진님의 자율 개선 루프 48차. 47차(v0.45) 모바일 스크린샷 육안 검수에서 나온 2건을 추적해 <b>둘 다 같은 원인(일시정지 중 렌더 정지)</b>임을 확인했고, 전광판은 실제 코드 결함까지 함께 고쳤습니다.",
       "<b>🔎 ① '하단 회색 띠'의 정체 — 지면이 끊긴 게 아니라, 타이틀 화면 카메라가 내려다보는 홈 쪽 그랜드스탠드 <code>지붕 상면</code></b> — 화면을 레이캐스트해 확인했습니다: 하단 78~100% 지점은 <code>stadiumRoot</code> 의 지붕 상면(<code>MeshLambertMaterial</code> 색 <code>0x8a95a2</code> = colors.roof · 높이 y 15.65~16.42m · 홈 뒤 z −32~−42m)에만 맞습니다. 원인은 <code>engine/quality-boot.js</code> 루프가 <code>S.paused</code> 일 때 <code>render()</code> 전에 return 하는 구조라, 47차 캡처가 <code>S.paused = true</code> 로 상태만 바꾸고 다시 렌더하지 않아 <b>타이틀 카메라(y 22m · 홈 뒤 74m)로 그린 마지막 프레임이 화면에 그대로 남아 있던 것</b>입니다. 실제 게임 카메라(타석 뒤 1.4m · RTTS 3인칭)에서는 지붕 상면이 시야에 전혀 들어오지 않습니다 — 실프레임 캡처 6장 모두 회색 띠 0.",

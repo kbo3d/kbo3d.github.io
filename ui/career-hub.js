@@ -509,6 +509,7 @@ function careerHubHomeHtml(c) {
   out += `<div class="hub-card hb-stats" id="hub-stats-card">` +
     `<div class="hub-card-title"><span>📊 내 스텟</span><small>기준 60 = ×1.00</small></div>` +
     `<div class="hb-bars">${bars}</div>` +
+    (!isP ? careerThrowBadgeHtml(c) : "") +
     `<div class="hb-lines"><span>${totTxt}</span></div></div>`;
   out += careerTeamStatusHtml(c);
   out += careerFormCardHtml(c);   // 33차: 내 선수 시그니처 타격폼 6종 / 투구폼 5종 셀렉터(컴팩트 · 맨 아래)
@@ -582,18 +583,39 @@ function careerPitchUnlockHtml(c) {
     (cards ? `<div class="hba-grid">${cards}</div>` : `<div class="hba-done">🏆 6구종 마스터! 모든 구종을 던질 수 있습니다</div>`) +
     `<div class="cs-note">신인 투수는 <b>포심 · 슬라이더 · 체인지업</b> 3구종으로 시작합니다. 남은 <b>투심 · 커브 · 포크</b>는 훈련 기회 <b>${cost}회</b>를 써서 영구 습득하고, 습득한 구종은 <b>다음 경기의 투구 버튼·포수 사인</b>에 바로 나옵니다. 훈련 기회는 직접 뛴 핵심 경기 1판마다 <b>+1</b> 충전(최대 ${maxPts}). <b>'바로 한 판'</b>은 기존처럼 6구종 모두 자유 사용입니다.</div></div>`;
 }
-// ── 18차: 특수 기술 훈련 — 앉아서 송구(무릎 송구) 진행도 0→100% · 해금 ──
+// ── 50차: 수비(fld) 스텟 해금형 특수 송구 — 점프 스로우 · 앉아서(무릎) 송구 공용 배지 ──
+//   fld < 75 잠김(🔒 점프·무릎 송구 (수비 75+)) · 75~84 해금 Lv.1(✨ 점프·무릎 송구 해금) · 85~99 마스터 Lv.2(🔥 점프·무릎 송구 마스터)
+const CAREER_THROW_TIER_NAME = ["잠김", "해금 Lv.1", "마스터 Lv.2"];
+function careerThrowFldInfo(c) {
+  const raw = (c && c.stats) ? Number(c.stats.fld) : NaN;
+  const fld = isFinite(raw) ? raw : 60;
+  const tier = (typeof specialThrowFldTier === "function") ? specialThrowFldTier(fld) : 0;
+  const badge = (typeof specialThrowFldBadge === "function") ? specialThrowFldBadge(fld) : "🔒 점프·무릎 송구 (수비 75+)";
+  const jumpChance = (typeof jumpThrowFldChance === "function") ? jumpThrowFldChance(fld) : 0;
+  const jumpDist = (typeof jumpThrowFldDist === "function") ? jumpThrowFldDist(fld) : 22;
+  const tune = (typeof kneelThrowFldTune === "function") ? kneelThrowFldTune(fld) : null;
+  return { fld: fld, tier: tier, badge: badge, name: CAREER_THROW_TIER_NAME[tier], jumpPct: Math.round(jumpChance * 100), jumpChance: jumpChance, jumpDist: jumpDist, tune: tune };
+}
+function careerThrowBadgeSub(c) {
+  const t = careerThrowFldInfo(c);
+  if (t.tier === 0) return "수비 75+ 해금";
+  return "점프 " + t.jumpPct + "% · 무릎 " + (t.tier === 1 ? "Lv.1" : "Lv.2");
+}
+function careerThrowBadgeHtml(c) {
+  const t = careerThrowFldInfo(c);
+  return `<div class="hb-throw t${t.tier}" id="hb-throw-badge"><b id="hb-throw-badge-text">${t.badge}</b><small id="hb-throw-badge-sub">${careerThrowBadgeSub(c)}</small></div>`;
+}
+// ── 50차: 특수 기술 카드 — 앉아서 송구 훈련 카드 → 수비(fld) 스텟 해금형 점프·무릎 송구 안내 카드로 교체 ──
 function careerSpecialTrainHtml(c) {
-  const k = careerKneelState(c);
-  const pct = k.prog;
-  return `<div class="hub-card wide hb-special${k.unlocked ? " done" : ""}" id="hb-special-card">` +
-    `<div class="hub-card-title"><span>⚡ 특수 기술 — 앉아서 송구(무릎 송구)</span><small>${k.unlocked ? "✅ 습득 완료" : "진행도 " + pct + "%"}</small></div>` +
-    `<div class="hbs-desc">다이빙·슬라이딩 직후 일어서지 않고 <b>무릎 꿇은 자세</b>에서 바로 던지는 빠른 레이저 송구. 해금하면 RTTS 수비에서 다이빙/기상 중 <b>빠르게 송구 버튼</b>을 누를 때 발동합니다.</div>` +
-    `<div class="hbs-bar"><i style="width:${pct}%"></i><span>${pct}%</span></div>` +
-    `<div class="hbs-row">` +
-      `<button class="hb-special-btn${(!k.unlocked && k.sessions > 0) ? "" : " off"}" id="hb-kneel-train" type="button"${(!k.unlocked && k.sessions > 0) ? "" : " disabled"}>${k.unlocked ? "✅ 해금 완료" : (k.sessions > 0 ? ("🎯 집중 훈련 1회 (+" + k.gain + "%)") : "슬롯 없음 — 경기 뛰면 +1")}</button>` +
-      `<span class="hbs-slots">훈련 슬롯 <b>${k.sessions}</b>개 · 직접 뛴 경기마다 +1${k.focus ? " · 수비/어깨 집중 훈련 보너스 +" + k.focus + "%" : ""}</span>` +
-    `</div></div>`;
+  const t = careerThrowFldInfo(c);
+  let desc;
+  if (t.tier === 0) desc = `수비 <b>75</b> 이상이 되면 <b>점프 스로우</b>(역동작 깊은 타구에서 공중 릴리스)와 <b>앉아서 송구</b>(다이빙·기상 직후 무릎에서 바로 송구)가 해금됩니다. 그전까지는 일어서서 던지는 기본기 송구만 나갑니다.`;
+  else if (t.tier === 1) desc = `<b>점프 스로우 ${t.jumpPct}%</b> — 역동작·백핸드 ${t.jumpDist}m+ 송구에서 공중 릴리스. <b>앉아서 송구</b> — 다이빙·기상 중 빠른 송구 버튼으로 무릎에서 바로 레이저 송구.`;
+  else desc = `<b>점프 스로우 ${t.jumpPct}%</b>(${t.jumpDist}m+ 역동작) · <b>앉아서 송구 마스터</b> — 윈드업 ×${t.tune.windupMul.toFixed(2)} · 송구 계수 ×${(1.06 * t.tune.factorMul).toFixed(3)} 의 강한 무릎 릴리스.`;
+  return `<div class="hub-card wide hb-special${t.tier > 0 ? " done" : ""}" id="hb-special-card">` +
+    `<div class="hub-card-title"><span>⚡ 특수 기술 — 점프·무릎 송구</span><small>${t.badge}</small></div>` +
+    `<div class="hbs-desc">${desc}</div>` +
+    `<div class="hbs-row"><span class="hbs-state s${t.tier}" id="hb-throw-state">수비 ${t.fld} · ${t.name}</span><span class="hbs-slots">수비 <b>75</b>+ 해금 · <b>85</b>+ 마스터</span></div></div>`;
 }
 function careerHubTrainHtml(c) {
   const list = careerTrainingList(c.pos); const cur = careerTrainingKey(c);
@@ -621,7 +643,7 @@ function careerHubTrainHtml(c) {
     `<div class="hb-train-preview">${preview}</div>` +
     `<div class="hb-train-note">시즌 결산 등급 성장(S +5 ~ D +1 · F 핵심 −1)에 <b>훈련 보너스</b>가 더해져 실제 스텟에 반영됩니다. <b>특화 훈련</b>은 핵심 스텟 +2~+3. 선택은 자동 저장.<span class="htn-direct"><br><b>🏋️ 훈련 실행</b>은 훈련 기회 1회를 써서 <b>스텟 XP를 바로</b> 지급합니다(특화 주 +60 · 부 +35 · XP 100에서 스텟 +1, 상한 99/하한 30). 기회는 직접 뛴 핵심 경기 1판마다 <b class="htp-plus">+1</b> 충전(최대 5).</span></div>` +
     `<div class="hub-card-sub">등급별 기본 성장</div><div class="hb-grade-row"><span>S <b>+5</b></span><span>A <b>+4</b></span><span>B <b>+3</b></span><span>C <b>+2</b></span><span>D <b>+1</b></span><span>E <b>±0</b></span><span>F <b>−1</b></span></div>` +
-    `</div>` + careerSpecialTrainHtml(c) + ((c.pos === "P") ? careerPitchUnlockHtml(c) : "");   // 29차: 투수는 새 구종 습득 카드 추가
+    `</div>` + (c.pos !== "P" ? careerSpecialTrainHtml(c) : "") + ((c.pos === "P") ? careerPitchUnlockHtml(c) : "");   // 29차: 투수는 새 구종 습득 카드 추가 · 50차: 야수는 점프·무릎 송구 해금 카드(fld 스텟 안내)
 }
 // ── 18차: 가을야구 브래킷 카드 (WC → 준PO → PO → KS) ──
 function careerPostseasonCardHtml(c) {

@@ -1734,3 +1734,42 @@ CSS 2건 (HTML/JS 어디에도 등장하지 않는 셀렉터): `.dock-top`(1줄)
 - **불변식**: `gameplay-sim`·`rtts-defense`·`fielding-play`·`poses-anim`·`scene-sync`·`objects-camera`·`ui/hud-comm`·`rtts-chance-highlight` 0-diff · `verify17_fly.py` 0 FAIL · esprima 0 · `scope_check.py` unresolved 0 · pageerrors 0 · consoleErrors 0.
 - 변경 파일 5개: `engine/core-scene.js` · `engine/quality-boot.js` · `data/patch-notes.js` · `index.html` · `ARCHITECTURE.md`.
 - 커밋 + 태그 `v0.46-stable` · 백업 `/workspace/backups/baseball-3d_48th_stable` · 미러 `/workspace/tmp/kbo3d_deploy` → `kbo3d/kbo3d.github.io` · 라이브 3곳 SHA-256 일치.
+
+---
+
+## 38. 50차 — 수비(fld) 스텟 해금형 특수 송구: 점프 스로우 · 앉아서(무릎) 송구 (v0.47)
+
+> 유진님: **"나중에 수비 스텟 많이 올라가면 사용되게 해줘"** · **"그 앉아서 송구도 동일하게 적용해줘"**
+> 변경 파일 9개: `engine/throw-styles.js` · `engine/rtts-chance-highlight.js` · `engine/rtts-defense.js` · `engine/test-hooks.js` · `ui/career-hub.js` · `assets/styles.css` · `data/patch-notes.js` · `index.html` · `ARCHITECTURE.md` — 새 3D 메시·텍스처 0.
+
+### 1) 해금 규칙 — `engine/throw-styles.js` §3 (커리어 내 선수 전용)
+
+`SPECIAL_THROW_FLD = { unlock: 75, master: 85, max: 99 }` · `JUMP_FLD` · `KNEEL_FLD` · `specialThrowFldTier(fld)`(0/1/2) · `specialThrowFldBadge(fld)` · `jumpThrowFldChance(fld)` · `jumpThrowFldDist(fld)` · `kneelThrowFldTune(fld)` · `throwerCareerFld(c)`.
+
+| fld | 등급 | 배지 | 점프 스로우 (`reverse \|\| backhand` 깊은 타구) | 앉아서(무릎) 송구 |
+|---|---|---|---|---|
+| 0~74 | 잠김(0) | `🔒 점프·무릎 송구 (수비 75+)` | **0%** — 기본기 송구(쓰리쿼터/숏암/사이드암) | 잠금 — 기상이 끝난 뒤 **서서** 기본기 송구(fromGetup 0.34초·×0.98) |
+| 75~84 | 해금 Lv.1(1) | `✨ 점프·무릎 송구 해금` | **0.22~0.40 선형** (75→0.22 · 80→0.32 · 84→0.40) · 거리 **22m+** | 기존 무릎 송구 그대로 — 내야 0.30초 · 외야 0.36초 · 송구 계수 ×1.06 |
+| 85~99 | 마스터 Lv.2(2) | `🔥 점프·무릎 송구 마스터` | **0.45~0.72 선형** (85→0.45 · 92→0.585 · 99→0.72) · 거리 **18m+** | 강한 무릎 릴리스 — 윈드업 ×0.94→0.84 · 송구 계수 ×1.03→1.10 (85: 0.282초·×1.092 / 92: 0.267초·×1.129 / 99: 0.26초·×1.166) |
+
+- **적용 대상 판별 `throwerCareerFld(c)`** — `ctx.fld`(검증용 명시) 우선 · `ctx.isPlayer === false` 면 AI/비커리어 · 아니면 `S.careerOn && S.career.stats && S.mode === "rtts" && c.idx === rttsMyIdx()` 로 자동 판별. 투수 커리어처럼 `fld` 스텟이 없으면 기준값 60(잠김).
+- **`pickThrowStyle`**: 점프 스로우 분기를 `dist >= jumpDist && (c.reverse || c.backhand) && r0 < jumpChance` 로 교체. `careerFld == null`(비커리어·AI)이면 `jumpChance = lg.special`(0.08/0.18/0.40) · `jumpDist = 22` 그대로 → **0-diff**. 다른 분기(피벗·급함·쇄도 등)의 `lg.special` 항은 손대지 않음.
+- **무릎 송구 해금 `rttsKneelThrowSkill()`** (`engine/rtts-chance-highlight.js`) — 기존 `kneelThrowUnlocked`(훈련 진행도 100%) 대신 `rttsKneelThrowTier() >= 1`(`specialThrowFldTier(S.career.stats.fld)`). 호출부(rttsOnAirCatch · rttsOnGroundPick · rttsBeginKneelThrow · rttsBeginGetupPreciseAim · rttsThrowInput · rttsFinishGetup)는 그대로라 잠김(fld<75)이면 자동으로 기상 후 기본기 송구 경로로 빠진다.
+- **무릎 릴리스 배율** (`engine/rtts-defense.js` `rttsStartThrow` kneelThrow 분기) — `kneelThrowFldTune(S.career.stats.fld)` 의 `windupMul`·`factorMul` 을 기존 `windup = inf ? 0.30 : 0.36` · `factor = 1.06` 에 곱한다(전송 최소 0.26초 하한 `RTTS_TRANSFER_MIN` 그대로 → fld 99 인필드 0.26초).
+
+### 2) 커리어 UI — `ui/career-hub.js` · `assets/styles.css`
+
+- **📊 내 스텟 카드**(`#hub-stats-card`, 야수만): 수비 바 아래 한 줄 배지 `#hb-throw-badge` — `🔒 점프·무릎 송구 (수비 75+)` / `✨ 점프·무릎 송구 해금` / `🔥 점프·무릎 송구 마스터` + 오른쪽 `수비 75+ 해금` 또는 `점프 n% · 무릎 Lv.x`. (`careerThrowFldInfo` · `careerThrowBadgeHtml`)
+- **⚡ 특수 기술 카드**(`#hb-special-card`, 훈련 탭): 옛 '앉아서 송구' 훈련 진행도·슬롯 버튼(`#hb-kneel-train`)을 제거하고 **수비 해금 안내 카드**로 교체 — 배지 · 현재 수치(`#hb-throw-state` 예: `수비 90 · 마스터 Lv.2`) · 점프 확률/거리 · 무릎 윈드업·송구 계수 표시. 기존 저장 필드(`kneelThrowProg`·`kneelTrainSessions`·`skills`)와 `careerKneelState/Train/EarnSession` 은 옛 세이브 호환용으로만 남김(해금에는 미사용).
+- `test-hooks.js`: `__BB.throw32.fld(fld)`(등급·배지·확률·거리·무릎 배율) · `__BB.throw32.kneelTier()` · `__BB.rtts30.getup().kneelTier`.
+
+### 3) 검증 (`tmp/task50/verify50.py`)
+
+- **점프 스로우 결정론 스윕**(fld `throw32.fld` + `pickThrowStyle` 1,000표본): fld 50·70·74 = **0%** · 75/80/84 = **22/32/40%** · 85/92/99 = **45/58.5/72%** · 경계 rnd 0.3199→jump / 0.3200→not jump · 거리 문턱 18m는 Lv.2만(84는 18m 0% · 85는 18m 45%) · `reverse||backhand` 없으면 fld 99도 0% · 외야(`inf:false`)는 overhand.
+- **실제 `rttsStartThrow` 경로**(커리어 SS · 1루 목표에서 멀어지는 역동작 이동 · 거리 23.2m · 600회): fld 60 → 점프 **0.0%** · 75 → **20.5%** · 99 → **70.7%** (기대 22%·72% 범위).
+- **실제 RTTS 다이빙 포구**(SS · 정밀 송구 OFF/ON · 예약 송구 경로 포함): fld 60·74 → pending 후 기상 완료(≈57프레임) 뒤 **서서** 기본기 송구(kneelThrow false · 0.34초 · ×0.98 · seated false) · 75·84 → **무릎** 0.30초·×1.06 · 85 → 0.282초·×1.0918 · 92 → 0.267초·×1.1289 · 99 → 0.26초·×1.166. 정밀 ON: fld 60은 `fromGetup` 레티클(kneelThrow false·기상 진행 0.96→0.76), 75·99는 `kneelThrow` 레티클(기상 0.96 고정) → 확정 후 같은 무릎 배율.
+- **비커리어·AI 0-diff**: 그리드 32,400건(3리그 × inf × 12거리 × reverse/backhand × 3상황 × 50 rnd) before(v0.46)=after 완전 동일 · 비커리어 내 선수·커리어 속 AI 야수 점프율 before=after 0.18 그대로 · 커리어 내 선수만 0.18 → 0.72 · 비커리어 무릎 송구 before=after(잠김) · `fielding-play.js`(AI 다이빙 스톱 앉은 채 송구)·`poses-anim.js`·`scene-sync.js` 0-diff.
+- **UI 캡처**(390×844): `shots/career_fld60_locked_390.png`(🔒 배지) · `shots/career_fld90_master_390.png`(🔥 배지 + `점프 55% · 무릎 Lv.2`) · `shots/career_fld90_special_390.png`(특수 기술 카드). 배지 한 줄 유지 · 넘침 0 · 가로 스크롤 0 · 새로고침 후 유지 · 패치노트 모달 v0.47.
+- 총 **87 PASS · 0 FAIL** (static 29 · jump_fld 26 · kneel_fld 18 · ui 13 · regress 1).
+- **불변식**: 33차 점프 스로우 팔꿈치 교정(0.34~0.535m · 73°~140°) · 48차 전광판 더티 · 47차 `AI_PITCH_ZONE_TUNE` · 46차 `aiBattedBall` · 45차 `FOUL_CHASE_REACT 0.36`·`carryBat` · 44차 `pComeR`/`pDiveR` · 43차 `AIM_COMMIT_LOCK 0.25` · 42차 멀티 슬롯 · `releaseAiPitch` 0-diff — 전부 무변경. `verify17_fly.py` 0 FAIL · esprima 0 · `scope_check.py` unresolved 0 · pageerrors 0 · consoleErrors 0.
+- 커밋 + 태그 `v0.47-stable` · 백업 `/workspace/backups/baseball-3d_50th_stable` · 미러 `/workspace/tmp/kbo3d_deploy` → `kbo3d/kbo3d.github.io` · 라이브 3곳 HTTP 200 · 변경 파일 SHA-256 일치.
