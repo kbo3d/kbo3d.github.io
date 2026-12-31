@@ -2100,3 +2100,21 @@ CSS 2건 (HTML/JS 어디에도 등장하지 않는 셀렉터): `.dock-top`(1줄)
   - `verify17_fly.py` 0 FAIL · esprima 0 · pageerrors 0 · consoleErrors 0 · 실명 0건 · `new THREE.` 0.
 - **남은 것(64차 후보)**: ① `run` 의 남은 최악은 이제 달리기 사이클 자체 속도의 무릎 각(19~24k, 전력질주 ω 12.2rad/s) · `footPitch`(10~16k) — 더 낮추려면 보폭·케이던스 설계 합의 ② `slide_fast_031` 의 `hintR` 14,251 · `lean` 13,996 · `footPitchL` 13,370(실속도 0.31초 자체가 빠름) ③ `slide_entry_real` 20,828(8프레임 블렌드) — `slideEntry` 창(0.42)을 늘리려면 `scene-sync.js` 한 줄 합의 ④ `wait_catch` 잔발 10,476 — 다리 목표 z 진폭을 줄이면 더 내려감 ⑤ `batter_recover` 32,718(elbowR @0.983, 스윙 역재생 중간 — 스윙 자체가 0-diff 보호 구간) ⑥ 62차의 `posePitcher` 팔로우스루 elbowR(a 0.884, 55k) — a 0.80~0.85 보호 구간 합의 필요.
 - **릴리스**: 커밋 + 태그 `v0.60-stable` · 백업 `/workspace/backups/baseball-3d_63rd_stable` · 미러 `/workspace/tmp/kbo3d_deploy` → `kbo3d/kbo3d.github.io` · 라이브 3곳 HTTP 200 · SHA-256 일치.
+
+## 52. 64차 — 새벽 움직임 자연화 최종 마감(wait_catch 잔발) + 10구장·성능·회귀 종합 감사 (v0.61)
+
+- **요청**: 사용자 "한번 밤새 애들 움직임에 프레임 추가해볼래? 다 자연스러워지게" · "특히 송구에 집중해서 해봐" — 59~63차(5라운드) 뒤 **최종 마감 + 종합 회귀/성능 감사** 라운드.
+- **범위**: `engine/poses-anim.js` **한 줄**(`wait_catch` 분기의 `const wp = opts.runPhase != null ? opts.runPhase * 0.68 : null;`), `data/patch-notes.js`, `index.html`, `ARCHITECTURE.md`. `new THREE.` 0줄 · 판정·물리·`scene-sync.js`·`rtts-defense.js`·`rtts-chance-highlight.js` 무변경.
+- **① `wait_catch` 잔발(14차) — 위상 0.68배**
+  - 63차에서 `max(0,±cos)` → `softpos` 로 낮춘 뒤 남은 최악 kneeL 저크 **10,476**(7.6rad/s, 초당 2.4걸음). 발 들이·앞뒤 진폭은 도달거리(0.8613m / 다리 0.8882m)와 함께 그대로 두고, **위상만 7.6 → 5.17rad/s(초당 1.65걸음)** 로 늦춰 스텝을 덜 다급하게.
+  - 실측(`probe64.py`): **kneeL 10,476 → 2,784(−73.4%)** · kneeR 7,699 → 3,168(−58.9%) · 시나리오 최악 **10,476 → 3,168(−69.8%)** · 58차 15,022 대비 **−78.9%**. IK 최대 도달거리 0.8613m(legL)·0.8399m(legR) 그대로(클램프 0.8882 미접촉).
+  - `runPhase == null`(완전 정지)이면 기존과 동일 — 정지 대기 자세 0-diff. 움직임 임계(0.02m/s)에서 위상 속도 4.2 → 2.86rad/s 로 여전히 잔발이 이어진다.
+- **② 59~64차 누적 요약(58차 v0.55 → 64차 v0.61)** — `throw64` 30 시나리오: 송구 23종 합 **2,108,182 → 1,425,469(−32.4%)** · 30개 전체 합 2,998,352 → 1,654,892(−44.8%) · 28개 개선 · 2개(ground_fast_sidearm_dur44·catcher_crouch_toss) 동일. `probe64` 19 시나리오: 달리기 −78.8~−90.2% · 슬라이딩 −59.8~−77.2% · 실전 진입 −44.4% · 기립 −68.9% · 배트플립 −68.0% · 회수 −41.2% · 입장/퇴장 −78.8/−84.6% · 잔발 −78.9%. 62차 기록: dive −78.1% · 기상 −96.2% · 태그업 송구 −88.5% · tag_slide −85.0% · 투수 회복 −49.9% · 프레이밍 −49.0% · 코스 스윕 −60.1%. 61차 기록: 송구 전환 경계 평균 최대 변위 0.512 → 0.203m(−60.4%).
+- **③ 10개 KBO 구장 부하·누수(`tmp/task64/park64.py`)** — 10개 구장 2회 순환(20회 전환): 구장별 `geometries`(108~118) · `textures`(31~36) · `calls`(168~189) · `triangles`(114,876~117,948) · `nodes`(63~90) · `drawables`(62~89) **1·2회차 완전 동일 → 누수 0건**. 최대: 광주-기아 챔피언스 필드 189콜·117,948트라이앵글, 최소: 고척 스카이돔 168·115,480. 프레임 비용 1.0~4.1ms(헤드리스 1024×640) · 프로그램 45(첫 순환) → 35(2회차 캐시 안정).
+- **④ 0-diff·회귀 감사(`tmp/task64/verify64.py`)**
+  - `probe64`: 19 시나리오 중 **18개 비트 동일**, 달라진 것은 `wait_catch_shuffle` 뿐 · ref 1,123키(`batterPoseAt` 15+201+18점 · `posePitcher` 851점 · `pitcherReleaseHand` · dive 7키×3 · tag_slide 3키 · throw 8점 · throw_seated · receive_glove · ready · ready_field · idle) 전부 동일.
+  - `throw64`: 30 시나리오 **30개 전부 동일**, ref 34키 동일.
+  - `trans64`: 31 시나리오 라벨 시퀀스 100% 동일 · 송구 가드(`S.throwAnim>0.70`) 캐시 259프레임 최대 차 0.0 · 무릎 각 프레임 점프 합·최대 동일(변경 2개 시나리오의 차이는 <1°).
+  - `game64`: 3종(바로 한 판 11,360틱 · 커리어 SS 2,261틱 · 커리어 P 9,891틱, 시드 60001) 최종 기록·frames·trace(571/111/639)·**releaseThrow 39건 벡터 비트 동일**.
+  - `verify17_fly` 0 FAIL · esprima 0 · pageerrors 0 · consoleErrors 0 · 실명 0건 · `git diff v0.55-stable..HEAD` 에 `new THREE.` 추가 0.
+- **릴리스**: 커밋 + 태그 `v0.61-stable` · 백업 `/workspace/backups/baseball-3d_64th_stable` · 미러 `/workspace/tmp/kbo3d_deploy` → `kbo3d/kbo3d.github.io` · 라이브 3곳 HTTP 200 · SHA-256 일치.

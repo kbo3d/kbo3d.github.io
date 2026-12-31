@@ -1766,7 +1766,7 @@ function poseFielder(rig, pose, opts) {
     // 14차: 이 자세는 '완전히 멈췄을 때'만 켜진다(syncFielders 가 실제 이동 속도 < 0.10 m/s 검사).
     //   혹시라도 발밑이 조금이라도 움직이면(runPhase 전달) 발·무릎 잔발(shuffle)이 보이게 스텝을 밟는다 — 다리 고정 상태 이동 0프레임.
     const sway = Math.sin(T * 2.6 + seed) * 0.03;
-    const wp = opts.runPhase;
+    const wp = opts.runPhase != null ? opts.runPhase * 0.68 : null;   // 64차: 잔발 위상 7.6rad/s → 5.17rad/s (발놀림이 덜 다급하고 무릎 저크↓)
     const ws = wp != null ? Math.sin(wp) : 0;
     const wc = wp != null ? Math.cos(wp) : 0;
     const wk = wp != null ? 1 : 0;
