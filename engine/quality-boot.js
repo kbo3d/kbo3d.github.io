@@ -193,7 +193,7 @@ function setupScene() {
   const rim = new T3.DirectionalLight(0xdce8ff, 0.30); rim.position.set(4, 42, 115); scene.add(rim);
 
   // reset dynamic caches for a clean rebuild
-  scoreboardCanvas = null; scoreboardTex = null; lastScoreKey = "";
+  scoreboardCanvas = null; scoreboardTex = null; lastScoreKey = ""; scoreboardDirty = false;
   RIGS.fielders = []; RIGS.pitcher = null; RIGS.catcher = null; RIGS.ump = null; RIGS.batter = null; RIGS.runners = []; RIGS.numTex = {}; RIGS.backTex = {}; RIGS.frontTex = {};
   ENG.aimDots = []; ENG.rings = []; ENG.flipState = null; ENG.fovKick = 0; ENG.rttsMarker = null; ENG.rttsSelfRing = null; ENG.rttsRingOuter = null; ENG.trailCount = 0; ENG.swingPts = []; ENG.flashState = null; ENG.sparkList = []; ENG.camPunch = null; ENG.blobs = [];
   RIG_MAT_CACHE = {}; TEAM_MAT_CACHE = {}; rigPoolReset();
@@ -280,6 +280,7 @@ function render(now) {
   scene.updateMatrixWorld();                 // scene.autoUpdate=false → 여기서 1회 갱신(카메라는 렌더러가 갱신)
   if (RIG_POOL.src.length) bakeRigs();       // 리그 파츠 인스턴스 행렬 갱신
   renderer.render(scene, camera3);
+  scoreboardDirty = false;   // 48차: 전광판 캔버스 → GPU 텍스처 업로드 완료
   drawFxOverlay(now);
 }
 
@@ -466,7 +467,8 @@ function boot() {
         perf.probeN = 999;
       }
     }
-    if (S.paused) { lastT = now; perf.frameAcc = 0; return; }
+    // 48차: 일시정지 중에도 전광판 잠금이 바뀌었으면(더티) 딱 1프레임만 렌더해 텍스처를 화면에 올린다 — 변화 없으면 0회
+    if (S.paused) { lastT = now; perf.frameAcc = 0; if (scoreboardDirty) render(now); return; }
     let frameMs = now - lastT;
     if (perf.highRefresh && perf.cap60) {
       // 120/144Hz 모니터: 약 16.7ms마다 한 번만 tick·render (60fps 상한). 게임 속도는 실제 경과 시간 그대로.

@@ -1081,8 +1081,11 @@ function paintNumber(num, trim) {
 
 // ── scoreboard (LED, refreshed whenever the score bug updates) ──
 let scoreboardCanvas = null, scoreboardTex = null, lastScoreKey = "";
+// 48차: 전광판 더티 플래그 — ① 재그리기 횟수(검증용) ② 캔버스가 바뀌어 GPU 업로드(렌더 1회)가 필요한 상태
+let scoreboardPaintCount = 0, scoreboardDirty = false;
 function paintScoreboard() {
   if (!scoreboardCanvas) return;
+  scoreboardPaintCount++;
   if (scoreboardGeneralPreset) { paintScoreboardGeneral(); return; }   // 19차: KBO 다른 9곳 구장 — 범용 전광판 페인터
   // 광주-기아 챔피언스 필드 중앙 전광판 — 35m × 15m 비율(캔버스 1024×440 = 2.33:1). 깔끔한 점수판 유지.
   const Wd = 1024, Hd = 440, g = scoreboardCanvas.getContext("2d");
@@ -1184,12 +1187,20 @@ function paintScoreboardBase() {
   drawFit(g, "KIA", Wd / 2, Hd / 2 + 1, 110, 36, { weight: 900, fill: "#e8eef4" });
   return c;
 }
+// 48차: 전광판에 실제로 그려지는 값만 키에 넣는다 — 이닝·초/말·양 팀 점수 + 팀 이름/색 + 구장(범용 페인터 문구).
+//   값이 하나라도 바뀔 때만 캔버스를 다시 그리고(더티) GPU 텍스처를 갱신한다 — 변화 없는 프레임 재그리기 0회.
+function scoreboardKey() {
+  const h = TEAMS.home || {}, a = TEAMS.away || {};
+  return S.runs.home + ":" + S.runs.away + ":" + S.inning + ":" + S.half + ":" +
+    (h.name || "") + "|" + (a.name || "") + "|" + (h.sb || h.main || "") + "|" + (a.sb || a.main || "") + "|" + currentStadiumId;
+}
 function updateScoreboard3D() {
   if (!scoreboardCanvas) return;
-  const key = S.runs.home + ":" + S.runs.away + ":" + S.inning + ":" + S.half;
+  const key = scoreboardKey();
   if (key === lastScoreKey) return;
   lastScoreKey = key;
   paintScoreboard();
+  scoreboardDirty = true;   // 48차: 캔버스가 바뀌었으니 다음 렌더에서 텍스처가 올라가게 표시(일시정지 중에도 1회 렌더)
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -1799,6 +1810,7 @@ function stadiumDisposeRoot() {
   if (root && root.parent) root.parent.remove(root);
   fenceDeform.length = 0; fenceShake = null;
   scoreboardCanvas = null; scoreboardTex = null; lastScoreKey = ""; scoreboardGeneralPreset = null;
+  scoreboardDirty = false;
   if (!root) return;
   const mats = new Set(), geos = new Set(), texs = new Set();
   root.traverse(function (o) {
@@ -1822,7 +1834,7 @@ function buildFieldAndStadium(id) {
   const pid = preset ? preset.id : "gwangju-kia";
   if (stadiumRoot) {
     if (stadiumRoot.parent === worldGroup) stadiumDisposeRoot();
-    else { stadiumRoot = null; fenceDeform.length = 0; fenceShake = null; scoreboardCanvas = null; scoreboardTex = null; lastScoreKey = ""; scoreboardGeneralPreset = null; }
+    else { stadiumRoot = null; fenceDeform.length = 0; fenceShake = null; scoreboardCanvas = null; scoreboardTex = null; lastScoreKey = ""; scoreboardGeneralPreset = null; scoreboardDirty = false; }
   }
   currentStadiumId = pid;
   if (typeof setStadiumPhysics === "function") setStadiumPhysics(preset);

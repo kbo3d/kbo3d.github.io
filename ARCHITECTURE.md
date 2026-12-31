@@ -1704,3 +1704,33 @@ CSS 2건 (HTML/JS 어디에도 등장하지 않는 셀렉터): `.dock-top`(1줄)
 - `verify17_fly.py` 0 FAIL · esprima 0 · `scope_check.py` unresolved 0 · pageerrors 0 · consoleErrors 0 · 모바일 390×844 3화면 가로 넘침/겹침/한 줄 잘림 0.
 - 변경 파일(v0.44-stable 대비 7개): `engine/rtts-defense.js` · `engine/gameplay-sim.js` · `ui/hud-comm.js` · `assets/styles.css` · `data/patch-notes.js` · `index.html` · `ARCHITECTURE.md`.
 - 커밋 + 태그 `v0.45-stable` · 백업 `/workspace/backups/baseball-3d_47th_stable` · 미러 `/workspace/tmp/kbo3d_deploy` → `kbo3d/kbo3d.github.io` · 라이브 3곳 SHA-256 일치.
+
+---
+
+## 37. 48차 — 외야 전광판 실시간 동기화(더티 플래그) + 47차 '하단 회색 띠·전광판 1회 말' 원인 규명 (v0.46)
+
+### 1) 배경 — 47차 캡처에서 보인 2건
+
+47차(v0.45) 모바일 스크린샷(`tmp/task47/shots/mobile_aim_390.png` · `mobile_walkup_390.png`)에서 ① 상단 HUD 는 `1회 초 ▲ 수비` 인데 외야 전광판은 `1회 말`, ② 화면 하단에 평평한 회색 띠가 크게 보였다. 두 현상을 추적한 결과 **둘 다 같은 원인**이었다.
+
+- **원인**: `engine/quality-boot.js` 메인 루프는 `if (S.paused) { lastT = now; perf.frameAcc = 0; return; }` 로 **일시정지 중에는 `render(now)` 를 호출하지 않는다**. 47차 캡처 스크립트는 `startMode(...)` 로 상태를 바꾼 뒤 `S.paused = true` 로 두고 `updateHUD()` 만 불렀기 때문에, 화면에는 **직전 프레임(타이틀 화면 카메라)** 이 그대로 남았다.
+  - 타이틀 카메라(`computeCameraGoal` 의 `titleActive` 분기)는 홈 뒤 74m·높이 22m 에서 필드를 내려다본다. 이 시점에서 화면 하단 78~100% 는 홈 쪽 그랜드스탠드의 **지붕 상면**(`Bsteel` 지붕 상면 스트립, `MeshLambertMaterial` 색 `0x8a95a2` = `colors.roof`, y 15.65~16.42m, z −32~−42m)이다 — 레이캐스트로 확인. 지면이 끊긴 것이 아니라 **평평한 지붕 윗면**이었다.
+  - 전광판 텍스처도 타이틀 시점의 `startMode('bat')` 기본값(1회 말 · 0:0) 그대로였다. `paintScoreboard()` 의 초/말 표기(`S.half === "bottom" ? " 말" : " 초"`) 자체는 정상.
+- 실제 게임 카메라(타석 뒤 1.4m · RTTS 3인칭)에서는 지붕 상면이 시야에 들어오지 않는다 → **실프레임 캡처(정지 아님)에서 회색 띠 0**.
+
+### 2) 수정 (`engine/core-scene.js` · `engine/quality-boot.js`)
+
+- **`scoreboardKey()` 신설** — 전광판에 실제로 그려지는 값만 키로: `S.runs.home:away : S.inning : S.half : TEAMS.home.name|TEAMS.away.name|팀색|팀색 : currentStadiumId`. 기존 키(점수·이닝·초/말)에는 팀이 없어 **같은 점수·이닝·초/말로 팀만 바뀌면(커리어 팀 교체 등) 팀 이름이 갱신되지 않던 결함**을 닫았다(`careerUpdateTeamChrome` 의 `lastScoreKey = ""` 는 그대로 둠).
+- **더티 플래그** — `let scoreboardPaintCount = 0, scoreboardDirty = false;` · `paintScoreboard()` 첫 줄에서 `scoreboardPaintCount++` · `updateScoreboard3D()` 는 키가 다를 때만 `paintScoreboard()` 후 `scoreboardDirty = true` (변화 없는 프레임 재그리기 0회).
+- **일시정지 중 더티 1프레임 렌더** — `render()` 끝에서 `scoreboardDirty = false`(캔버스 → GPU 텍스처 업로드 완료), 루프의 `S.paused` 분기는 `if (scoreboardDirty) render(now);`. 새 메시·텍스처 0 → 추가 드로우콜 0.
+- 구장 재건(`stadiumDisposeRoot` · `buildFieldAndStadium` · `setupScene`)에서 `scoreboardDirty = false` 리셋.
+
+### 3) 검증 (`tmp/task48/verify48.py`)
+
+- **텍스트(fillText 기록)**: 1회 초 → **1회 말**(재그리기 1회 · `['1회 말','KBO','NIGHT GAME','LIONS','0','EAGLES','0',':','vs','KBO LEAGUE · NIGHT GAME']`) → **0:0 → 2:1**(LIONS 2 / EAGLES 1) → **2회 초** → **팀 교체 KIA/두산**(같은 점수·이닝·초/말에서도 1회 재그리기) → 복원 1회.
+- **더티 플래그**: 재그리기 직후 `true` → 렌더 1회 후 `false`. 변화 없는 프레임 재그리기 0회(정지 상태 2회 연속 + 라이브 30프레임 매 프레임 `updateHUD()`·`render()` 0회).
+- **실프레임 캡처 6장**: `after_mobile_390_top1.png`(1회 초 0:0) · `after_mobile_390_bot1_score.png`(1회 말 LIONS 2 : 1 EAGLES) · `after_desktop_1280.png`(2회 초 2:1) · `after_mobile_land_844.png`(RTTS 수비 1회 초 · 844×390) · `after_mobile_390_aim_real.png` · `after_desktop_1280_aim.png`. 하단 회색 띠 픽셀 비율: 47차 정지 스냅샷 0.45 / 0.95 → 48차 실프레임 0.00~0.01.
+- **드로우콜**: 고정 카메라·동일 상태 159콜 / 113,540트라이 before = after (추가 0, 허용 ≤2).
+- **불변식**: `gameplay-sim`·`rtts-defense`·`fielding-play`·`poses-anim`·`scene-sync`·`objects-camera`·`ui/hud-comm`·`rtts-chance-highlight` 0-diff · `verify17_fly.py` 0 FAIL · esprima 0 · `scope_check.py` unresolved 0 · pageerrors 0 · consoleErrors 0.
+- 변경 파일 5개: `engine/core-scene.js` · `engine/quality-boot.js` · `data/patch-notes.js` · `index.html` · `ARCHITECTURE.md`.
+- 커밋 + 태그 `v0.46-stable` · 백업 `/workspace/backups/baseball-3d_48th_stable` · 미러 `/workspace/tmp/kbo3d_deploy` → `kbo3d/kbo3d.github.io` · 라이브 3곳 SHA-256 일치.

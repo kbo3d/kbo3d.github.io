@@ -1,5 +1,5 @@
 /**
- * data/patch-notes.js — 패치노트 히스토리 데이터 (v0.1 ~ v0.45) + 타이틀 패치노트 모달(#pn-list) 렌더
+ * data/patch-notes.js — 패치노트 히스토리 데이터 (v0.1 ~ v0.46) + 타이틀 패치노트 모달(#pn-list) 렌더
  *   · PATCH_NOTES: 최신순 배열. 각 항목 { v, date, latest, newLabel, items[] } — items는 <li> 안에 들어가는 HTML.
  *   · 새 차수 추가: PATCH_NOTES 맨 앞에 항목을 넣고 이전 항목의 latest를 지운다.
  *   · index.html의 #patch-notes-modal > #pn-list 에 로드 직후 innerHTML로 그려진다.
@@ -8,7 +8,22 @@
 "use strict";
 const PATCH_NOTES = [
   {
-    v: "v0.45", date: "2026.12.31", latest: true, newLabel: "최신",
+    v: "v0.46", date: "2026.12.31", latest: true, newLabel: "최신",
+    items: [
+      "<b>⚾ 외야 대형 전광판 실시간 동기화(더티 플래그) + 47차 스크린샷의 '하단 회색 띠 · 전광판 1회 말' 원인 규명 (48차 · v0.46)</b> — 유진님의 자율 개선 루프 48차. 47차(v0.45) 모바일 스크린샷 육안 검수에서 나온 2건을 추적해 <b>둘 다 같은 원인(일시정지 중 렌더 정지)</b>임을 확인했고, 전광판은 실제 코드 결함까지 함께 고쳤습니다.",
+      "<b>🔎 ① '하단 회색 띠'의 정체 — 지면이 끊긴 게 아니라, 타이틀 화면 카메라가 내려다보는 홈 쪽 그랜드스탠드 <code>지붕 상면</code></b> — 화면을 레이캐스트해 확인했습니다: 하단 78~100% 지점은 <code>stadiumRoot</code> 의 지붕 상면(<code>MeshLambertMaterial</code> 색 <code>0x8a95a2</code> = colors.roof · 높이 y 15.65~16.42m · 홈 뒤 z −32~−42m)에만 맞습니다. 원인은 <code>engine/quality-boot.js</code> 루프가 <code>S.paused</code> 일 때 <code>render()</code> 전에 return 하는 구조라, 47차 캡처가 <code>S.paused = true</code> 로 상태만 바꾸고 다시 렌더하지 않아 <b>타이틀 카메라(y 22m · 홈 뒤 74m)로 그린 마지막 프레임이 화면에 그대로 남아 있던 것</b>입니다. 실제 게임 카메라(타석 뒤 1.4m · RTTS 3인칭)에서는 지붕 상면이 시야에 전혀 들어오지 않습니다 — 실프레임 캡처 6장 모두 회색 띠 0.",
+      "<b>🔎 ② '전광판 1회 말'도 같은 이유</b> — <code>paintScoreboard()</code> 는 <code>S.half</code> 를 그대로 그립니다(초/말 표기 자체는 정상). 멈춘 프레임에 타이틀 시점(<code>startMode('bat')</code> 기본 = 1회 말 0:0)의 텍스처가 남아 있었던 것입니다. 다만 전광판 더티 키가 점수·이닝·초/말 뿐이어서 <b>같은 점수·이닝·초/말로 팀만 바뀌면(커리어 팀 교체 등) 팀 이름이 갱신되지 않는 실제 결함</b>이 있어 함께 고쳤습니다.",
+      "<b>⚙ ① 전광판 더티 키 확장 <code>scoreboardKey()</code></b> (<code>engine/core-scene.js</code>) — 점수(홈/원정) · 이닝 · 초/말 + <b>양 팀 이름·팀 색(sb/main) + 구장 id</b>까지 키에 넣어, 이 값 중 하나라도 바뀔 때만 <code>updateScoreboard3D()</code> 가 <code>paintScoreboard()</code> 로 캔버스를 다시 그리고 <code>scoreboardDirty = true</code>. 재그리기 횟수는 <code>scoreboardPaintCount</code> 로 셉니다(검증용 · 새 메시·텍스처 0).",
+      "<b>⚙ ② 일시정지 중에도 전광판이 바뀌면 1프레임만 렌더</b> (<code>engine/quality-boot.js</code>) — <code>render()</code> 끝에서 <code>scoreboardDirty = false</code>(캔버스→GPU 텍스처 업로드 완료), 루프의 <code>S.paused</code> 분기는 <code>scoreboardDirty</code> 일 때만 <code>render(now)</code> 1회 호출. 변화 없는 프레임은 렌더·재그리기 <b>0회</b>. 추가 드로우콜 0 · 삼각형 0 (고정 카메라·동일 상태 159콜/113,540트라이 before = after).",
+      "<b>📊 검증 (<code>tmp/task48/verify48.py</code>)</b> — 전광판 캔버스 <code>fillText</code> 기록으로 실제 그려진 글자를 확인했습니다: <b>1회 초 → 1회 말</b>(재그리기 1회 · ['1회 말','KBO','NIGHT GAME','LIONS','0','EAGLES','0',':','vs','KBO LEAGUE · NIGHT GAME']) → <b>득점 0:0 → 2:1</b>(1회 · LIONS 2 / EAGLES 1) → <b>2회 초</b>(1회) → <b>팀 교체 KIA/두산</b>(같은 점수·이닝·초/말에서도 1회 재그리기) → 복원 1회. 변화 없는 프레임 재그리기 <b>0회</b>(정지 상태 2회 연속 + 라이브 30프레임 매 프레임 updateHUD·render 0회). 더티 플래그는 재그리기 직후 true → 렌더 1회 후 false.",
+      "<b>📱 실프레임 캡처 6장</b>(390×844 · 844×390 · 1280×720 · 정지 아님, 실제 루프가 카메라를 게임 시점으로 옮긴 뒤) — <code>after_mobile_390_top1.png</code>(HUD·전광판 모두 1회 초 0:0) · <code>after_mobile_390_bot1_score.png</code>(1회 말 · LIONS 2 : 1 EAGLES) · <code>after_desktop_1280.png</code>(2회 초 · 2:1) · <code>after_mobile_land_844.png</code>(RTTS 수비 1회 초) · <code>after_mobile_390_aim_real.png</code> · <code>after_desktop_1280_aim.png</code> 직접 육안 검수 완료. 하단 회색 띠 픽셀 검사: 47차 정지 스냅샷 0.45(모바일)·0.95(데스크톱) → 48차 실프레임 0.00~0.01.",
+      "<b>🔒 불변식</b> — 게임플레이 파일 0-diff(<code>gameplay-sim</code>·<code>rtts-defense</code>·<code>fielding-play</code>·<code>poses-anim</code>·<code>scene-sync</code>·<code>objects-camera</code>·<code>ui/hud-comm</code>·<code>rtts-chance-highlight</code> v0.45와 동일) · 47차 <code>AI_PITCH_ZONE_TUNE</code> · 46차 <code>aiBattedBall</code> · 45차 <code>FOUL_CHASE_REACT 0.36</code>·<code>carryBat</code> · 44차 <code>pComeR</code>/<code>pDiveR</code> · 43차 <code>AIM_COMMIT_LOCK 0.25</code> · 타자 폼 마크 3 · 투수 폼 <code>704b38e</code> · 시그니처 폼 그대로. <code>verify17_fly.py</code> <b>0 FAIL</b> · esprima 0 · <code>scope_check.py</code> unresolved 0 · pageerrors 0 · consoleErrors 0. 변경 파일 5개: <code>engine/core-scene.js</code> · <code>engine/quality-boot.js</code> · <code>data/patch-notes.js</code> · <code>index.html</code> · <code>ARCHITECTURE.md</code>.",
+      "<b>백업 완료</b> — 기존 <b>v0.45-stable</b>(d6f3302) 태그는 그대로 두었고, 작업 후 <b>/workspace/backups/baseball-3d_48th_stable</b> 에 통째로 백업했습니다. 커밋 + 태그 <b>v0.46-stable</b> · 미러 <code>/workspace/tmp/kbo3d_deploy</code> → <code>kbo3d/kbo3d.github.io</code> · 라이브 3곳(kbo3d.github.io · kbo-baseball-3d.vercel.app · ierem123.github.io/baseball-3d) SHA-256 일치 확인.",
+      "기존 기능 100% 보존(47차 AI 볼넷률 · 46차 AI 타구 모델 · 45차 파울 추적·carryBat·내야 뜬공 6% · 44차 투수 관여율 2~3% · 43차 연타 방지·포수 사인 · 42차 멀티 슬롯 · 타자 폼 마크 3 · 투수 폼 704b38e · 33차 시그니처 폼 · 60fps 저사양/태블릿 최적화)."
+    ]
+  },
+  {
+    v: "v0.45", date: "2026.12.31", latest: false, newLabel: "",
     items: [
       "<b>⚾ 라이브 AI 타석 볼넷률(BB%) 현실화 — AI 투수 카운트 존 비율표 <code>AI_PITCH_ZONE_TUNE</code> + 모바일 390px 점검 (47차 · v0.45)</b> — 유진님의 자율 개선 루프 47차. 46차(v0.44) 보고에서 열어 둔 한계를 닫았습니다: 라이브 AI 타석의 타율·홈런은 현실 밴드에 들어왔지만 <b>KBO 볼넷률 1.80% · MLB 0.45%</b> 로 너무 낮았습니다(고교 6.50% 는 정상).",
       "<b>🔎 원인</b> — AI 투수 <code>releaseRttsPitch</code> 가 <b>3볼 카운트에도 존에 86%(×제구 배율)</b>를 꽂고 있었습니다(<code>if (S.balls === 3) inZoneProb = 0.86 × brk × 제구</code> — MLB 는 0.98 이 0.96 으로 클램프). AI 타자는 3볼에서 스윙률이 0.07 이라 지켜보는데, 공이 거의 다 스트라이크라 볼넷이 날 수가 없었습니다.",
