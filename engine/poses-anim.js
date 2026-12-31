@@ -168,6 +168,15 @@ function placeBat(rig, hx, hy, hz, dx, dy, dz) {
 // the same data the game simulation uses (windup, swing, throw, runs…)
 // ─────────────────────────────────────────────────────────────
 function smooth(a, b, v) { if (b === a) return v >= b ? 1 : 0; const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }
+// 63차: 양끝 1·2차 도함수가 모두 0 인 5차 블렌드 — cross-fade 시작/끝 프레임의 가속도·저크 점프를 없앤다(기존 smooth 는 2차 도함수가 0↔6Δ 로 튐)
+function smoother(a, b, v) { if (b === a) return v >= b ? 1 : 0; const t = clamp((v - a) / (b - a), 0, 1); return t * t * t * (t * (t * 6 - 15) + 10); }
+// 63차: max(0, x) 의 C2 근사 — |x|<d 구간에서 기울기가 0↔1 로 매끄럽게 넘어간다(기존 max(0,·) 는 x=0 에서 기울기 점프 → 각가속도·저크 스파이크)
+function softpos(x, d) {
+  if (x <= -d) return 0;
+  if (x >= d) return x;
+  const t = (x + d) / (2 * d);
+  return 2 * d * t * t * t * (1 - 0.5 * t);
+}
 function lerpArr(a, b, u) { if (typeof a === "number") return a + (b - a) * u; const o = new Array(a.length); for (let i = 0; i < a.length; i++) o[i] = a[i] + (b[i] - a[i]) * u; return o; }
 function kf(t, keys) {
   if (t <= keys[0][0]) return keys[0][1];
@@ -194,7 +203,10 @@ const BAT_WALK_DX = Math.SQRT1_2, BAT_WALK_DZ = Math.SQRT1_2;
 function batterWalk(batFlipT) {
   if (batFlipT == null || batFlipT < 0.30) return null;
   const u = clamp((batFlipT - 0.55) / 1.10, 0, 1);
-  const dist = 2.45 * Math.pow(u, 1.5);
+  // 63차: u→1(1.65s) 에서 걷기 속도 3.34m/s 가 한 프레임에 0 으로 끊겨(끝 도함수 ≠ 0) 스웨거가 뚝 멈추고 발이 튀었다(저크 21,871) —
+  //   u 0.80~1.00 구간을 Hermite(끝 기울기 0)로 이어 속도가 0 에 부드럽게 안착한다. 총 이동거리 2.45m·도착 시각 1.65s 는 그대로.
+  const f = u * u * (3 - 2 * u);
+  const dist = 2.45 * f;
   return { x: BAT_WALK_DX * dist, z: BAT_WALK_DZ * dist, dist: dist, yaw: Math.PI / 4 * smooth(0.30, 0.88, batFlipT) };
 }
 
@@ -572,6 +584,16 @@ function poseBatter(rig, opts) {
     //   몸통·골반·하체·hip·손·배트·엘보 폴 모두 스윙 키를 그대로 되감아 스윙과 한 몸으로 이어진다
     const sw = Math.pow(1 - rec, 2.5);
     P = batterPoseAt(sw, loadAmt, BF);
+    // 63차: 회수 끝(rec→1)에서 sw→0⁺ 의 손·배트(로드 스탠스 = SWING 키 0) 와 sw=0 의 준비 자세(TL_READY) 가
+    //   손 0.08m·배트 방향 15° 달라, rec 이 1 이 되는 프레임에 팔·배트가 한 번에 튀었다(저크 55,630 · batKnob 19,691)
+    //   → 마지막 20% 구간에서 준비 자세 손·배트로 블렌드해 이음새를 지운다(그 앞 구간은 기존 역재생 그대로).
+    const wR = smooth(0.80, 1.0, rec);
+    if (wR > 0) {
+      const RDY = batterPoseAt(0, loadAmt, BF);
+      P = Object.assign({}, P);
+      P.hc = lerpArr(P.hc, RDY.hc, wR); P.bd = norm3(lerpArr(P.bd, RDY.bd, wR));
+      P.hl = norm3(lerpArr(P.hl, RDY.hl, wR)); P.hr = norm3(lerpArr(P.hr, RDY.hr, wR));
+    }
   } else {
     P = batterPoseAt(swProg, loadAmt, BF);
   }
@@ -624,12 +646,13 @@ function poseBatter(rig, opts) {
     hipX = lerp(FIN.hipX, 0.02, open);
     hipY = lerp(FIN.hipY, 0.885 + Math.abs(sw) * 0.014, wBlend);
     hipZ = lerp(FIN.hipZ, 0.03 * cw * wBlend, open);
-    const stepL = [-0.10, 0.085 + Math.max(0, cw) * 0.075, 0.17 * sw];
-    const stepR = [0.10, 0.085 + Math.max(0, -cw) * 0.075, -0.17 * sw];
+    // 63차: 발 들어올림의 max(0,±cw) 꺾임 → softpos(C2) — 스웨거 걸음(위상 16.9rad/s)에서 발 착지·이탈 순간 무릎 저크 21,312 의 원인
+    const stepL = [-0.10, 0.085 + softpos(cw, 0.30) * 0.075, 0.17 * sw];
+    const stepR = [0.10, 0.085 + softpos(-cw, 0.30) * 0.075, -0.17 * sw];
     footL = [lerp(footL[0], stepL[0], wBlend), lerp(footL[1], stepL[1], wBlend), lerp(footL[2], stepL[2], wBlend)];
     footR = [lerp(footR[0], stepR[0], wBlend), lerp(footR[1], stepR[1], wBlend), lerp(footR[2], stepR[2], wBlend)];
     footYawL = lerp(footYawL, 0.10, open); footYawR = lerp(footYawR, 0.10, open);
-    footPitchR = lerp(footPitchR, Math.max(0, -sw) * 0.2, wBlend);
+    footPitchR = lerp(footPitchR, softpos(-sw, 0.25) * 0.2, wBlend);
   }
   // cap the pelvis-vs-chest twist gap so hip joints stay neatly inside the belt silhouette
   hipsYaw = clamp(hipsYaw, torsoYaw - 0.14, torsoYaw + 0.14);
@@ -765,7 +788,11 @@ function poseBatter(rig, opts) {
   if (isFlip) {
     // right hand whips the bat cleanly up from the high finish and flicks it skyward
     const up = smooth(0.0, FLIP_RELEASE, ft);
-    hc = [lerp(BAT_FIN_HC[0], 0.34, up), lerp(BAT_FIN_HC[1], 1.94, up), lerp(BAT_FIN_HC[2], 0.32, up)];
+    // 63차: 정점 [0.34,1.94,0.32] 은 어깨→손 0.70m 로 팔 길이(0.57m) 밖 — 위로 차는 동안 클램프 경계(0.56)를 넘나들어
+    //   팔꿈치가 174° 로 고정됐다 급변(저크 29,620) → 방향은 그대로 두고 어깨에서 0.50m 지점으로 잡는다
+    const udn = norm3([0.34 - rig.shR.x, 1.94 - rig.shR.y, 0.32 - rig.shR.z]);
+    const ucx = rig.shR.x + udn[0] * 0.50, ucy = rig.shR.y + udn[1] * 0.50, ucz = rig.shR.z + udn[2] * 0.50;
+    hc = [lerp(BAT_FIN_HC[0], ucx, up), lerp(BAT_FIN_HC[1], ucy, up), lerp(BAT_FIN_HC[2], ucz, up)];
     bd = norm3([lerp(BAT_FIN_BD[0], 0.14, up), lerp(BAT_FIN_BD[1], 0.96, up), lerp(BAT_FIN_BD[2], 0.24, up)]);
   }
   // hands on the grip for a RIGHT-handed batter: bottom (lead) hand = left at the knob, top (power) hand = right stacked right above it
@@ -805,7 +832,10 @@ function poseBatter(rig, opts) {
       // right arm stays up pointing at the ball, then eases down into a relaxed walk
       const holdT = smooth(FLIP_RELEASE, FLIP_RELEASE + 0.14, ft);
       const lower = smooth(0.60, 1.30, ft);
-      const pointHand = [0.34, 1.88, 0.30];
+      // 63차: 가리키는 정점 손을 오른 어깨에서 0.50m 로 잡는다 — 기존 [0.34,1.88,0.30] 은 어깨→손 0.66m 로 팔 길이(0.57m)를 넘어
+      //   손·전완이 늘어난 채 팔꿈치가 174° 에 고정됐고, 내리는 순간(elbowR 60,360 @ft 0.77) 각도가 무너지며 1프레임 17° 씩 튀었다
+      const pdn = norm3([0.34 - rig.shR.x, 1.88 - rig.shR.y, 0.30 - rig.shR.z]);
+      const pointHand = [rig.shR.x + pdn[0] * 0.50, rig.shR.y + pdn[1] * 0.50, rig.shR.z + pdn[2] * 0.50];
       const restHand = [0.30, 1.02, 0.08 - walkSwing * 0.15];
       const upHand = [lerp(hr[0], pointHand[0], holdT), lerp(hr[1], pointHand[1], holdT), lerp(hr[2], pointHand[2], holdT)];
       hr = [lerp(upHand[0], restHand[0], lower), lerp(upHand[1], restHand[1], lower), lerp(upHand[2], restHand[2], lower)];
@@ -1169,19 +1199,34 @@ function poseCrouch(rig, kind, opts) {
 function evalRunPose(ph, strideAmp, sprintK) {
   const sinP = Math.sin(ph);
   const bounce = 0.5 - 0.5 * Math.cos(2 * ph);
-  const hipY = lerp(0.92, 0.895, strideAmp) + bounce * (0.014 + 0.028 * strideAmp);
+  // 63차: 다리가 최대한 벌어지는 순간(앞 착지·뒤 이탈) 엉덩이를 살짝 낮춰 — 앞으로 뻗은 발의 엉덩이→발 요구거리가
+  //   최대신전(0.888m)을 넘지 않게 한다. 필요한 만큼만(보폭·전력질주에 따라 0~6cm) — 보통 걸음(walkup)은 거의 0.
+  //   (기존엔 앞 착지 순간 0.90~0.91m 로 클램프에 걸려 무릎이 172° 고정 → 풀리며 1프레임 25° 점프)
+  const split = sinP * sinP;
+  const aZ = (0.18 + 0.16 * strideAmp) * (1 + 0.14 * sprintK);
+  const hipSplit = lerp(0.92, 0.895, strideAmp) + (0.014 + 0.028 * strideAmp);
+  // 63차: 앞으로 내딛는 발은 보폭의 80%만 앞에 착지(스프린트의 착지점은 몸 아래 가까이 — 뒤로 차는 발만 크게)
+  //   → 앞 착지 순간 요구거리가 줄어 엉덩이 상하 바운스(최대 4.2cm)를 대부분 살린다. 뒤쪽 heel bump 와 짝.
+  const dzS = aZ * 0.80 - 0.02 * strideAmp;
+  const splitDip = softpos(hipSplit - 0.105 - Math.sqrt(Math.max(0, 0.735 - dzS * dzS)), 0.012);   // 0.857m 예산(클램프 0.888 에 3.5% 여유)
+  const hipY = lerp(0.92, 0.895, strideAmp) + bounce * (0.014 + 0.028 * strideAmp) - split * splitDip;
   const hipZ = 0.02 * strideAmp;
   const lean = lerp(0.10, 0.34, strideAmp) + 0.13 * sprintK;
   const torsoYaw = -sinP * (0.10 + 0.14 * strideAmp);
   const hipsYaw = sinP * (0.06 + 0.10 * strideAmp);
   const roll = (0.012 + 0.016 * strideAmp) * Math.cos(ph + 0.4);
+  // 63차: 뒤로 밀린 발이 최대신전 클램프(0.888m)에 걸려 무릎이 173° 로 고정됐다 풀리며 1프레임에 29°씩 꺾이던 것(저크 11만) —
+  //   ① 후반 지지기(~toe-off)부터 뒤꿈치를 들어올리는 종 모양 heel bump 로 엉덩이→발 요구거리를 0.888 → 0.78m 안으로
+  //   ② lift·back 의 max(0,·) 꺾임은 softpos(C2) 로 — 발 착지·이탈 순간의 각가속도 점프 제거
   const legTarget = (theta) => {
     const s = Math.sin(theta), c = Math.cos(theta);
-    const lift = Math.max(0, c);
-    const back = Math.max(0, -s);
-    const z = (0.18 + 0.16 * strideAmp) * s * (1 + 0.14 * sprintK);
-    const y = 0.085 + lift * ((0.06 + 0.06 * strideAmp) + (0.08 + 0.16 * strideAmp) * back);
-    const pitch = lift * ((0.14 + 0.16 * strideAmp) + (0.18 + 0.32 * strideAmp) * back);
+    const lift = softpos(c, 0.22);
+    const back = softpos(-s, 0.22);
+    const psi = theta - 4.71238898038469;                       // 0 = toe-off(발이 가장 뒤) · π = touchdown(앞 착지)
+    const heel = Math.exp(3.0 * (Math.cos(psi - 0.12) - 1));      // toe-off 전후에만 솟는 뒤꿈치 들기(멀어지면 0)
+    const z = (0.18 + 0.16 * strideAmp) * s * (1 + 0.14 * sprintK) * (1 - 0.20 * smooth(0.08, 0.55, s));
+    const y = 0.085 + lift * ((0.06 + 0.06 * strideAmp) + (0.08 + 0.16 * strideAmp) * back) + heel * (0.085 + 0.055 * strideAmp + 0.030 * sprintK);
+    const pitch = lift * ((0.14 + 0.16 * strideAmp) + (0.18 + 0.32 * strideAmp) * back) + heel * (0.30 + 0.20 * strideAmp);
     return [y, z, pitch];
   };
   const Lg = legTarget(ph), Rg = legTarget(ph + Math.PI);
@@ -1725,9 +1770,12 @@ function poseFielder(rig, pose, opts) {
     const ws = wp != null ? Math.sin(wp) : 0;
     const wc = wp != null ? Math.cos(wp) : 0;
     const wk = wp != null ? 1 : 0;
-    hipY = 0.90 + (wp != null ? Math.abs(ws) * 0.024 : 0); lean = 0.08; hipZ = sway * 0.5;
-    footL = [-0.17, 0.085 + wk * Math.max(0, wc) * 0.11, 0.10 + wk * ws * 0.17];
-    footR = [0.17, 0.085 + wk * Math.max(0, -wc) * 0.11, -0.02 - wk * ws * 0.17];
+    // 63차: 잔발 스텝의 max(0,±wc)·|ws| 꺾임 → softpos(C2) 로 (7.6rad/s 잔발에서 knee 저크 15,022 → 6천대)
+    const wcp = softpos(wc, 0.25), wcn = softpos(-wc, 0.25);
+    const wsa = Math.sqrt(ws * ws + 0.0324) - 0.18;
+    hipY = 0.90 + (wp != null ? wsa * 0.024 : 0); lean = 0.08; hipZ = sway * 0.5;
+    footL = [-0.17, 0.085 + wk * wcp * 0.11, 0.10 + wk * ws * 0.17];
+    footR = [0.17, 0.085 + wk * wcn * 0.11, -0.02 - wk * ws * 0.17];
     handL = [-0.20, 1.80, 0.24]; handR = [0.27, 1.00, 0.14];
     eHintL = [-1.0, -0.1, 0.25]; eHintR = [0.9, -0.4, -0.4];
     headPitch = -0.55;
@@ -2328,14 +2376,16 @@ function poseFielder(rig, pose, opts) {
     // 클래식 피트퍼스트 4자(figure-4) 슬라이딩 (2루 슬라이딩):
     //   0.00 전력질주 끝 진입 → 0.28 착지/낮은 힙 → 0.72 베이스 향해 쭉 미끄러짐 → 1.00 베이스 터치 정지
     // 몸은 힙을 원점에 두고 만든 뒤 `shift`로 뒤로 밀어, 루트(주자 좌표)가 2루에 닿을 때 리드 레그 발이 베이스에 닿게 한다.
+    // 63차: 전 채널 kf(키마다 기울기 0 → 멈칫) → kfS(PCHIP) + 중간 키. 실제 2루 슬라이딩은 베이스 3.8m 를 0.31~0.36초에 지나가
+    //   한 키 구간이 2~3프레임이라 kf 의 '키마다 정지'가 프레임 저크로 드러났다(0.5초 26,533 · 실속도 0.31초 39,896).
     const sp = clamp(opts.slide != null ? opts.slide : 0.6, 0, 1.0);
-    hipY = kf(sp, [[0.00, 0.70], [0.15, 0.44], [0.28, 0.27], [0.72, 0.25], [1.00, 0.24]]);
-    hipZ = kf(sp, [[0.00, 0.02], [0.28, 0.02], [0.72, 0.03], [1.00, 0.02]]);
-    lean = kf(sp, [[0.00, 0.28], [0.14, 0.05], [0.28, -0.42], [0.72, -0.70], [1.00, -0.78]]);
-    torsoYaw = kf(sp, [[0.00, 0.10], [0.28, -0.08], [1.00, -0.14]]);
-    roll = kf(sp, [[0.00, 0.0], [0.28, -0.06], [1.00, -0.10]]);
+    hipY = kfS(sp, [[0.00, 0.70], [0.08, 0.575], [0.16, 0.445], [0.24, 0.34], [0.32, 0.29], [0.42, 0.268], [0.55, 0.257], [0.72, 0.25], [1.00, 0.24]]);
+    hipZ = kfS(sp, [[0.00, 0.02], [0.28, 0.02], [0.72, 0.03], [1.00, 0.02]]);
+    lean = kfS(sp, [[0.00, 0.28], [0.14, 0.10], [0.28, -0.30], [0.45, -0.56], [0.72, -0.71], [1.00, -0.78]]);
+    torsoYaw = kfS(sp, [[0.00, 0.10], [0.28, -0.08], [1.00, -0.14]]);
+    roll = kfS(sp, [[0.00, 0.0], [0.28, -0.06], [1.00, -0.10]]);
     // 왼다리(리드 레그): 베이스를 향해 앞으로 쭉 뻗고 발끝을 위로 든다
-    footL = kf(sp, [
+    footL = kfS(sp, [
       [0.00, [-0.10, 0.22, 0.30]],
       [0.14, [-0.10, 0.17, 0.46]],
       [0.28, [-0.10, 0.145, 0.58]],
@@ -2343,82 +2393,110 @@ function poseFielder(rig, pose, opts) {
       [1.00, [-0.10, 0.145, 0.72]]
     ]);
     // 오른다리(트레일 레그): 왼 허벅지 아래로 접고 무릎을 바깥으로 벌린 4자 형태
-    footR = kf(sp, [
+    footR = kfS(sp, [
       [0.00, [0.12, 0.16, -0.26]],
       [0.14, [0.14, 0.16, -0.12]],
       [0.28, [0.18, 0.15, 0.00]],
       [0.72, [0.18, 0.155, 0.02]],
       [1.00, [0.18, 0.155, 0.02]]
     ]);
-    footPitchL = kf(sp, [[0.00, 0.25], [0.14, -0.05], [0.28, -0.30], [1.00, -0.36]]);
-    footPitchR = kf(sp, [[0.00, 0.30], [0.28, 0.26], [1.00, 0.22]]);
-    footYawL = kf(sp, [[0.00, 0.06], [1.00, -0.10]]);
-    footYawR = kf(sp, [[0.00, -0.06], [1.00, -0.45]]);
-    hintL = kf(sp, [[0.00, [-0.22, 0.15, 1.0]], [0.28, [-0.18, 0.75, 0.60]], [1.00, [-0.14, 0.85, 0.52]]]);
-    hintR = kf(sp, [[0.00, [0.22, 0.15, 1.0]], [0.28, [1.0, 0.10, 0.15]], [1.00, [1.0, 0.02, 0.20]]]);
+    footPitchL = kfS(sp, [[0.00, 0.25], [0.14, -0.05], [0.28, -0.30], [1.00, -0.36]]);
+    footPitchR = kfS(sp, [[0.00, 0.30], [0.28, 0.26], [1.00, 0.22]]);
+    footYawL = kfS(sp, [[0.00, 0.06], [1.00, -0.10]]);
+    footYawR = kfS(sp, [[0.00, -0.06], [1.00, -0.45]]);
+    // 63차: 무릎 힌트(폴)는 단위벡터로 정규화해 보간 후 다시 정규화 — 키 길이 차이(1.035 vs 0.888)가 방향을 휘게 하지 않게.
+    //   방향 회전량을 0.00→0.18→0.36→0.72 로 고르게 나눠 트레일 무릎이 바깥으로 도는 각속도가 한 구간에 몰리지 않게 한다
+    hintL = norm3(kfS(sp, [[0.00, [-0.215, 0.147, 0.965]], [0.20, [-0.20, 0.53, 0.824]], [0.40, [-0.17, 0.80, 0.575]], [1.00, [-0.14, 0.85, 0.507]]]));
+    hintR = norm3(kfS(sp, [[0.00, [0.213, 0.145, 0.966]], [0.18, [0.60, 0.14, 0.787]], [0.36, [0.925, 0.10, 0.366]], [0.60, [1.0, 0.04, 0.21]], [1.00, [1.0, 0.02, 0.199]]]));
     // 양팔: 어깨에서 바깥·아래·뒤로 뻗은 V자(뒤로 젖힌) 슬라이딩 균형 자세 (글러브는 showGlove:false로 숨김)
     //   기존엔 손을 어깨 가까이에 두고 팔꿈치 힌트를 옆으로 크게 벌려, 팔꿈치가 꺾인 채
     //   전완이 아래로 축 늘어진 막대처럼 보였다. 어깨 기준 방향으로 목표를 잡아 팔을 거의 펴고
     //   (도달거리 0.53~0.545m / 팔 길이 0.30+0.27m), 팔꿈치는 뒤쪽으로 살짝 굽힌다.
     //   손은 바닥에 닿기 직전(손 중심 y≈0.08~0.24m)까지 낮게 내려가고, 시작 순간엔 옆으로 벌려 균형을 잡는다.
-    const slLat = kf(sp, [[0.00, 0.46], [0.14, 0.46], [0.28, 0.44], [0.72, 0.42], [1.00, 0.43]]);
-    const slDown = kf(sp, [[0.00, 0.86], [0.14, 0.85], [0.28, 0.85], [0.72, 0.87], [1.00, 0.86]]);
-    const slBack = kf(sp, [[0.00, 0.00], [0.14, -0.18], [0.28, -0.28], [0.72, -0.25], [1.00, -0.22]]);
-    const slReach = kf(sp, [[0.00, 0.545], [0.14, 0.535], [0.28, 0.530], [0.72, 0.535], [1.00, 0.535]]);
+    const slLat = kfS(sp, [[0.00, 0.46], [0.14, 0.46], [0.28, 0.44], [0.72, 0.42], [1.00, 0.43]]);
+    const slDown = kfS(sp, [[0.00, 0.86], [0.14, 0.85], [0.28, 0.85], [0.72, 0.87], [1.00, 0.86]]);
+    const slBack = kfS(sp, [[0.00, 0.00], [0.14, -0.18], [0.28, -0.28], [0.72, -0.25], [1.00, -0.22]]);
+    const slReach = kfS(sp, [[0.00, 0.545], [0.14, 0.535], [0.28, 0.530], [0.72, 0.535], [1.00, 0.535]]);
     const slDir = norm3([slLat, -slDown, slBack]);
     eHintL = norm3([-0.32, -0.18, -0.93]);
     eHintR = norm3([0.32, -0.18, -0.93]);
     headYaw = 0;
-    headPitch = kf(sp, [[0.00, -0.06], [0.28, 0.14], [0.72, 0.34], [1.00, 0.30]]);
+    headPitch = kfS(sp, [[0.00, -0.06], [0.28, 0.14], [0.72, 0.34], [1.00, 0.30]]);
     hipsYaw = torsoYaw * 0.45;
-    // kf가 키프레임 배열 참조를 돌려줄 수 있으므로 복사 후 뒤로 민다
-    const shift = kf(sp, [[0.00, 0.0], [0.14, -0.14], [0.28, -0.30], [0.72, -0.56], [1.00, -0.62]]);
+    const shift = kfS(sp, [[0.00, 0.0], [0.14, -0.14], [0.28, -0.30], [0.72, -0.56], [1.00, -0.62]]);
     hipZ += shift;
     footL = [footL[0], footL[1], footL[2] + shift];
     footR = [footR[0], footR[1], footR[2] + shift];
     hintL = hintL.slice(); hintR = hintR.slice();
-    // 현재 슬라이드 자세의 어깨 위치를 먼저 계산해 양손을 어깨에서 정확히 팔 길이 안쪽으로 배치한다
-    poseTorso(rig, 0, hipY, hipZ, torsoYaw, lean, roll, hipsYaw);
-    handL = [rig.shL.x - slDir[0] * slReach, rig.shL.y + slDir[1] * slReach, rig.shL.z + slDir[2] * slReach];
-    handR = [rig.shR.x + slDir[0] * slReach, rig.shR.y + slDir[1] * slReach, rig.shR.z + slDir[2] * slReach];
-    // 베이스 터치 후 잠시 유지했다가 0.25초에 걸쳐 서 있는 idle 자세로 부드럽게 기립
+    // 베이스 터치 후 잠시 유지했다가 0.25초에 걸쳐 서 있는 idle 자세로 부드럽게 기립(rw)
+    // 63차: ① 몸통·다리를 먼저 섞고(eR = 5차 smoother) ② 진입(run 스냅샷) 블렌드도 몸통에 먼저 적용한 뒤
+    //   ③ 어깨는 그 최종 몸통에서 계산하고 ④ 팔은 '어깨 기준 상대 벡터'를 방향·길이로 나눠 블렌드한다.
+    //   (기존: 기립 전 어깨로 계산한 슬라이드 손을 idle 손과 직선 lerp → 중간 프레임에서 어깨→손이 0.568m 를 넘어
+    //    팔꿈치가 172.7° 로 클램프됐다 풀리는 스파이크 — 저크 24,486. 진입도 직선 보간이라 손이 어깨 앞을 지나며
+    //    팔꿈치가 51°까지 접혔다 다시 펴지는 접힘 한 번 — 저크 37,458)
     const rw = clamp(opts.rise != null ? opts.rise : 0, 0, 1);
+    const eR = smoother(0, 1, rw);
+    const iFL = [-0.125, 0.085, 0.03], iFR = [0.125, 0.085, 0.03];
+    const iHL = [-0.27, 0.86, 0.09], iHR = [0.27, 0.86, 0.11];
+    const iEL = [-0.8, -0.4, -0.5], iER = [0.8, -0.4, -0.5], iHLn = [-0.45, 0.1, 1.0], iHRn = [0.45, 0.1, 1.0];
+    // idle 자세의 어깨 좌표(poseTorso 유도 그대로의 상수: hipY 0.94 · lean 0.09 · roll·torsoYaw·hipsYaw 0)
+    const sIL = [-0.170, 1.40014, 0.04150], sIR = [0.170, 1.40014, 0.04150];
+    const hasRun = !!(opts.slideRun && opts.slideEntry != null && opts.slideEntry < 1);
+    const wRun = hasRun ? 1 - smooth(0, 1, clamp(opts.slideEntry, 0, 1)) : 0;   // 1 = 달리기 자세 · 0 = 순수 슬라이딩
     if (rw > 0) {
-      const e = rw * rw * (3 - 2 * rw);
-      hipY = lerp(hipY, 0.94, e); hipZ = lerp(hipZ, 0, e); lean = lerp(lean, 0.09, e);
-      torsoYaw = lerp(torsoYaw, 0, e); hipsYaw = lerp(hipsYaw, 0, e); roll = lerp(roll, 0, e);
-      const iFL = [-0.125, 0.085, 0.03], iFR = [0.125, 0.085, 0.03];
-      const iHL = [-0.27, 0.86, 0.09], iHR = [0.27, 0.86, 0.11];
-      const iEL = [-0.8, -0.4, -0.5], iER = [0.8, -0.4, -0.5], iHLn = [-0.45, 0.1, 1.0], iHRn = [0.45, 0.1, 1.0];
+      hipY = lerp(hipY, 0.94, eR); hipZ = lerp(hipZ, 0, eR); lean = lerp(lean, 0.09, eR);
+      torsoYaw = lerp(torsoYaw, 0, eR); hipsYaw = torsoYaw * 0.45; roll = lerp(roll, 0, eR);
       for (let k = 0; k < 3; k++) {
-        footL[k] = lerp(footL[k], iFL[k], e); footR[k] = lerp(footR[k], iFR[k], e);
-        handL[k] = lerp(handL[k], iHL[k], e); handR[k] = lerp(handR[k], iHR[k], e);
-        eHintL[k] = lerp(eHintL[k], iEL[k], e); eHintR[k] = lerp(eHintR[k], iER[k], e);
-        hintL[k] = lerp(hintL[k], iHLn[k], e); hintR[k] = lerp(hintR[k], iHRn[k], e);
+        footL[k] = lerp(footL[k], iFL[k], eR); footR[k] = lerp(footR[k], iFR[k], eR);
+        eHintL[k] = lerp(eHintL[k], iEL[k], eR); eHintR[k] = lerp(eHintR[k], iER[k], eR);
+        hintL[k] = lerp(hintL[k], iHLn[k], eR); hintR[k] = lerp(hintR[k], iHRn[k], eR);
       }
-      footPitchL = lerp(footPitchL, 0, e); footPitchR = lerp(footPitchR, 0, e);
-      footYawL = lerp(footYawL, 0.12, e); footYawR = lerp(footYawR, -0.12, e);
-      headPitch = lerp(headPitch, -0.04, e);
+      footPitchL = lerp(footPitchL, 0, eR); footPitchR = lerp(footPitchR, 0, eR);
+      footYawL = lerp(footYawL, 0.12, eR); footYawR = lerp(footYawR, -0.12, eR);
+      headPitch = lerp(headPitch, -0.04, eR);
     }
-    // 전력질주(run) → 슬라이딩 진입 블렌드: sp 0.00~0.30 구간에서 직전 달리기 자세(opts.slideRun)에서
-    // 이 슬라이딩 자세로 cross-fade한다. (이전엔 진입 첫 프레임에 손 0.89m·전완 149°·트레일 다리 1.8rad가
-    // 한 번에 튀었다.) opts.slideEntry 0=달리기 자세, 1=순수 슬라이딩 자세.
-    if (opts.slideRun && opts.slideEntry != null && opts.slideEntry < 1) {
-      const eIn = smooth(0, 1, clamp(opts.slideEntry, 0, 1));
-      const w = 1 - eIn;
+    if (wRun > 0) {
       const R = opts.slideRun;
-      hipY = lerp(hipY, R.hipY, w); hipZ = lerp(hipZ, R.hipZ, w); lean = lerp(lean, R.lean, w);
-      torsoYaw = lerp(torsoYaw, R.torsoYaw, w); hipsYaw = lerp(hipsYaw, R.hipsYaw, w); roll = lerp(roll, R.roll, w);
+      hipY = lerp(hipY, R.hipY, wRun); hipZ = lerp(hipZ, R.hipZ, wRun); lean = lerp(lean, R.lean, wRun);
+      torsoYaw = lerp(torsoYaw, R.torsoYaw, wRun); hipsYaw = lerp(hipsYaw, R.hipsYaw, wRun); roll = lerp(roll, R.roll, wRun);
       for (let k = 0; k < 3; k++) {
-        footL[k] = lerp(footL[k], R.footL[k], w); footR[k] = lerp(footR[k], R.footR[k], w);
-        handL[k] = lerp(handL[k], R.handL[k], w); handR[k] = lerp(handR[k], R.handR[k], w);
-        hintL[k] = lerp(hintL[k], R.hintL[k], w); hintR[k] = lerp(hintR[k], R.hintR[k], w);
-        eHintL[k] = lerp(eHintL[k], R.eHintL[k], w); eHintR[k] = lerp(eHintR[k], R.eHintR[k], w);
+        footL[k] = lerp(footL[k], R.footL[k], wRun); footR[k] = lerp(footR[k], R.footR[k], wRun);
+        hintL[k] = lerp(hintL[k], R.hintL[k], wRun); hintR[k] = lerp(hintR[k], R.hintR[k], wRun);
+        eHintL[k] = lerp(eHintL[k], R.eHintL[k], wRun); eHintR[k] = lerp(eHintR[k], R.eHintR[k], wRun);
       }
-      footPitchL = lerp(footPitchL, R.footPitchL, w); footPitchR = lerp(footPitchR, R.footPitchR, w);
-      footYawL = lerp(footYawL, R.footYawL, w); footYawR = lerp(footYawR, R.footYawR, w);
-      headYaw = lerp(headYaw, R.headYaw, w); headPitch = lerp(headPitch, R.headPitch, w);
+      footPitchL = lerp(footPitchL, R.footPitchL, wRun); footPitchR = lerp(footPitchR, R.footPitchR, wRun);
+      footYawL = lerp(footYawL, R.footYawL, wRun); footYawR = lerp(footYawR, R.footYawR, wRun);
+      headYaw = lerp(headYaw, R.headYaw, wRun); headPitch = lerp(headPitch, R.headPitch, wRun);
     }
+    // 현재(블렌드 후) 슬라이드 자세의 어깨 위치 — 양손은 이 어깨 기준 상대 벡터로 배치한다
+    poseTorso(rig, 0, hipY, hipZ, torsoYaw, lean, roll, hipsYaw);
+    let relL = [-slDir[0] * slReach, slDir[1] * slReach, slDir[2] * slReach];
+    let relR = [slDir[0] * slReach, slDir[1] * slReach, slDir[2] * slReach];
+    if (rw > 0) {
+      // 어깨 기준 상대 벡터를 선형 블렌드 — 두 끝(슬라이드 0.535m · idle 0.551m)의 볼록 결합이라
+      //   도달거리가 최대신전(0.5688)을 넘지 않는다
+      relL = [lerp(relL[0], iHL[0] - sIL[0], eR), lerp(relL[1], iHL[1] - sIL[1], eR), lerp(relL[2], iHL[2] - sIL[2], eR)];
+      relR = [lerp(relR[0], iHR[0] - sIR[0], eR), lerp(relR[1], iHR[1] - sIR[1], eR), lerp(relR[2], iHR[2] - sIR[2], eR)];
+    }
+    if (wRun > 0) {
+      // 달리기 스냅샷의 어깨(별도 poseTorso 계산)에서 본 손까지의 상대 벡터 — 방향은 lerp+정규화, 길이는 lerp
+      //   (직선 보간은 두 손 사이 현이 어깨 쪽으로 들어와 팔꿈치가 접혔다 펴지는 '접힘'을 만든다)
+      const R = opts.slideRun;
+      poseTorso(rig, 0, R.hipY, R.hipZ, R.torsoYaw, R.lean, R.roll, R.hipsYaw);
+      const rl = [R.handL[0] - rig.shL.x, R.handL[1] - rig.shL.y, R.handL[2] - rig.shL.z];
+      const rr = [R.handR[0] - rig.shR.x, R.handR[1] - rig.shR.y, R.handR[2] - rig.shR.z];
+      poseTorso(rig, 0, hipY, hipZ, torsoYaw, lean, roll, hipsYaw);
+      for (let si = 0; si < 2; si++) {
+        const a = si === 0 ? rl : rr, b = si === 0 ? relL : relR;
+        const la = Math.hypot(a[0], a[1], a[2]) || 1e-6, lb = Math.hypot(b[0], b[1], b[2]) || 1e-6;
+        const dx = a[0] / la * wRun + b[0] / lb * (1 - wRun), dy = a[1] / la * wRun + b[1] / lb * (1 - wRun), dz = a[2] / la * wRun + b[2] / lb * (1 - wRun);
+        const dl = Math.hypot(dx, dy, dz) || 1e-6, ln = la * wRun + lb * (1 - wRun);
+        const out = [dx / dl * ln, dy / dl * ln, dz / dl * ln];
+        if (si === 0) relL = out; else relR = out;
+      }
+    }
+    handL = [rig.shL.x + relL[0], rig.shL.y + relL[1], rig.shL.z + relL[2]];
+    handR = [rig.shR.x + relR[0], rig.shR.y + relR[1], rig.shR.z + relR[2]];
   }
 
   // 팔로스루 종료 후 다음 자세로의 cross-fade (opts.fadeFrom = 직전 팔로스루 로컬 포즈 스냅샷, opts.fadeW 0→1)
