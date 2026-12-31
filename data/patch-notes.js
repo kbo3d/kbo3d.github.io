@@ -1,5 +1,5 @@
 /**
- * data/patch-notes.js — 패치노트 히스토리 데이터 (v0.1 ~ v0.56) + 타이틀 패치노트 모달(#pn-list) 렌더
+ * data/patch-notes.js — 패치노트 히스토리 데이터 (v0.1 ~ v0.57) + 타이틀 패치노트 모달(#pn-list) 렌더
  *   · PATCH_NOTES: 최신순 배열. 각 항목 { v, date, latest, newLabel, items[] } — items는 <li> 안에 들어가는 HTML.
  *   · 새 차수 추가: PATCH_NOTES 맨 앞에 항목을 넣고 이전 항목의 latest를 지운다.
  *   · index.html의 #patch-notes-modal > #pn-list 에 로드 직후 innerHTML로 그려진다.
@@ -8,7 +8,22 @@
 "use strict";
 const PATCH_NOTES = [
   {
-    v: "v0.56", date: "2027.01.01", latest: true, newLabel: "최신",
+    v: "v0.57", date: "2027.01.01", latest: true, newLabel: "최신",
+    items: [
+      "<b>🎞️ 60차(v0.57) — 선수 움직임 자연화 2라운드: 송구 집중 2차(앉아서 송구 코크 궤적 · 점프송구 · 사이드암/러닝/숏암 팔 경로 · 땅볼 피벗 스텝)</b> — 사용자 원문 \"한번 밤새 애들 움직임에 프레임 추가해볼래? 다 자연스러워지게\" · 추가 지시 \"특히 송구에 집중해서 해봐\". 새 3D 메시·머티리얼·드로우콜 <b>0 추가</b>(<code>new THREE.</code> 0줄) · 변경 파일은 <code>engine/poses-anim.js</code> 한 곳(포즈 키·궤적만), 판정·물리·scene-sync·rtts-chance-highlight <b>무변경</b>.",
+      "<b>① throw_seated(앉아서 송구) — 가슴 앞→어깨 뒤 코크가 어깨 옆을 직선으로 지르던 궤적을 호(arc)로</b> — <code>handR</code> 키 [0.34]→[0.45] 사이 0.9m 직선 스윕이 어깨 바로 옆을 지나며 팔꿈치가 <b>32°까지 접혔다가</b> 다시 펴지던 것(sp 0.36 elbowR 저크 <b>88,604</b>). 어깨를 축으로 반경 0.55→0.38m slerp 호 키 <b>0.360·0.380·0.400·0.420·0.440·0.460·0.480·0.500</b>(smootherstep 각도, 0.34→0.50 으로 창을 0.16 늘림)로 교체 → 몸 오른쪽 옆을 돌아 올라가 팔꿈치가 0.38~0.52m 반경을 유지. 함께 <code>hipY</code>·<code>lean</code> 초반 기상 키를 분산([0.10,0.29]·[0.20,0.37]·[0.32,0.415] / [0.08,1.05]·[0.17,0.74]·[0.30,0.44])하고 왼발 스윙 <code>footL</code> 을 높이 0.16m 아크 12키로(흙 위 0.09~0.27m). 결과: 시나리오 최악 <b>88,604 → 56,255 (−36.5%)</b> (elbowR 은 45,941).",
+      "<b>② ground_throw 점프(땅볼) — 공중 접기 보강 + 점프 팔 경로 최소 클램프 포화 완화</b> — 공중에서 <code>footL/footR</code> 추가 접기 <code>0.26 → 0.31</code>(왼무릎이 172° 완전 신전 경계를 넘나들며 8만 저크 → 경계 아래로) · 점프 팔 키 <code>jR[0.52]</code> [0.160,0.120,−0.160] → <b>[0.212,0.159,−0.212]</b>(어깨→손 0.34m 최소 클램프에 3프레임간 포화되며 팔꿈치가 멈칫하던 것 완화). ground_fast_jump 최악 <b>80,704 → 68,321 (−15.3%)</b>.",
+      "<b>③ 사이드암·러닝 <code>THROW_SIDE_RELR[0.46]</code></b> — [0.480,0.010,−0.170] → <b>[0.440,0.010,−0.156]</b>(최대 도달 0.521→0.48m, 팔 신전 경계 0.552m 안쪽으로) → throw_sidearm <b>32,331 → 22,760 (−29.6%)</b> · throw_running elbowR 35,408 → 25,224(시나리오 최악은 kneeL 45,729 그대로).",
+      "<b>④ 숏암 <code>THROW_SHORT_RELR[0.30]·[0.36]</code></b> — [0.189,−0.087,0.122] → <b>[0.216,−0.099,0.139]</b>(|rel| 0.24→0.28m) · [0.150,0.060,−0.020] → <b>[0.230,0.094,−0.030]</b>(0.16→0.25m, 팔꿈치 37°까지 접힘 완화) → throw_shortarm <b>44,826 → 38,847 (−13.3%)</b> (이제 최악은 elR).",
+      "<b>⑤ ground_throw 오른발 스텝</b> — <code>footR</code> 0.48·0.56 두 키를 0.46·0.50·0.54·0.58 4키 아크로 → 빠른 피벗(윈드업 0.26s) kneeR <b>113,476 → 111,117 (−2.1%)</b> (나머지는 0.26s 타임라인 자체의 속도).",
+      "<b>🔬 검증(<code>tmp/task60/verify60.py</code> · <code>probe60.py</code>)</b> — 송구 23종(probe 고유 이름) 프레임 간 최대 저크(관절각·관절위치 3차 차분 @60fps) before→after: throw_seated <b>88,604 → 56,255</b> · throw_sidearm 32,331 → 22,760 · throw_shortarm 44,826 → 38,847 · ground_fast_jump 80,704 → 68,321 · ground_fast_3q_dur26 113,476 → 111,117 · 나머지 18종 <b>변화 0</b>(가드 구역 안). 비송구 6종(dive·slide·tag_slide·run·catcher_crouch_toss) <b>완전 0-diff</b>.",
+      "<b>📌 남은 구조적 한계(61차 안건)</b> — 59차가 넣은 <b>릴리스 가드</b>(p∈[0.74,1.0) 손 좌표를 58차 kf 와 비트 동일 고정) 안의 프레임은 그 곡선을 그대로 써야 해서 <b>ground_fast_sidearm elbowR 107,039(@gp 0.985)</b> · <b>throw_toss elbowR 98,534(@p 0.980)</b> · throw_flip elbowL 76,744 · ground_fast_3q/of elbowR 65,147 · ground_slow elbowR 58,171 은 60차에서 <b>바꿀 수 없었습니다</b>(그 프레임이 실제 릴리스에 쓰이는 p_prev=1−r/윈드업 구간이라 조금만 바꿔도 <code>releaseThrow</code> 물리 벡터가 달라짐 — 전체 경기·가드 스윕 100% 동일로 확인). 시나리오별 '가드 구역 저크 하한'은 <code>tmp/task60/REPORT-floor.md</code>.",
+      "<b>🔒 0-diff 검증</b> — 가드 구간 p∈[0.74,1.0)(seated sp≥0.67) 손 좌표 0.001 간격 스윕 before/after <b>전 시나리오(23종) 비트 동일</b> · 타격 <code>batterPoseAt</code>(15점, 컨택 0.42 포함)·투구 <code>posePitcher</code>(10점, 릴리스 0.80 포함)·<code>pitcherReleaseHand</code>·키 포즈 27/27 비트 동일 · 전체 경기 3종(game60 — windup 단계 매 틱 <code>render</code> 로 rig <code>_handW</code> 를 실제 갱신해 송구 포즈에서 나온 공 위치로 비교: 바로 한 판 타격 11,360틱 · 커리어 SS 2,261틱 · 커리어 P 9,891틱, 시드 60001) <b>최종 스코어·히트·아웃·trace 100% 동일 · releaseThrow 기록 39건(overhand·threequarter·shortarm·sidearm·running·toss, 직전 arm 0.909~1.0) 위치·속도 벡터 비트 동일</b> · <code>verify17_fly</code> 0 FAIL · 부팅 pageerrors 0 · consoleErrors 0.",
+      "<b>백업 완료</b> — 기존 <b>v0.56-stable</b>(c7dd60a) 태그는 그대로 두었고, 작업 후 <b>/workspace/backups/baseball-3d_60th_stable</b> 에 통째로 백업했습니다. 커밋 + 태그 <b>v0.57-stable</b> · 미러 <code>/workspace/tmp/kbo3d_deploy</code> → <code>kbo3d/kbo3d.github.io</code> · 라이브 3곳(kbo3d.github.io · kbo-baseball-3d.vercel.app · ierem123.github.io/baseball-3d) HTTP 200 · SHA-256 일치."
+    ]
+  },
+  {
+    v: "v0.56", date: "2027.01.01", latest: false, newLabel: "",
     items: [
       "<b>🎞️ 59차(v0.56) — 선수 움직임 자연화 1라운드: 송구 모션 C1(PCHIP) 보간 + 중간 키프레임 보강(야수·포수·주자)</b> — 사용자 원문 \"한번 밤새 애들 움직임에 프레임 추가해볼래? 다 자연스러워지게\" · 추가 지시 \"특히 송구에 집중해서 해봐\". 새 3D 메시·머티리얼·드로우콜 <b>0 추가</b>(순수 보간 곡선·키프레임만).",
       "<b>① 보간 엔진 — 키마다 멈칫하던 kf() → PCHIP(kfS) C1 연속 + 릴리스 가드</b> — <code>engine/poses-anim.js</code>. 기존 <code>kf()</code> 는 키 구간마다 smoothstep(양끝 기울기 0)이라 빠른 동작에서 키마다 <b>감속→재가속('멈칫')</b> 이 생겼습니다. 송구 계열(<code>throw</code>·<code>ground_throw</code>·<code>throwSpecialPose</code>·<code>throw_seated</code>)의 비-가드 채널을 <code>kfS()</code>(단조 3차 에르미트, 키를 관통)로 교체하고, 판정·물리에 쓰이는 <b>릴리스 프레임 손 위치</b>를 만드는 채널만 전용 가드 <code>kfG/kfGs/kfGu</code> 로 보간했습니다 — <code>p ≤ 0.50</code> kfS → <code>0.50~0.74</code> smooth 블렌드 → <b><code>0.74 ≤ p &lt; 1.00</code> 기존 kf 와 비트 단위 동일</b> → <code>p ≥ 1.00</code>(릴리스 뒤) kfS. 최악 조건(dt 상한 0.05s × 최단 윈드업 ≈0.20s)에서도 릴리스 직전 프레임 진행도 ≥ 0.753 → <b>releaseThrow 의 dist·tt·발사각 0-diff</b>.",

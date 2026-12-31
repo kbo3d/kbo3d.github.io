@@ -1995,3 +1995,22 @@ CSS 2건 (HTML/JS 어디에도 등장하지 않는 셀렉터): `.dock-top`(1줄)
 - **0-diff 근거**: 가드 구간 p∈[0.74,1.0) 손 좌표 0.001 간격 스윕 before/after 완전 동일(전 스타일) · 전체 경기 3종(bat 15,599틱 · rtts SS 2,823틱 · rtts P 7,862틱, 시드 59001/59002/59003) 최종 스코어·히트·아웃·trace 100% 동일 + releaseThrow 기록 24건(위치·속도 벡터) 비트 동일 · `batterPoseAt(0.42)` · `posePitcher(0.80)` · `pitcherReleaseHand` 동일 · `verify17_fly.py` 0 FAIL · esprima 0 · pageerrors 0 · consoleErrors 0 · 실명 0건.
 - **60차 후보(다음 라운드)**: ① 릴리스 가드 구역 안의 송구 팔 휩(ground_sidearm elbowR 107k @gp 0.98 — 가드 때문에 기존 곡선 유지) ② dive(283k)·tag_slide(188k) 등 비송구 포즈의 knee/elbow 스파이크 ③ toss/ground-sidearm 등 elbowR 98~107k 구간의 shoulder-hand 상대속도 정합.
 - **릴리스**: 커밋 + 태그 `v0.56-stable` · 백업 `/workspace/backups/baseball-3d_59th_stable` · 미러 `/workspace/tmp/kbo3d_deploy` → `kbo3d/kbo3d.github.io` · 라이브 3곳 HTTP 200 · SHA-256 일치.
+
+---
+
+## 48. 60차 — 선수 움직임 자연화 2라운드: 송구 집중 2차(잔여 스파이크) (v0.57)
+
+- **요청**: 사용자 "한번 밤새 애들 움직임에 프레임 추가해볼래? 다 자연스러워지게" · 추가 지시 "특히 송구에 집중해서 해봐" (59차에 이은 2라운드).
+- **범위**: `engine/poses-anim.js` 한 곳. 포즈 키·궤적만 바꾸고 판정·물리·scene-sync·rtts-chance-highlight 는 무변경. `new THREE.` 0줄. 59차의 보간 엔진(`kfS`/`kfGw`, `KF_REL_G0=0.50 · KF_REL_G1=0.74 · kfGs(0.47,0.67) · kfGu(0.15,0.50)`)은 **한 글자도 바꾸지 않았다** — 릴리스 가드 구간 p∈[g1,1) 의 값은 58차 `kf` 와 비트 동일 그대로다.
+- **① `throw_seated`(앉아서 송구)**:
+  - `handR`(kfGs): [0.34,[0.06,0.52,0.42]] → [0.45,[0.44,0.90,-0.28]] 직선 스윕(어깨 옆을 지나 팔꿈치 32°까지 접힘 → sp 0.36 elbowR 저크 88,604)을 어깨 기준 slerp 호 8키 **0.360 [0.071,0.505,0.407] · 0.380 [0.131,0.435,0.330] · 0.400 [0.254,0.373,0.152] · 0.420 [0.390,0.437,-0.079] · 0.440 [0.460,0.622,-0.239] · 0.460 [0.460,0.798,-0.285] · 0.480 [0.444,0.885,-0.282] · 0.500 [0.440,0.900,-0.280]** 로 교체(반경 0.55→0.38m, smootherstep 각도 → 0.34→0.50 창 0.16). 0.500 키는 [0.45] 키를 대체(가드 0.67 이상 kf 는 키 0.66·0.90 만 사용 → 영향 0).
+  - `hipY` 초반 기상 분산: [0.00,0.19] [0.10,0.29] [0.20,0.37] [0.32,0.415] [0.45,0.43] … · `lean`: [0.00,1.38] [0.08,1.05] [0.17,0.74] [0.30,0.44] [0.45,0.24] …
+  - `footL` 왼발 스윙: 0.0271~0.3088 매 프레임 키 12개(smootherstep z, 높이 sin 아크 0.16m → 흙 위 0.09~0.27m) → 0.3088 [−0.15,0.085,0.26] 착지.
+  - 결과: 시나리오 최악 elbowR 88,604 → **kneeL 56,255 (−36.5%)** (elbowR 은 45,941 · kneeR 46,015 · hintL 42,585).
+- **② `ground_throw` 점프 스타일**: 공중 `footL[1]·footR[1]` 추가 접기 **0.26 → 0.31**(무릎 172° 완전신전 경계 회피) · 점프 팔 테이블 `jR` [0.52] [0.160,0.120,−0.160] → **[0.212,0.159,−0.212]**(어깨→손 최소 클램프 0.34m 포화 완화; 0.74 이상 키 무변경). ground_fast_jump 80,704 → **68,321 (−15.3%)**.
+- **③ `THROW_SIDE_RELR[0.46]`** [0.480,0.010,−0.170] → **[0.440,0.010,−0.156]** (사이드암·러닝 공용) → throw_sidearm 32,331 → **22,760 (−29.6%)** · throw_running elbowR 35,408 → 25,224.
+- **④ `THROW_SHORT_RELR[0.30]·[0.36]`** [0.189,−0.087,0.122] → **[0.216,−0.099,0.139]** · [0.150,0.060,−0.020] → **[0.230,0.094,−0.030]** (팔꿈치 37°까지 접힘 완화) → throw_shortarm 44,826 → **38,847 (−13.3%)**.
+- **⑤ `ground_throw` fast `footR` 스텝**: 0.48·0.56 두 키 → **0.46·0.50·0.54·0.58** 4키 아크 → ground_fast_3q_dur26 kneeR 113,476 → **111,117 (−2.1%)**.
+- **구조적 한계(61차 안건)**: 가드 구역 p∈[0.74,1) 안의 프레임은 릴리스 손 좌표 0-diff 때문에 기존 kf 곡선을 그대로 써야 한다(그 구간이 실제로 공이 떠나는 p_prev = 1 − r/윈드업 구간). 그래서 **ground_fast_sidearm elbowR 107,039(@gp 0.985) · throw_toss elbowR 98,534(@p 0.980) · throw_flip elbowL 76,744 · ground_fast_3q/of elbowR 65,147 · ground_slow elbowR 58,171** 은 60차에서 바꿀 수 없었다. 시나리오별 가드-구역 저크 하한 표 = `tmp/task60/REPORT-floor.md`. 다음 라운드에서 이 구역을 건드리려면 "릴리스 샘플링 시점"을 바꾸는(예: prog=1.0 포즈로 릴리스) 게임 로직 합의가 먼저 필요하다.
+- **검증(`tmp/task60/verify60.py` · `probe60.py` · `frames60.py` · `game60.py`)**: probe60 before→after — throw_seated 88,604→56,255 · throw_sidearm 32,331→22,760 · throw_shortarm 44,826→38,847 · ground_fast_jump 80,704→68,321 · ground_fast_3q_dur26 113,476→111,117 · 나머지 18종 0 · 비송구 6종(dive·dive_tagup·slide·tag_slide·run_stride·catcher_crouch_toss) 완전 0-diff. 가드 스윕 23종 × p 그리드(0.001 간격) 손 좌표 before==after 100% · 타격·투구 27/27 비트 동일 · game60(bat 11,360틱 · rtts SS 2,261틱 · rtts P 9,891틱 · windup 매 틱 render 로 `_handW` 실제 갱신) 최종 기록·trace 100% 동일 + releaseThrow 39건(overhand·threequarter·shortarm·sidearm·running·toss, 직전 arm 0.909~1.0) 위치·속도 벡터 비트 동일 · verify17_fly 0 FAIL.
+- **릴리스**: 커밋 + 태그 `v0.57-stable` · 백업 `/workspace/backups/baseball-3d_60th_stable` · 미러 `/workspace/tmp/kbo3d_deploy` → `kbo3d/kbo3d.github.io` · 라이브 3곳 HTTP 200 · SHA-256 일치.
