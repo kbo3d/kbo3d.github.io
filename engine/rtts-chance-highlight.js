@@ -75,6 +75,8 @@ function rttsSimOnePA() {
     : (3 + Math.floor(Math.random() * 3));
   S.pitchCount[ft] += _simP;
   S.staminaByTeam[ft] = Math.max(ARM_STAM_FLOOR, (S.staminaByTeam[ft] || 100) - (_hlSim ? _simP * HL_STAM_PER_PITCH : REG_STAM.simPa));   // 9이닝 정규 경기: 시뮬 1타석(약 4구) = 5% · 하이라이트: 시뮬 투구수 × 0.93%
+  // 54차: 스킵 시뮬 타석 뒤에도 체력이 바닥이면 불펜 교체(같은 타석 연속 시뮬 안에서도 적용 · 중계만 남기고 콜아웃은 생략)
+  if (typeof maybeSubPitcher === "function") maybeSubPitcher(ft, { sim: true });
   commSay(runs > 0 ? `(시뮬레이션) ${bn} ${text}! ${runs}점 홈인 · ${TEAMS.home.kor} ${S.runs.home} : ${S.runs.away} ${TEAMS.away.kor}` : `(시뮬레이션) ${bn} ${text}`, tone);
   return { text: text, runs: runs };
 }

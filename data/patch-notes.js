@@ -1,5 +1,5 @@
 /**
- * data/patch-notes.js — 패치노트 히스토리 데이터 (v0.1 ~ v0.50) + 타이틀 패치노트 모달(#pn-list) 렌더
+ * data/patch-notes.js — 패치노트 히스토리 데이터 (v0.1 ~ v0.51) + 타이틀 패치노트 모달(#pn-list) 렌더
  *   · PATCH_NOTES: 최신순 배열. 각 항목 { v, date, latest, newLabel, items[] } — items는 <li> 안에 들어가는 HTML.
  *   · 새 차수 추가: PATCH_NOTES 맨 앞에 항목을 넣고 이전 항목의 latest를 지운다.
  *   · index.html의 #patch-notes-modal > #pn-list 에 로드 직후 innerHTML로 그려진다.
@@ -8,7 +8,21 @@
 "use strict";
 const PATCH_NOTES = [
   {
-    v: "v0.50", date: "2026.12.31", latest: true, newLabel: "최신",
+    v: "v0.51", date: "2026.12.31", latest: true, newLabel: "최신",
+    items: [
+      "<b>⚡ 54차(v0.51) — 투수 체력 하한 해제·현실적 불펜 교체 + ABS 마커 반투명·단순화 + 파울 ABS 표시</b> — 유진님 \"9이닝 완투 못하는데 당연한거니까 하한 풀고 교체 하게 하고\" · \"그 볼이랑 스트라이크 어디 왔는지 ABS에 그려놓는거 있잖아 좋긴 한데 좀 투명하고 단순하게 해줘 그 공 오는게 안보여\" · \"그리고 그 파울 이었던 공도 ABS에 그려줘\". 세 가지를 한 번에 고쳤습니다.",
+      "<b>① 투수 체력 하한 40% → 8% (완투 하한 해제)</b> — <code>engine/app-shell.js</code> <code>ARM_STAM_FLOOR = 8</code>. 8차에 \"막 선수 바뀌고 그런거 없애줘\"로 넣었던 완투 하한 40%가 피로 경고선(35%) 아래로 내려가는 것 자체를 막고 있어, 이제는 실제로 지칩니다. 체력이 35% 이하로 떨어지면 상단 배지 <b>체력↓</b>·힌트 <b>상대 투수 체력 저하! 구속·변화구↓</b>가 뜨고, 구속·변화구 꺾임·제구 산탄·게이지 속도/판정 창 저하가 모두 발동합니다. <b>실측</b>(같은 시드 500구 대조 · 체력 100% vs 30%) — AI 평균 구속 <b>139.39 → 129.63 km/h(−9.76)</b> · 변화구 꺾임(ax) <b>×0.804</b>(이론값 0.72+0.28×0.30) · 존 안 비율 62.0% → 59.2% · 유저 구속 151.0 → 141.5 km/h(×0.937) · 조준점 산탄 <b>×1.93</b> · 게이지 0.840s → 0.672s · 판정 창 1.000 → 0.818. 자동 지켜보기 9이닝 실전에서 AI 선발 체력이 <b>26.7%</b>까지 하락(하한 8%에서 정지), 4회 34.3%에서 '체력↓' 경고가 실제로 떴습니다.",
+      "<b>② 현실적 불펜 교체 — 체력 30% 이하면 다음 타자/이닝 전환 때 교체</b> — <code>engine/gameplay-sim.js</code> <code>maybeSubPitcher</code>·<code>subPitcher</code>·<code>pickRelieverIdx</code>. 새 타자·새 이닝 진입(<code>beginAtBat</code>)과 하이라이트 스킵 시뮬(<code>rttsSimOnePA</code>)에서 체력 <b>≤ 30%</b>면 불펜 교체 · 새 투수 체력 100 · 투구수 1구째부터 · 중계 \"투수 교체! 이글스 박서준 내려가고 #44 정우찬 올라옵니다.\" + 콜아웃. <b>8~9회 1~3점 리드</b>면 마무리(CL — KIA 성영탁) 우선 등판 · 비세이브는 셋업/중간계투(SU·RP — 전상현) 우선이라 마무리는 아낍니다 · 한 번 내려간 투수는 인덱스 단조 증가 + <code>pitcherUsed</code>로 재등판 0 · 경기당 최대 <b>3회</b>(<code>PITCHER_SUB_MAX</code>). 불펜이 2명뿐인 '바로 한 판'·고교·MLB 로스터는 이름 풀에서 구원투수를 추가 생성(<code>S.bullpenExtra</code> — <code>TEAMS_BASE</code> 원본 불변·새 경기마다 리셋). 실전: 바로 한 판 타격 9이닝에서 5회 체력 27%의 박서준 → 정우찬 교체(체력 100 · 투구수 0) 확인 · 커리어 야수(SS) 하이라이트에서는 9회 리드 상황에서 마무리(정우찬) 투입(reason=save) 확인.",
+      "<b>③ 유저 투수·커리어 투수 안전</b> — '바로 한 판' 투수 모드에서 내 투수가 지치면 <b>새 구원투수로 그대로 이어서 투구</b>합니다(구종 버튼·포수 사인·체력 100 자동 갱신, 실측 153km/h 릴리스). <b>커리어 투수(P)</b>는 유저 본인이 마운드에서 내려가면 플레이가 끝나므로 강제 교체하지 않고 피로 페널티만 발동합니다(체력 25%에서도 게이지 0.66s·구속 저하 정상·게임 정상 종료). 커리어 야수(SS/CF 등)·바로 한 판 타격에서는 우리 팀·상대 팀 투수 모두 정상 교체됩니다.",
+      "<b>④ ABS 마커 반투명·단순화 — 공 시야 확보</b> — <code>engine/scene-sync.js</code> <code>drawFxOverlay</code>. 어두운 배경 원·글로우·이중 링·굵은 테두리를 없애고 <b>아주 연한 채움(alpha 0.16~0.24) + 얇은 원(1.3~1.6px · alpha 0.46~0.62) + 작고 은은한 번호</b>만 남겼고, 직전 타석 잔상은 번호 없는 흐린 점으로 바꿨습니다. 색은 스트라이크 <code>#facc15</code> · 볼 <code>#4ade80</code> · 파울 <code>#fb923c</code>. <b>공이 날아오는 동안(pitch · 미통과)에는 자국 전체 α를 ×0.55로 한 번 더 옅게</b> 그립니다. <code>S.zoneMark</code> 판정 링도 14→28px 굵은 링·글로우·<b>STRIKE/BALL 글자</b>를 빼고 얇은 원(1.3px · alpha 0.42)만 남겼습니다. <b>before/after 픽셀 실측</b> — 채움 평균 알파 238.1 → 42.3 · 외곽선 최대 255 → 102 · zoneMark 링 최대 254 → 59 · 판정 글자 743px → 7px · 비행 중/평시 0.58배 · 번호 최대 255 → 149.",
+      "<b>⑤ 파울로 끝난 공도 ABS에 주황색으로 표시</b> — 타구 순간 <code>startBattedBall</code>에서 플레이트 통과점(<code>play.crossX/crossY</code>)을 저장하고, 파울 확정 시 <code>resolveFoulBallInPlay</code>·<code>onCatch</code>(파울 플라이 아웃)에서 <code>pushPitchMark(x, y, false, \"foul\")</code>. 파울 컨택(헛맞은 파울·파울 팁) · 인플레이처럼 날아가다 라인 밖으로 벗어난 파울 · 파울 플라이 아웃 모두 기록되고 페어 타구는 기록하지 않습니다. 같은 타석 다음 투구까지 유지 · 타석 종료 시 직전 타석 잔상(<code>pitchMarksPrev</code>)으로 이동 · 최대 9개 캡 유지. 좌표 일치(0.0500, 0.8501 — 통과점과 동일) 실측.",
+      "<b>🔬 검증</b> — <code>tmp/task54/verify54.py</code> · <code>verify54.result.json</code>: <b>69 PASS · 0 FAIL</b> (before/after 픽셀 대조 · 9이닝 자동 경기 3종[바로 한 판 타격 / 커리어 SS 하이라이트 / 커리어 P] · 교체 캡·중복 0·로스터 누수 0 · 파울 3경로). 스크린샷 <code>tmp/task54/shots/abs54_marks_1280.png</code>(비행 중 3색+판정 링) · <code>abs54_foul_390.png</code>(390 모바일 파울 포함) · <code>abs54_pre_1280.png</code> · <code>abs54_before_1280.png</code>. 회귀: <code>verify17_fly.py</code> 0 FAIL · esprima 0 · <code>scope_check.py</code> unresolved 0 · pageerrors 0 · consoleErrors 0.",
+      "<b>🔒 불변식</b> — 기존 체력 소모/회복 공식(1구 1.3% · 이닝 +8 · 하이라이트 0.93%/+11) 그대로 · 파울 스트라이크 카운트 규칙 그대로 · 53차 FOUC 제거 · 52차 타구 거리 고정 · 51차 슬로우 모션 · 50차 특수 송구 · 48차 전광판 · 47차 AI 볼넷률 · 46차 AI 타구 모델 · 45차 파울 추적. 변경 파일 10개: <code>engine/app-shell.js</code> · <code>engine/gameplay-sim.js</code> · <code>engine/fielding-play.js</code> · <code>engine/rtts-chance-highlight.js</code> · <code>engine/rtts-defense.js</code>(주석) · <code>engine/scene-sync.js</code> · <code>engine/test-hooks.js</code> · <code>data/patch-notes.js</code> · <code>index.html</code> · <code>ARCHITECTURE.md</code>.",
+      "<b>백업 완료</b> — 기존 <b>v0.50-stable</b>(67e24ba) 태그는 그대로 두었고, 작업 후 <b>/workspace/backups/baseball-3d_54th_stable</b> 에 통째로 백업했습니다. 커밋 + 태그 <b>v0.51-stable</b> · 미러 <code>/workspace/tmp/kbo3d_deploy</code> → <code>kbo3d/kbo3d.github.io</code> · 라이브 3곳(kbo3d.github.io · kbo-baseball-3d.vercel.app · ierem123.github.io/baseball-3d) HTTP 200 · SHA-256 일치 확인.",
+    ]
+  },
+  {
+    v: "v0.50", date: "2026.12.31", latest: false, newLabel: "",
     items: [
       "<b>⚡ 로딩 화면에서 인게임 HUD가 잠깐 보이던 깜빡임(FOUC) 완전 제거 (53차 · v0.50)</b> — 유진님 \"로딩 화면에 개임 화면 잠깐 뜨는거 맘에 안들어 안뜨게 해줘\". 이제 첫 프레임까지는 <b>#061320 어두운 배경만</b> 보이고, 타이틀 화면이 실제로 그려진 뒤에 한 번에 나타납니다.",
       "<b>🔍 원인</b> — <code>index.html</code>의 <code>&lt;body&gt;</code>에 초기 <code>class=\"title-mode\"</code> 가 없어서, 외부 스크립트 15개(Three.js 포함)가 로드·실행되고 <code>boot()</code> 의 <code>enterTitle()</code> 이 <code>title-mode</code> 를 붙이기 전까지 <b>인게임 HUD(점수판 LIONS 0 - 0 EAGLES · 1회 말 · 타자/투수/수비 탭 · 스윙 버튼 · FPS/그래픽 품질 칩)가 그대로 그려졌습니다</b>. 느린 네트워크(three.min.js 지연)에서 이 구간이 길게 보였습니다.",

@@ -1452,6 +1452,7 @@ function onCatch(idx) {
   const b = S.ball, f = getDefender(idx);
   const isFoul = Math.abs(b.x) > b.z + 0.05 || b.z <= 0.25;
   play.foulFlyOut = !!(play.foulContact || isFoul);
+  if (play.foulFlyOut && typeof markFoulPitch === "function") markFoulPitch(play);   // 54차: 파울 플라이도 파울 공 — ABS 주황 마커
   play.stage = "caught"; play.caught = true; play.caughtBy = idx; play.holder = idx;
   // air-dive catch: remember it so the fielder can finish the slide & rise (dp 1.0→1.35) while the ball
   // rides in his glove instead of snapping to wait_catch with the ball frozen at chest height
@@ -1602,6 +1603,8 @@ function spawnFireworks(x, y, z) {
 function resolveFoulBallInPlay() {
   const play = S.play; if (!play || play.ended) return;
   play.ended = true;
+  // 54차: 파울로 끝난 공도 ABS에 주황 마커로 기록(플레이트 통과점)
+  if (typeof markFoulPitch === "function") markFoulPitch(play);
   S.phase = "dead";
   S.ball.trail = [];
   S.outs = play.outsBefore; // no outs on a foul ball

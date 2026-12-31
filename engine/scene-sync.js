@@ -1766,44 +1766,41 @@ function drawFxOverlay(now) {
     }
   }
 
-  // ── ABS verdict mark(마커보다 먼저 — 원·번호를 가리지 않게) — 스트라이크 노랑 / 볼 초록 통일 ──
+  // ── 54차: ABS 판정 링 — 기존의 큰 라벨(STRIKE/BALL)·굵은 링·글로우를 없애고 얇고 옅은 원만 남긴다(날아오는 공을 가리지 않는다) ──
+  //    자국 색 통일: 스트라이크 노랑 #facc15 · 볼 초록 #4ade80 · 파울 주황 #fb923c
+  const absFlightK = (S.phase === "pitch" && !(S.pitchInfo && S.pitchInfo.crossed)) ? 0.55 : 1;   // 54차: 공이 날아오는 동안에는 기존 자국을 한 번 더 옅게
   if (absOn) {
     const m = S.zoneMark;
     const sp = projectToScreen(m.x, m.y, PLATE_Z, _scr1);
     if (sp) {
-      const mcol = m.strike ? "#ffd43b" : "#40c057";
+      const mcol = m.strike ? "#facc15" : "#4ade80";
       const al = clamp((S.zoneMark.until - S.t) / 0.4, 0, 1);
       const age = clamp(1 - (S.zoneMark.until - S.t) / 0.95, 0, 1);
       const vs = clamp(Math.min(W, H) / 720, 0.72, 1.14);
-      fxCtx.save(); fxCtx.globalAlpha = al * 0.92;
-      fxCtx.strokeStyle = mcol; fxCtx.lineWidth = 2.4;
-      fxCtx.beginPath(); fxCtx.arc(sp.x, sp.y, 14 + age * 14, 0, Math.PI * 2); fxCtx.stroke();
-      fxCtx.font = "900 " + Math.round(12 * Math.max(0.88, vs)) + "px Pretendard, sans-serif";
-      fxCtx.textAlign = "center"; fxCtx.textBaseline = "alphabetic";
-      const ly = sp.y - 18 * vs;
-      fxCtx.lineWidth = 3.2; fxCtx.strokeStyle = "rgba(4,10,18,0.82)";
-      fxCtx.strokeText(m.strike ? "STRIKE" : "BALL", sp.x, ly);
-      fxCtx.fillStyle = m.strike ? "#ffe066" : "#69db7c";
-      fxCtx.fillText(m.strike ? "STRIKE" : "BALL", sp.x, ly);
+      fxCtx.save();
+      fxCtx.globalAlpha = al * 0.42 * absFlightK;
+      fxCtx.strokeStyle = mcol; fxCtx.lineWidth = 1.3;
+      fxCtx.beginPath(); fxCtx.arc(sp.x, sp.y, (9 + age * 7) * vs, 0, Math.PI * 2); fxCtx.stroke();
       fxCtx.restore();
     }
   }
 
-  // ── 21차: ABS 투구 자국 — 현재 타석(번호 1,2,3…·최근 공 강조) + 직전 타석 잔상(첫 투구 전까지) ──
+  // ── 21차→54차: ABS 투구 자국 — 반투명하고 단순한 얇은 원 + 옅은 채움(스트라이크 노랑 · 볼 초록 · 파울 주황) + 작고 은은한 번호, 직전 타석 잔상은 번호 없는 흐린 점 ──
   if (marksOn) {
     const ms = clamp(Math.min(W, H) / 720, 0.72, 1.14);
+    const fk = absFlightK;   // 공 비행 중에는 자국 전체를 한 번 더 투명하게 — 공 궤적 시야 우선
+    const absCol = function (m) { return (m.kind === "foul" || m.foul) ? "#fb923c" : (m.strike ? "#facc15" : "#4ade80"); };
     if (prevMarks) {
       for (let pi = 0; pi < prevMarks.length; pi++) {
         const pm = prevMarks[pi];
         const sp = projectToScreen(pm.x, pm.y, PLATE_Z, _scr1);
         if (!sp) continue;
-        const pcol = pm.strike ? "#ffd43b" : "#40c057";
+        const pcol = absCol(pm);
         fxCtx.save();
-        fxCtx.globalAlpha = 0.50;
-        fxCtx.strokeStyle = pcol; fxCtx.lineWidth = 1.7; fxCtx.setLineDash([3, 3]);
-        fxCtx.beginPath(); fxCtx.arc(sp.x, sp.y, 6.4 * ms, 0, Math.PI * 2); fxCtx.stroke();
-        fxCtx.setLineDash([]);
-        fxCtx.globalAlpha = 0.20; fxCtx.fillStyle = pcol; fxCtx.fill();
+        fxCtx.globalAlpha = 0.30 * fk;
+        fxCtx.strokeStyle = pcol; fxCtx.lineWidth = 1.2;
+        fxCtx.beginPath(); fxCtx.arc(sp.x, sp.y, 4.8 * ms, 0, Math.PI * 2); fxCtx.stroke();
+        fxCtx.globalAlpha = 0.12 * fk; fxCtx.fillStyle = pcol; fxCtx.fill();
         fxCtx.restore();
       }
     }
@@ -1812,33 +1809,23 @@ function drawFxOverlay(now) {
         const mk = curMarks[mi], last = mi === curMarks.length - 1;
         const sp = projectToScreen(mk.x, mk.y, PLATE_Z, _scr1);
         if (!sp) continue;
-        const col = mk.strike ? "#ffd43b" : "#40c057";
-        const hi = mk.strike ? "#fff3bf" : "#d3f9d8";
-        const r = (last ? 9.4 : 7.2) * ms;
+        const col = absCol(mk);
+        const r = (last ? 8.0 : 6.2) * ms;
         fxCtx.save();
-        // 어두운 외곽선 — 밝은 잔디·존 위에서도 색이 또렷하게
-        fxCtx.beginPath(); fxCtx.arc(sp.x, sp.y, r + 1.7, 0, Math.PI * 2);
-        fxCtx.fillStyle = "rgba(4,10,18,0.66)"; fxCtx.fill();
-        // 채움
+        // 아주 연한 채움
         fxCtx.beginPath(); fxCtx.arc(sp.x, sp.y, r, 0, Math.PI * 2);
-        fxCtx.fillStyle = col; fxCtx.globalAlpha = last ? 0.66 : 0.40; fxCtx.fill();
-        fxCtx.globalAlpha = 1;
-        // 테두리(최근 공은 밝은 이중 링 + 글로우)
-        if (last) { fxCtx.shadowColor = col; fxCtx.shadowBlur = 12; }
-        fxCtx.strokeStyle = last ? hi : col; fxCtx.lineWidth = last ? 3.0 : 2.0;
+        fxCtx.fillStyle = col; fxCtx.globalAlpha = (last ? 0.24 : 0.16) * fk; fxCtx.fill();
+        // 얇은 외곽선(글로우·이중 링·어두운 배경 원 없음)
+        fxCtx.globalAlpha = (last ? 0.62 : 0.46) * fk;
+        fxCtx.strokeStyle = col; fxCtx.lineWidth = last ? 1.6 : 1.3;
         fxCtx.beginPath(); fxCtx.arc(sp.x, sp.y, r, 0, Math.PI * 2); fxCtx.stroke();
-        fxCtx.shadowBlur = 0;
-        if (last) {
-          fxCtx.strokeStyle = "rgba(255,255,255,0.92)"; fxCtx.lineWidth = 1.3;
-          fxCtx.beginPath(); fxCtx.arc(sp.x, sp.y, r + 4.4, 0, Math.PI * 2); fxCtx.stroke();
-        }
-        // 번호(1, 2, 3…) — 흰 테두리 + 짙은 남색 글씨로 어느 색 위에서도 선명
+        // 번호(1, 2, 3…) — 작고 은은하게, 같은 색 글씨 + 미세한 어두운 그림자만
         const num = String(mi + 1);
-        fxCtx.font = "900 " + Math.max(8, Math.round((last ? 11 : 9) * ms)) + "px Pretendard, sans-serif";
+        fxCtx.globalAlpha = (last ? 0.80 : 0.62) * fk;
+        fxCtx.font = "800 " + Math.max(7, Math.round((last ? 9.5 : 8.5) * ms)) + "px Pretendard, sans-serif";
         fxCtx.textAlign = "center"; fxCtx.textBaseline = "middle";
-        fxCtx.lineWidth = 2.6; fxCtx.strokeStyle = "rgba(255,255,255,0.88)";
-        fxCtx.strokeText(num, sp.x, sp.y + 0.5);
-        fxCtx.fillStyle = "#08131f";
+        fxCtx.shadowColor = "rgba(4,10,18,0.75)"; fxCtx.shadowBlur = 2.4;
+        fxCtx.fillStyle = col;
         fxCtx.fillText(num, sp.x, sp.y + 0.5);
         fxCtx.restore();
       }

@@ -255,12 +255,14 @@ const HOME_POS = { x: 0, z: 0.08 };
 const BATTER_BOX = { x: -0.74, z: 0.26 };
 const MAX_INNINGS = 9;                        // 정규 9이닝 (커리어 하이라이트 경기 HL_INNINGS=9와 동일)
 const MAX_EXTRA_INNINGS = MAX_INNINGS + 3;    // 연장 10~12회(최대 +3이닝)까지, 동점이면 무승부
-// 9이닝 기준 투수 체력 밸런스: 선발이 9이닝 끝까지 던진다(8회 자동 교체 제거 — 유진님 "막 선수 바뀌고 그런거 없애줘")
+// 9이닝 기준 투수 체력 밸런스 (54차: 완투 하한 40% 해제 — 선발이 실제로 지치면 불펜으로 교체된다)
 const REG_STAM = { pitchAi: 1.3, pitchUserPerfect: 1.15, pitchUserOther: 1.45, simPa: 5, recover: 8 };
-// 하이라이트 경기(스킵 시뮬 포함): 실제로 던진 공·스킵된 타석의 시뮬 공 모두 "1구 = 0.93%" 동일 공식으로 체력 소모(이닝 회복 +11 유지, 하한 40%)
+// 하이라이트 경기(스킵 시뮬 포함): 실제로 던진 공·스킵된 타석의 시뮬 공 모두 "1구 = 0.93%" 동일 공식으로 체력 소모(이닝 회복 +11)
 const HL_STAM_PER_PITCH = 0.93;
 const HL_STAM_RECOVER = 11;
-const ARM_STAM_FLOOR = 40;   // 선발 완투: 9이닝 내내 체력이 바닥(피로 경고선 35%)까지 떨어지지 않게 최소 하한만 보정
+const ARM_STAM_FLOOR = 8;    // 54차: 체력 하한 40% → 8% (완투 방지 하한 해제 · 0 아래 음수만 방지 — 피로 경고선 35%·구속/제구 저하가 실제로 발동)
+const PITCHER_HOOK_STAM = 30;   // 54차: 투수 교체 기준 체력(%) — 이닝/타석 전환 시 이 값 이하이면 불펜 교체
+const PITCHER_SUB_MAX = 3;      // 54차: 경기당 최대 불펜 교체 횟수(선발 + 구원 3명)
 const TAU = Math.PI * 2;
 
 function basePos(idx) { return idx === 4 ? HOME_POS : BASE_POS[idx]; }

@@ -1885,3 +1885,52 @@ CSS 2건 (HTML/JS 어디에도 등장하지 않는 셀렉터): `.dock-top`(1줄)
 - **전환**: `바로 한 판 → 타격` → `.top-ui·#scorebug·#dock-bat·#perf-tools` 표시 · `title-mode` 해제 · 타이틀 숨김 / `exitToTitle()` → `title-mode` 재진입 · HUD 다시 숨김 / `커리어 시작` → 커리어 허브(타이틀 숨김) → `핵심 경기 시작` → RTTS 인게임 HUD 표시.
 - **회귀**: `verify17_fly.py` **FAILS 0** · pageerrors 0 · consoleErrors 0 · esprima 0 · `scope_check.py` unresolved 0. (index.html 인라인 `<script>` 블록 2개 모두 OK — `check_esprima_blocks.py` 의 2번 블록은 HTML 주석 안 `<script>` 문자열을 잡는 기존 정규식 아티팩트.)
 - **릴리스**: 커밋 + 태그 `v0.50-stable` · 백업 `/workspace/backups/baseball-3d_53rd_stable` · 미러 `/workspace/tmp/kbo3d_deploy` → `kbo3d/kbo3d.github.io` · 라이브 3곳 HTTP 200 · 변경 파일 SHA-256 일치.
+
+---
+
+## 42. 54차 — 투수 체력 하한 해제·현실적 불펜 교체 + ABS 마커 반투명 단순화 + 파울 ABS 표시 (v0.51)
+
+> 유진님: **"9이닝 완투 못하는데 당연한거니까 하한 풀고 교체 하게 하고"** · **"그 볼이랑 스트라이크 어디 왔는지 ABS에 그려놓는거 있잖아 좋긴 한데 좀 투명하고 단순하게 해줘 그 공 오는게 안보여"** · **"그리고 그 파울 이었던 공도 ABS에 그려줘"**
+> 변경 파일 10개: `engine/app-shell.js` · `engine/gameplay-sim.js` · `engine/fielding-play.js` · `engine/rtts-chance-highlight.js` · `engine/rtts-defense.js`(주석) · `engine/scene-sync.js` · `engine/test-hooks.js` · `data/patch-notes.js` · `index.html` · `ARCHITECTURE.md`.
+
+### 1) 투수 체력 하한 해제 + 현실적 불펜 교체
+
+- **`engine/app-shell.js`**: `ARM_STAM_FLOOR` 40 → **8**(완투 방지용 하한 해제 · 0 아래 음수만 방지) · `PITCHER_HOOK_STAM = 30`(교체 기준) · `PITCHER_SUB_MAX = 3`(경기당 최대 교체) 신설. 기존 소모/회복 공식(`REG_STAM` · `HL_STAM_PER_PITCH` · `HL_STAM_RECOVER`)은 불변.
+- **`engine/gameplay-sim.js` 상태**: `S.pitcherSubs {home, away}` · `S.pitcherUsed {home:{}, away:{}}` · `S.bullpenExtra {home:[], away:[]}` · `S.pitcherChangeLog[]` — `startMode()` 에서 전부 리셋.
+- **`pitcherOf(teamKey)`** — `teamPitcherCount`/`teamPitcherAt` 로 로스터(`TEAMS[side].pitchers`) + 추가 생성 불펜(`S.bullpenExtra[side]`)을 합쳐 조회(로스터 원본 불변).
+- **`maybeSubPitcher(side, opts)` / `subPitcher(side, reason, opts)` / `pickRelieverIdx(side, team, wantSave)` / `addReliefArm(side, team)`**
+  - 트리거: 체력 ≤ `PITCHER_HOOK_STAM`(30%) · 8~9회(`MAX_INNINGS - 1`) 1~3점 리드 + 체력 ≤ 82% → `reason: "save"`.
+  - 호출: `beginAtBat(sameAtBat)` 맨 앞 `if (!sameAtBat) maybeSubPitcher(fieldingTeam(), {})` + `rttsSimOnePA()` 체력 소모 직후 `maybeSubPitcher(ft, { sim: true })` — 새 타자·새 이닝 진입과 하이라이트 스킵 시뮬을 모두 덮는다.
+  - 교체: `S.pitcherIdx[side] = next`(인덱스 단조 증가 · `pitcherUsed` 로 재등판 0) · `S.staminaByTeam[side] = 100` · `S.pitchCount[side] = 0` · `S.pitcherSubs[side]++` · `S.pitcherChangeLog.push({side, inning, half, out, in, stamAt, reason})` · `showCallout("투수 교체", "{팀} · #{num} {new} 등판")` + `commSay("투수 교체! {팀} {old} 내려가고 #{num} {new} 올라옵니다.")` · home 투수 교체 시 `S.selectedPitch` 보정 · `updateHUD()`.
+  - 선택 우선순위(`pickRelieverIdx`): 세이브 상황 = CL → SU/RP → 나머지 / 비세이브 = SU·RP·불펜 → (다음이 CL뿐이면 SP) → 나머지. 후보 소진 시 `addReliefArm` 이 이름 풀(`PITCHER_POOL_QUICK`/`HS`/`MLB`, 중복 제외)에서 구원투수 생성(직전 투수 스텟·구종 계승 · `num` 증가).
+  - **RTTS 투수(P) 안전장치** — `isUserPlayerPitcher(side)`: `side === "home" && S.mode === "rtts" && S.rttsPos === "P"` 이면 교체하지 않음(유저 본인이 마운드에서 내려가면 플레이가 끝나므로) — 피로 페널티(구속·제구·게이지)만 정상 발동. 그 외(바로 한 판 pitch/bat · 커리어 야수 하이라이트)는 모두 교체 대상이며, '바로 한 판' pitch 에서는 새 구원투수로 유저가 그대로 계속 투구한다.
+- **`engine/rtts-chance-highlight.js` `rttsSimOnePA()`**: 시뮬 타석 체력 소모 직후 `maybeSubPitcher(ft, { sim: true })` — 하이라이트 스킵 시뮬 안에서도 불펜 교체 발동(콜아웃 생략).
+- **체력 저하 발동**: 35% 이하에서 `ui.pitchBadge` "체력↓" · `batHint` "상대 투수 체력 저하! 구속·변화구↓" · HUD 체력 게이지 색(이미 있던 규칙이 이제 실제로 보인다). AI `stamMul = 0.90+0.10·stam` · `scatterBoost = 1+(1−stam)·1.6` · `brk = (0.85..1.15)·(0.72+0.28·stam)` / 유저 `stamMul = 0.91+0.09·stam` · `gradeScatter +(1−stam)·0.09`, `sc +(1−stam)·0.05`, `gradeBreak ×(0.76+0.24·stam)×(0.75+0.25·stam)` · `gaugeDur = 0.60+0.24·stam` · `gaugeWf = 0.74+0.26·stam`.
+- **실측 (`tmp/task54/verify54.py`)**: 같은 시드 500구 대조(체력 100% vs 30%) AI 평균 구속 139.39→129.63 km/h · ax 비율 0.804 · 존 안 비율 0.620→0.592 / 유저 구속 151.0→141.5(×0.937) · 조준점 이탈 ×1.930 · ay ×0.686 · 게이지 0.840→0.672s · 판정 창 1.000→0.818. 자동 지켜보기 9이닝: AI 선발 최저 체력 26.7%(하한 8) · 4회 34.3% '체력↓' 배지 · 5회 27%에서 박서준→정우찬 교체(체력 100 · 투구수 0 · 중계) · 재등판 0. 커리어 SS 하이라이트 9이닝: 9회 리드 마무리(정우찬, reason=save) 투입. 커리어 P 봇 9이닝: 강제 교체 0 · 오류 0.
+
+### 2) ABS 마커 단순·투명화 — `engine/scene-sync.js` `drawFxOverlay()`
+
+- before: 어두운 배경 원(alpha 0.66, r+1.7) + 채움 0.40~0.66 + 테두리 2.0~3.0px + 최근 공 글로우(12) + 흰 이중 링(r+4.4) + 흰 테두리 번호(9~11px) → `S.zoneMark` 는 2.4px 링(14→28px) + "STRIKE"/"BALL" 12px 굵은 글씨(어두운 3.2px 외곽선 + 밝은 색) + alpha 0.92.
+- after:
+  - 자국: 채움 alpha **0.16(이전 공) / 0.24(최근 공)**, 외곽선 **1.3px(0.46) / 1.6px(0.62)**, 글로우·배경 원·이중 링 제거, 번호 **8.5px(0.62) / 9.5px(0.80)** + 미세한 어두운 그림자(2.4)만.
+  - 색: `kind === "foul"` → `#fb923c` · `strike` → `#facc15` · `ball` → `#4ade80` (구 `#ffd43b`·`#40c057` 대체).
+  - 직전 타석 잔상(`pitchMarksPrev`): 번호 없는 점(원 4.8px · 1.2px · alpha 0.30 / 채움 0.12).
+  - **비행 중 감쇠**: `absFlightK = (S.phase === "pitch" && !(S.pitchInfo && S.pitchInfo.crossed)) ? 0.55 : 1` — 자국·판정 링 전체에 곱한다.
+  - `S.zoneMark`: `STRIKE/BALL` 텍스트 삭제 · 링은 `(9 + age·7)·vs` px · 1.3px · alpha `0.42 × al × absFlightK`.
+- 실측 before→after (1280×720 · `tmp/task54/shots/abs54_before_1280.png` vs `abs54_marks_1280.png`): 채움 평균 알파 238.1→42.3 · 외곽선 최대 255→102 · zoneMark 링 최대 254→59 · 판정 글자 743px→7px · 비행 중/평시 0.58배 · 번호 최대 255→149 · 3색(스트라이크 [252,201,13] · 볼 [70,225,128] · 파울 [250,145,55]).
+
+### 3) 파울 ABS 표시 — `startBattedBall` · `markFoulPitch` · `pushPitchMark(px, py, inZ, kind)`
+
+- **`engine/gameplay-sim.js` `startBattedBall(params)`**: 타격이 공 상태를 바꾸기 전에 플레이트 평면 통과점을 구한다(`S.pitchInfo.crossX/crossY` 가 있으면 그것, 없으면 `pitchCrossPointAt(b)`) → `S.play.crossX/crossY` · `S.play.foulMarked: false`.
+- **`pushPitchMark(px, py, inZ, kind)`**: `kind === "foul"` 이면 `{x, y, strike:false, foul:true, kind:"foul"}` 으로 push(기존 strike/ball 에도 `kind` 추가). 9개 캡 · `pitchMarksPrev` 잔상 규칙 동일.
+- **`markFoulPitch(play)`**: `play.foulMarked` 가드로 타석/플레이당 1회만 push. `play.crossX/crossY` 우선, 없으면 `S.pitchInfo.crossX/crossY` → `px/py` 폴백.
+- **`engine/fielding-play.js`**: `resolveFoulBallInPlay()` 진입 시 `markFoulPitch(play)`(파울 컨택 · 라인 밖 파울 땅볼 · 관중석 파울 모두 이 경로) + `onCatch(idx)` 에서 `play.foulFlyOut` 이면 `markFoulPitch(play)`(파울 플라이 아웃). 페어 타구는 호출 없음.
+- 실측: 파울 컨택(launch 12) → foul 마커 (0.0500, 0.8501) = 통과점 · 스트라이크 1 · 다음 투구까지 유지 · `retirePitchMarks` → prev 이동. 라인 밖 파울(foulContact=false, spray 50°) → foul 마커. 파울 플라이(`onCatch`) → foul 마커 + 1아웃. 페어 타구 → foul 마커 0.
+
+### 4) 테스트 훅·검증·릴리스
+
+- **`engine/test-hooks.js`**: `__BB.abs21.marks()`/`prev()` 에 `foul`·`kind` 추가 · **`__BB.stam54`**(consts/stamina/setStamina/subs/idx/used/log/pitchers/baseLen/pitcher/maybeSub/sub) · **`__BB.abs54`**(palette/flightK/markFoul/info/playCross).
+- **`tmp/task54/verify54.py` · `verify54.result.json`** — **69 PASS · 0 FAIL**: 체력 하한·피로 물리 9항목 · 교체 단위 14항목 · 전체 경기 3종(바로 한 판 타격 / 커리어 SS 하이라이트 / 커리어 P) · 파울 9항목 · ABS 픽셀 11항목(before/after · 390 모바일) · 회귀.
+- 스크린샷: `tmp/task54/shots/abs54_marks_1280.png`(비행 중 3색 + 판정 링) · `abs54_foul_390.png`(390 모바일 파울 포함) · `abs54_pre_1280.png` · `abs54_before_1280.png`.
+- 회귀: `verify17_fly.py` 0 FAIL · esprima 0 · `scope_check.py` unresolved 0 · pageerrors 0 · consoleErrors 0.
+- 릴리스: 커밋 + 태그 `v0.51-stable` · 백업 `/workspace/backups/baseball-3d_54th_stable` · 미러 `/workspace/tmp/kbo3d_deploy` → `kbo3d/kbo3d.github.io` · 라이브 3곳 HTTP 200 · 변경 파일 SHA-256 일치.

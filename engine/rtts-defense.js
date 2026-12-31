@@ -323,7 +323,7 @@ function releaseRttsPitch() {
   S.pitchFollow = 0;
   mittBegin(b, S.pitchInfo, -0.04, 0.84);
   S.pitchCount.home++;
-  S.staminaByTeam.home = Math.max(ARM_STAM_FLOOR, S.staminaByTeam.home - (hlOn() ? HL_STAM_PER_PITCH : REG_STAM.pitchAi));   // 9이닝 정규 경기(RTTS 바로 한 판): 1구당 1.3% · 하이라이트(스킵 포함): 1구당 0.93% 동일 공식 · 완투 하한 40%
+  S.staminaByTeam.home = Math.max(ARM_STAM_FLOOR, S.staminaByTeam.home - (hlOn() ? HL_STAM_PER_PITCH : REG_STAM.pitchAi));   // 9이닝 정규 경기(RTTS 바로 한 판): 1구당 1.3% · 하이라이트(스킵 포함): 1구당 0.93% 동일 공식 · 54차 하한 8%
   S.aiExecuted = false; S.swingAim = null; S.userSwung = false;
   S.aiPlan = decideAiBatter(S.pitchInfo);
   if (S.mode === "rtts") rttsChanceOverridePlan();

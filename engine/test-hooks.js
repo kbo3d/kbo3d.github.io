@@ -221,10 +221,32 @@ if (window.__BB) {
   };
   // ── 21차 테스트 훅: ABS 자국 유지(현재 타석 + 직전 타석 잔상) · 정밀 송구 퀄리티(확정/임팩트/카메라/색상) ──
   window.__BB.abs21 = {
-    marks: function () { return (S.pitchMarks || []).map(function (m) { return { x: m.x, y: m.y, strike: m.strike }; }); },
-    prev: function () { return (S.pitchMarksPrev || []).map(function (m) { return { x: m.x, y: m.y, strike: m.strike }; }); },
+    marks: function () { return (S.pitchMarks || []).map(function (m) { return { x: m.x, y: m.y, strike: m.strike, foul: !!m.foul, kind: m.kind || (m.foul ? "foul" : (m.strike ? "strike" : "ball")) }; }); },
+    prev: function () { return (S.pitchMarksPrev || []).map(function (m) { return { x: m.x, y: m.y, strike: m.strike, foul: !!m.foul, kind: m.kind || (m.foul ? "foul" : (m.strike ? "strike" : "ball")) }; }); },
     retire: function () { retirePitchMarks(); return { cur: (S.pitchMarks || []).length, prev: (S.pitchMarksPrev || []).length }; },
     push: function (x, y, strike) { pushPitchMark(x, y, !!strike); return (S.pitchMarks || []).length; }
+  };
+  // ── 54차 테스트 훅: 체력 하한 해제 · 불펜 교체 · 파울 ABS 마커 ──
+  window.__BB.stam54 = {
+    consts: function () { return { floor: ARM_STAM_FLOOR, hook: PITCHER_HOOK_STAM, subMax: PITCHER_SUB_MAX, reg: JSON.parse(JSON.stringify(REG_STAM)), hlPer: HL_STAM_PER_PITCH, hlRecover: HL_STAM_RECOVER }; },
+    stamina: function () { return { home: Math.round((S.staminaByTeam.home || 0) * 100) / 100, away: Math.round((S.staminaByTeam.away || 0) * 100) / 100 }; },
+    setStamina: function (side, v) { S.staminaByTeam[side] = v; return S.staminaByTeam[side]; },
+    subs: function () { return JSON.parse(JSON.stringify(S.pitcherSubs || { home: 0, away: 0 })); },
+    idx: function () { return JSON.parse(JSON.stringify(S.pitcherIdx || { home: 0, away: 0 })); },
+    used: function () { return JSON.parse(JSON.stringify(S.pitcherUsed || { home: {}, away: {} })); },
+    log: function () { return JSON.parse(JSON.stringify(S.pitcherChangeLog || [])); },
+    pitchers: function (side) { var n = teamPitcherCount(side), o = []; for (var i = 0; i < n; i++) { var p = teamPitcherAt(side, i); if (p) o.push({ num: p.num, name: p.name, role: p.role || "", bullpen: !!p.bullpen, era: p.era || "", extra: i >= (TEAMS[side].pitchers || []).length }); } return o; },
+    baseLen: function (side) { return (TEAMS[side].pitchers || []).length; },
+    pitcher: function (side) { var p = pitcherOf(side); return { num: p.num, name: p.name, role: p.role || "" }; },
+    maybeSub: function (side, opts) { return maybeSubPitcher(side, opts || {}); },
+    sub: function (side, reason) { var r = subPitcher(side, reason || "stamina", {}); return r ? { out: r.out, in: r.in, stamAt: r.stamAt } : null; }
+  };
+  window.__BB.abs54 = {
+    palette: function () { return { strike: "#facc15", ball: "#4ade80", foul: "#fb923c" }; },
+    flightK: function () { return (S.phase === "pitch" && !(S.pitchInfo && S.pitchInfo.crossed)) ? 0.55 : 1; },
+    markFoul: function () { return markFoulPitch(S.play); },
+    info: function () { return S.pitchInfo ? { crossX: S.pitchInfo.crossX, crossY: S.pitchInfo.crossY, px: S.pitchInfo.px, py: S.pitchInfo.py } : null; },
+    playCross: function () { var p = S.play; return p ? { crossX: p.crossX, crossY: p.crossY, foulMarked: !!p.foulMarked, foul: !!p.foul, foulFlyOut: !!p.foulFlyOut, foulContact: !!p.foulContact } : null; }
   };
   window.__BB.precise21 = {
     fx: function () { return S.preciseFx ? JSON.parse(JSON.stringify(S.preciseFx)) : null; },

@@ -151,6 +151,10 @@ const S = {
   runsThisInning: { home: 0, away: 0 },
   orderIdx: { home: 0, away: 0 },
   pitcherIdx: { home: 0, away: 0 },
+  pitcherSubs: { home: 0, away: 0 },          // 54차: 팀별 불펜 교체 횟수(경기당 PITCHER_SUB_MAX)
+  pitcherUsed: { home: {}, away: {} },       // 54차: 이미 등판한 투수 index(중복 등판 방지)
+  bullpenExtra: { home: [], away: [] },      // 54차: 로스터 인원이 부족할 때 추가 생성한 구원투수(로스터 원본 불변)
+  pitcherChangeLog: [],                      // 54차: 투수 교체 기록 { side, inning, half, out, in, stamAt, reason }
   pitchCount: { home: 0, away: 0 },
   staminaByTeam: { home: 100, away: 100 },
   points: 0,
@@ -200,9 +204,24 @@ let calloutTimerHandle = null;
 
 function battingTeam() { return S.half === "bottom" ? "home" : "away"; }
 function fieldingTeam() { return S.half === "bottom" ? "away" : "home"; }
-function pitcherOf(teamKey) {
+// 54차: 팀 투수 목록 = 로스터(TEAMS[side].pitchers) + 추가 생성 불펜(S.bullpenExtra[side]) — 로스터 원본은 건드리지 않는다
+function teamPitcherCount(teamKey) {
   const t = TEAMS[teamKey];
-  return t.pitchers[clamp(S.pitcherIdx[teamKey], 0, t.pitchers.length - 1)] || t.pitchers[0];
+  const base = (t && t.pitchers) ? t.pitchers.length : 0;
+  const ex = (S.bullpenExtra && S.bullpenExtra[teamKey]) ? S.bullpenExtra[teamKey].length : 0;
+  return base + ex;
+}
+function teamPitcherAt(teamKey, i) {
+  const t = TEAMS[teamKey];
+  const base = (t && t.pitchers) || [];
+  if (i < base.length) return base[i];
+  const ex = (S.bullpenExtra && S.bullpenExtra[teamKey]) || [];
+  return ex[i - base.length] || null;
+}
+function pitcherOf(teamKey) {
+  const n = teamPitcherCount(teamKey);
+  if (!n) return null;
+  return teamPitcherAt(teamKey, clamp(S.pitcherIdx[teamKey], 0, n - 1));
 }
 function currentBatter() {
   const bt = battingTeam();
@@ -498,6 +517,10 @@ function startMode(m) {
   S.runsThisInning = { home: 0, away: 0 };
   S.orderIdx = { home: 0, away: 0 };
   S.pitcherIdx = { home: 0, away: 0 };
+  S.pitcherSubs = { home: 0, away: 0 };
+  S.pitcherUsed = { home: {}, away: {} };
+  S.bullpenExtra = { home: [], away: [] };
+  S.pitcherChangeLog = [];
   S.pitchCount = { home: 0, away: 0 };
   S.staminaByTeam = { home: 100, away: 100 };
   S.points = 0;
@@ -550,6 +573,7 @@ function beginHalf(firstHalf) {
   S.pitchFollow = 0; S.pitchAnim = 0;   // 새 이닝은 세트 자세에서 시작 (직전 타석의 투구·복귀 클럭 초기화)
   resetFielders(); resetPitcher();
   // 8차 후속: 8회 자동 투수 교체(불펜·마무리) 제거 — 경기 내내 선발 투수·선발 라인업 그대로 진행(유진님 "막 선수 바뀌고 그런거 없애줘")
+  // 54차: 체력 하한(40%) 해제 + 현실적 불펜 교체 — 이닝 사이 회복 뒤 체력이 바닥이면 beginAtBat/maybeSubPitcher 가 불펜으로 교체한다
   const _hlHalfNow = hlOn();
   const pitchingSide = fieldingTeam();
   S.staminaByTeam[pitchingSide] = Math.min(100, S.staminaByTeam[pitchingSide] + (_hlHalfNow ? HL_STAM_RECOVER : REG_STAM.recover) * (isPitchCtrl() ? careerStatMul("sta") : 1));   // 5차: 커리어 체력 회복 · 7차: 하이라이트 9이닝은 회복량 ↑ · 9이닝 패치: 정규 경기 이닝 사이 +8
@@ -570,6 +594,8 @@ function beginHalf(firstHalf) {
 
 // sameAtBat = 같은 타석의 다음 투구 준비(볼·스트라이크·파울 뒤) — true 면 타석 등장 연출(walkup)을 다시 켜지 않는다.
 function beginAtBat(sameAtBat) {
+  // 54차: 새 타자·새 이닝 진입 시 투수 체력이 바닥(<= 30%)이거나 8~9회 리드 마무리 상황이면 불펜 교체(같은 타석 다음 투구에서는 교체 없음)
+  if (!sameAtBat) maybeSubPitcher(fieldingTeam(), {});
   if (S.mode === "rtts" && !isRttsP() && !rttsAtBatPlan()) return;
   hlCoverHide();   // 8차 후속: 실제 하이라이트(내 타석·내 수비 찬스)가 시작되는 순간에만 스킵 오버레이를 거둔다
   S.phase = (S.mode === "pitch" || isRttsP()) ? "aim" : "pre";
@@ -630,6 +656,103 @@ function beginAtBat(sameAtBat) {
   // 31차: 투수/타자 모드 타석 등장(+직전 아웃이면 퇴장) 연출 — 클릭/탭/Space 즉시 스킵, 자동 1.4~2.2초
   // 34차: 실제로 새 타석이 시작될 때만(같은 타석의 다음 투구 재개 sameAtBat 아님) — 매 투구 등장 연출 재실행 버그 수정
   if (typeof walkupOnAtBat === "function" && !sameAtBat) walkupOnAtBat();
+}
+
+// ─────────────────────────────────────────────────────────────
+// 54차: 현실적 투수 교체 — 체력 하한(40%)을 해제해 선발이 실제로 지치면 불펜으로 교체한다
+//   · 체력이 PITCHER_HOOK_STAM(30%) 이하가 되면 다음 타자/이닝 전환(beginAtBat)에서 교체 · 경기당 최대 PITCHER_SUB_MAX(3)회
+//   · 8~9회 1~3점 리드면 마무리(CL) 우선 등판 · 이미 등판한 투수는 index 단조 증가로 다시 올리지 않는다(중복 등판 0)
+//   · 커리어 투수(P)의 유저 본인(home)은 강제 교체하지 않는다 — 마운드에서 내려가면 플레이가 끝나므로 피로 페널티만 발동
+//   · 불펜이 2명뿐인 '바로 한 판'·고교·MLB 로스터는 이름 풀에서 구원투수를 1명씩 추가 생성(이름·스텟은 직전 투수 계승)
+// ─────────────────────────────────────────────────────────────
+function isUserPlayerPitcher(side) {
+  return side === "home" && S.mode === "rtts" && S.rttsPos === "P";
+}
+function addReliefArm(side, team) {
+  if (!S.bullpenExtra) S.bullpenExtra = { home: [], away: [] };
+  if (!S.bullpenExtra[side]) S.bullpenExtra[side] = [];
+  const ex = S.bullpenExtra[side], base = team.pitchers || [];
+  const used = {};
+  for (let i = 0; i < base.length; i++) used[base[i].name] = true;
+  for (let i = 0; i < ex.length; i++) used[ex[i].name] = true;
+  let pool = null;
+  if (S.careerOn && S.career && S.career.league === "mlb" && typeof PITCHER_POOL_MLB !== "undefined") pool = PITCHER_POOL_MLB;
+  else if (S.careerOn && S.career && S.career.league === "hs" && typeof PITCHER_POOL_HS !== "undefined") pool = PITCHER_POOL_HS;
+  if (!pool && typeof PITCHER_POOL_QUICK !== "undefined") pool = PITCHER_POOL_QUICK[side] || PITCHER_POOL_QUICK.home;
+  const src = ex.length ? ex[ex.length - 1] : (base.length ? base[base.length - 1] : { num: 0, name: "불펜", era: "—", velo: 0, arsenal: ["four", "slider", "change"] });
+  const total = base.length + ex.length;
+  let nm = null;
+  if (pool) for (let i = 0; i < pool.length; i++) { const c = pool[i]; if (c && !used[c]) { nm = c; break; } }
+  if (!nm) nm = (src.name || "불펜") + (total + 1);
+  const arm = Object.assign({}, src, {
+    num: (Number(src.num) || 0) + 1 + total, name: nm, era: src.era || "—", role: "RP", bullpen: true,
+    arsenal: (src.arsenal && src.arsenal.length ? src.arsenal : ["four", "slider", "change"]).slice()
+  });
+  if (src.pk) arm.pk = Object.assign({}, src.pk);
+  if (src.tat) arm.tat = Object.assign({}, src.tat);
+  ex.push(arm);
+  return base.length + ex.length - 1;
+}
+function pickRelieverIdx(side, team, wantSave) {
+  const cur = S.pitcherIdx[side] || 0;
+  if (!S.pitcherUsed) S.pitcherUsed = { home: {}, away: {} };
+  if (!S.pitcherUsed[side]) S.pitcherUsed[side] = {};
+  const used = S.pitcherUsed[side];
+  used[cur] = true;
+  const n = teamPitcherCount(side);
+  const cand = [];
+  for (let i = cur + 1; i < n; i++) if (!used[i]) cand.push(i);
+  if (!cand.length) return -1;
+  const roleOf = function (i) { const p = teamPitcherAt(side, i) || {}; return p.role || (p.bullpen ? "RP" : ""); };
+  const pickRole = function (roles) { for (let k = 0; k < cand.length; k++) if (roles.indexOf(roleOf(cand[k])) >= 0) return cand[k]; return -1; };
+  if (wantSave) {
+    const cl = pickRole(["CL"]); if (cl >= 0) return cl;
+    const su = pickRole(["SU", "RP"]); if (su >= 0) return su;
+  } else {
+    const su = pickRole(["SU", "RP"]); if (su >= 0) return su;   // 비세이브 상황은 셋업·중간계투 우선(마무리는 아낀다)
+  }
+  if (roleOf(cand[0]) === "CL") { const sp = pickRole(["SP1", "SP2", "SP3", "SP"]); if (sp >= 0) return sp; }
+  return cand[0];
+}
+function subPitcher(side, reason, opts) {
+  if (isUserPlayerPitcher(side)) return null;
+  const team = TEAMS[side];
+  if (!team || !team.pitchers || !team.pitchers.length) return null;
+  const oldIdx = S.pitcherIdx[side] || 0, oldP = pitcherOf(side);
+  let next = pickRelieverIdx(side, team, reason === "save");
+  if (next < 0) next = addReliefArm(side, team);
+  if (next < 0 || next >= teamPitcherCount(side) || next === oldIdx) return null;
+  S.pitcherUsed[side][oldIdx] = true;
+  S.pitcherUsed[side][next] = true;
+  S.pitcherIdx[side] = next;
+  const newP = pitcherOf(side);
+  const stamWas = Math.round(S.staminaByTeam[side]);
+  S.staminaByTeam[side] = 100;   // 54차: 새 투수는 만충 체력으로 등판
+  S.pitchCount[side] = 0;        // 새 투수 투구 수 1구째부터
+  S.pitcherSubs[side] = (S.pitcherSubs[side] || 0) + 1;
+  const rec = { side: side, inning: S.inning, half: S.half, out: oldP.name, "in": newP.name, stamAt: stamWas, reason: reason || "stamina", t: S.t };
+  S.pitcherChangeLog.push(rec);
+  if (!opts || !opts.sim) showCallout("투수 교체", `${TEAMS[side].kor} · #${newP.num} ${newP.name} 등판`, "#7dd3fc", 950);
+  commSay(`투수 교체! ${TEAMS[side].kor} ${oldP.name} 내려가고 #${newP.num} ${newP.name} 올라옵니다.`, "info");
+  if (side === "home" && isPitchCtrl()) {
+    const ar = (newP.arsenal && newP.arsenal.length) ? newP.arsenal : ["four"];
+    if (ar.indexOf(S.selectedPitch) < 0) S.selectedPitch = ar[0];
+  }
+  if (typeof updateHUD === "function") updateHUD();
+  return rec;
+}
+function maybeSubPitcher(side, opts) {
+  if (S.phase === "over" || S.gameOver) return null;
+  if (isUserPlayerPitcher(side)) return null;
+  const subs = (S.pitcherSubs && S.pitcherSubs[side]) || 0;
+  if (subs >= PITCHER_SUB_MAX) return null;
+  const st = (S.staminaByTeam[side] != null) ? S.staminaByTeam[side] : 100;
+  const lead = (side === "home") ? (S.runs.home - S.runs.away) : (S.runs.away - S.runs.home);
+  const saveSpot = S.inning >= (MAX_INNINGS - 1) && lead > 0 && lead <= 3 && st <= 82;   // 8~9회 1~3점 리드 → 마무리
+  if (st > PITCHER_HOOK_STAM && !saveSpot) return null;
+  const team = TEAMS[side];
+  if (!team || !team.pitchers || !team.pitchers.length) return null;
+  return subPitcher(side, (saveSpot && st > PITCHER_HOOK_STAM) ? "save" : "stamina", opts);
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -739,7 +862,7 @@ function releaseAiPitch() {
   S.pitchFollow = 0;
   mittBegin(b, S.pitchInfo, -0.04, 0.84);
   S.pitchCount.away++;
-  S.staminaByTeam.away = Math.max(ARM_STAM_FLOOR, S.staminaByTeam.away - (hlOn() ? HL_STAM_PER_PITCH : REG_STAM.pitchAi));   // 9이닝 정규 경기: 1구당 1.3% · 하이라이트(스킵 포함): 1구당 0.93% 동일 공식 · 완투 하한 40%
+  S.staminaByTeam.away = Math.max(ARM_STAM_FLOOR, S.staminaByTeam.away - (hlOn() ? HL_STAM_PER_PITCH : REG_STAM.pitchAi));   // 9이닝 정규 경기: 1구당 1.3% · 하이라이트(스킵 포함): 1구당 0.93% 동일 공식 · 54차 하한 8%(35%↓ 피로 경고·구속/제구 저하 발동)
   S.swingResult = null; S.userSwung = false; S.pendingContact = null; S.whiffPending = false; S.swingToContact = 0; S.swingRate = 0; S.swingAim = null;
   if (hlBatOn()) S.hl.bat.pitches++;
   if (ui.pitchBadge) ui.pitchBadge.innerHTML = `<b style="color:${def.col}">${def.name}</b> ${kmh}km/h` + (S.staminaByTeam.away / 100 < 0.36 ? ` <span style="color:#fbbf24;font-size:9.5px">체력↓</span>` : "");
@@ -833,7 +956,7 @@ function releaseUserPitch() {
   S.pitchFollow = 0;
   mittBegin(b, S.pitchInfo, clamp(S.aim.x, -0.52, 0.52), clamp(S.aim.y, 0.34, 1.58));
   S.pitchCount.home++;
-  S.staminaByTeam.home = Math.max(ARM_STAM_FLOOR, S.staminaByTeam.home - (grade === "perfect" ? REG_STAM.pitchUserPerfect : REG_STAM.pitchUserOther) / _staMul);   // 5차: 커리어 체력(소모↓) · 9이닝 정규 경기 기준 1구당 1.15~1.45% · 완투 하한 40%
+  S.staminaByTeam.home = Math.max(ARM_STAM_FLOOR, S.staminaByTeam.home - (grade === "perfect" ? REG_STAM.pitchUserPerfect : REG_STAM.pitchUserOther) / _staMul);   // 5차: 커리어 체력(소모↓) · 9이닝 정규 경기 기준 1구당 1.15~1.45% · 54차 하한 8%
   S.aiExecuted = false; S.swingAim = null;
   S.aiPlan = decideAiBatter(S.pitchInfo);
   // 22차: 릴리스 순간 플래시 갱신 + PERFECT 사운드(시원한 스냅)
@@ -1371,6 +1494,15 @@ function startBattedBall(params) {
   const play = S.play;
   S.pendingContact = null;
   S.mitt = null;   // a swing that makes contact means the ball never reaches the mitt
+  // 54차: 타구 순간의 "플레이트 평면 통과점"을 미리 구해 둔다 — 파울로 끝나면 이 좌표를 ABS 주황 마커로 그린다(타격이 공을 바꾸기 전의 투구 궤적 기준)
+  let _crossPt = null;
+  try {
+    const _pi = S.pitchInfo;
+    if (_pi) {
+      if (_pi.crossX != null && _pi.crossY != null) _crossPt = { x: _pi.crossX, y: _pi.crossY };
+      else _crossPt = pitchCrossPointAt(b);
+    }
+  } catch (e) {}
   // late swing: snap the contact point back to where the pitch crossed the plate (not 2m behind it in the mitt)
   if (params.cx != null && b.z < PLATE_Z) { b.x = params.cx; b.y = params.cy; b.z = PLATE_Z; }
   else if (b.z < 0.1) b.z = PLATE_Z;
@@ -1395,6 +1527,7 @@ function startBattedBall(params) {
   S.play = {
     kind: "hit", t: 0, stage: "air", stageT: 0,
     foulContact: !!params.foulContact, foul: false, caught: false, hr: false, ended: false,
+    crossX: _crossPt ? _crossPt.x : null, crossY: _crossPt ? _crossPt.y : null, foulMarked: false,   // 54차: 파울 ABS 마커용 통과점
     outsBefore: S.outs, runsAtStart: S.runs[bt],
     exit: params.exit, launch: params.launch, spray: params.spray,
     willHR: willHR, batFlip: willHR, batFlipT: 0,
@@ -1759,11 +1892,27 @@ function updatePitchFlight(dt) {
 function logEvent(ev) { if (!S.events) S.events = []; S.events.push(ev); if (S.events.length > 120) S.events.shift(); }
 // 20차: ABS 투구 통과 지점 기록(px, py = 홈플레이트 평면 통과 좌표) — 스트라이크=노랑 · 볼=초록 원 마커
 // 21차: 같은 타석의 투구는 계속 누적(다음 투구의 pre/windup/pitch 중에도 유지). 새 타석 첫 투구가 통과하면 직전 타석 잔상 제거
-function pushPitchMark(px, py, inZ) {
+// 54차: kind="foul" 이면 파울(파울 팁·헛맞은 파울·라인 밖 파울) — 주황(#fb923c) 마커로 따로 표시한다
+function pushPitchMark(px, py, inZ, kind) {
   if (!S.pitchMarks) S.pitchMarks = [];
   if (!S.pitchMarks.length) S.pitchMarksPrev = [];   // 21차: 이 타석 첫 투구 → 직전 타석 잔상 지우기
-  S.pitchMarks.push({ x: px, y: py, strike: !!inZ, t: S.t });
+  const isFoul = (kind === "foul");
+  S.pitchMarks.push({ x: px, y: py, strike: isFoul ? false : !!inZ, foul: isFoul, kind: isFoul ? "foul" : (inZ ? "strike" : "ball"), t: S.t });
   if (S.pitchMarks.length > 9) S.pitchMarks.shift();
+}
+// 54차: 파울로 끝난 공도 ABS에 주황 마커로 기록 — 타구 순간 저장해 둔 플레이트 통과점(play.crossX/crossY)을 쓴다. 타석/플레이당 1회만.
+function markFoulPitch(play) {
+  if (!play || play.foulMarked) return false;
+  play.foulMarked = true;
+  let x = play.crossX, y = play.crossY;
+  if (x == null || y == null) {
+    const pi = S.pitchInfo;
+    if (pi && pi.crossX != null) { x = pi.crossX; y = pi.crossY; }
+    else if (pi && pi.px != null) { x = pi.px; y = pi.py; }
+    else { x = 0; y = 0.9; }
+  }
+  pushPitchMark(x, y, false, "foul");
+  return true;
 }
 // 21차: 타석 종료(다음 타자 등장) — 현재 타석 자국을 '직전 타석 잔상'으로 옮겨 새 타자의 첫 투구 전까지 보여 준다
 function retirePitchMarks() {
