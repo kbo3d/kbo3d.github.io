@@ -174,6 +174,7 @@ const S = {
   mitt: null,
   pitchInfo: null, pendingContact: null, userSwung: false, swingResult: null, whiffPending: false, swingAim: null,
   aiPlan: null, aiExecuted: false, aiApproach: null,
+  aiMind: null,             // 80차(v0.77): 속으로 생각하는 AI 타자 상태 { gen, hist:{ 타자키: 최근 12구 }, atBat:{ key, n }, last }
   ball: makeBall(),
   comm: [],                 // KBO 캐스터 문자 중계 최근 기록 (최신이 뒤)
   play: null,
@@ -545,6 +546,7 @@ function startMode(m) {
   S.guess = -1; S.aim = { x: 0, y: 0.90 };
   S.gaugeT = 0; S.gaugeGrade = null; S.gaugeWf = 1;
   S.aiApproach = null;
+  S.aiMind = null;          // 80차(v0.77): 새 경기 — AI 타자 기억(hist)·노림수·타석 기억 통째로 리셋
   S.fatigueShown = false;
   S.zoneMark = null; S.pitchMarks = []; S.pitchMarksPrev = []; S.rttsAim = null; S.aimCamK = 0; S.preciseFx = null; S.preciseImpact = null; S.timeScale = 1; S.animLagMs = 0; S.animNow = 0; S.shake = 0; S.hitStop = 0; hitStop = 0;
   S.catcherSign = null; S.pitchFx = null; S.kFx = null; S.pitchResult = null; S.pitchResultPending = null;
@@ -613,6 +615,7 @@ function beginAtBat(sameAtBat) {
   if (S.mode === "rtts") { rttsResetCat(); S.rttsPending = 0; S.rttsPendingUntil = 0; }
   S.userSwung = false; S.swingResult = null; S.pendingContact = null; S.whiffPending = false;
   S.aiPlan = null; S.aiExecuted = false; S.aiApproach = null;
+  if (!sameAtBat && S.aiMind) S.aiMind.atBat = null;   // 80차(v0.77): 새 타자 입장 — 타석 기억(atBat) 초기화, 경기 기억(hist)은 유지
   // 팔로스루→루버 복귀 동작이 아직 끝나지 않았으면 다음 타석 aim/pre 에서도 이어서 마저 재생(스냅 방지).
   // 공이 인플레이 됐던 타석(S.play 존재) 뒤에는 이미 수비 자세를 거쳤으므로 바로 리셋한다.
   const keepRecover = !S.play && S.pitchFollow > 0 && S.pitchFollow < PITCH_CLOCK_END;
@@ -1019,8 +1022,148 @@ function approachForBatter(bat) {
   return AI_APPROACHES[(h + ((bat && bat.num) || 0)) % AI_APPROACHES.length];
 }
 
+// ─────────────────────────────────────────────────────────────
+// 80차(v0.77): 속으로 생각하는 AI 타자 — 기억·적응 · 노림수 · 완급/터널링 · 상황 판단
+//   · 타자는 속으로만 판단한다 — 화면 문구/힌트 UI 0개, 결과(헛스윙·파울·약한 타구·강타)로만 체감.
+//   · S.aiMind = { gen, hist: { 구단:등번호:이름 → 최근 12구 }, atBat: { key, n }, last }
+//     - 새 경기(startMode)에서 통째로 리셋 · 새 타자(beginAtBat !sameAtBat)에서 atBat 리셋(경기 기억 hist 는 유지)
+//     - 투수 모드(pitch)·커리어 투수(rtts P)의 AI 타자만 생각한다 — RTTS 야수 모드(SS/CF 등)는 기존 흐름 그대로 0-diff
+// ─────────────────────────────────────────────────────────────
+const AI_MIND_HIST_MAX = 12;
+const AI_MIND_KMH_TUNNEL = 14;
+const AI_MIND_KMH_SAME = 6;
+function aiMindFresh() { return { gen: S.gen, hist: {}, atBat: null, last: null }; }
+function aiMindState() {
+  if (!S.aiMind || S.aiMind.gen !== S.gen) S.aiMind = aiMindFresh();
+  return S.aiMind;
+}
+function aiMindBatterKey(bat) {
+  return battingTeam() + ":" + ((bat && bat.num != null) ? bat.num : 0) + ":" + ((bat && bat.name) || "");
+}
+// 코스 분류 — 상하 high/mid/low(존 중심 ±0.16m) · 좌우 in/mid/out(중심 ±0.08m, in = 타자 박스 쪽 x<0)
+function aiMindCourse(px, py) {
+  const cy = (ZONE.yB + ZONE.yT) / 2, cx = (ZONE.xL + ZONE.xR) / 2;
+  return {
+    h: py > cy + 0.16 ? "high" : (py < cy - 0.16 ? "low" : "mid"),
+    v: px < cx - 0.08 ? "in" : (px > cx + 0.08 ? "out" : "mid")
+  };
+}
+// 노림수 — 카운트·타자 성향(aggro·장타형)·이 타자 상대 구종 패턴(seenFastRatio)으로 속으로 정한다
+function aiMindGuessFor(app, hist) {
+  const n = hist.length;
+  let seenFastRatio = 0.5;
+  if (n >= 2) { let f = 0; for (let i = 0; i < n; i++) if (hist[i].fast) f++; seenFastRatio = f / n; }
+  const b = S.balls, s = S.strikes;
+  const powKey = app.key === "power" ? 1 : 0;
+  let pFast;
+  if (b === 3) pFast = 0.90;                                                    // 3볼: 투수는 거의 직구로 승부
+  else if (b >= 2 && s <= 1) pFast = 0.50 + 0.28 * app.aggro + 0.12 * powKey;   // 2-0·2-1·3-1 유리 카운트 → 직구 노림
+  else if (s === 2) pFast = 0.16 + (1 - app.aggro) * 0.10;                      // 투수 유리(0-2·1-2): 변화구 승부 대비
+  else if (b === 0 && s === 0) pFast = 0.30 + 0.42 * app.aggro;                 // 초구: 공략형은 직구를 노린다
+  else pFast = 0.42 + 0.18 * app.aggro;
+  pFast = clamp(pFast + (seenFastRatio - 0.5) * 0.5, 0.06, 0.94);
+  const kind = Math.random() < pFast ? "fast" : "off";
+  const r = Math.random();
+  let course;
+  if (s === 2) course = r < 0.42 ? "low" : (r < 0.76 ? "out" : (r < 0.90 ? "high" : "any"));
+  else if (b >= 2 && s <= 1) course = r < 0.36 ? "in" : (r < 0.66 ? "high" : (r < 0.86 ? "low" : "any"));
+  else if (b === 0 && s === 0) course = r < 0.38 ? "high" : (r < 0.68 ? "in" : (r < 0.88 ? "any" : "out"));
+  else course = r < 0.30 ? "high" : (r < 0.55 ? "low" : (r < 0.80 ? "in" : "any"));
+  return { kind: kind, course: course };
+}
+function aiMindBegin(info) {
+  if (!info || info.px == null || info.py == null) return null;
+  // 투수 모드(pitch) · 커리어 투수(rtts P)에서만 — RTTS 야수 모드(SS/CF 등)는 기존 그대로 0-diff
+  if (!(typeof isPitchCtrl === "function" && isPitchCtrl())) return null;
+  const app = S.aiApproach || (S.aiApproach = approachForBatter(currentBatter()));
+  const st = aiMindState();
+  const key = aiMindBatterKey(currentBatter());
+  let hist = st.hist[key];
+  if (!hist) { hist = []; st.hist[key] = hist; }
+  if (!st.atBat || st.atBat.key !== key) st.atBat = { key: key, n: 0 };
+  const px = info.px, py = info.py, inZ = inZone(px, py);
+  const course = aiMindCourse(px, py);
+  const prev = hist.length ? hist[hist.length - 1] : null;
+  const fast = (info.key === "four" || info.key === "two");
+  const kmh = info.kmh || 0;
+
+  // ① 기억·적응 — 같은 구종/코스 연속(2연속 눈에 익음 · 3연속+ 간파) + 파울 커트 적응
+  let sameKeyRun = 0, sameZoneRun = 0;
+  for (let i = hist.length - 1; i >= 0; i--) { if (hist[i].key === info.key) sameKeyRun++; else break; }
+  for (let i = hist.length - 1; i >= 0; i--) { if (hist[i].h === course.h && hist[i].v === course.v) sameZoneRun++; else break; }
+  const run = Math.max(sameKeyRun, sameZoneRun);
+  let ctMul = 1, qAdd = 0, swingIn = 1, memTag = "none";
+  if (run >= 2) { ctMul *= 1.10; qAdd += 0.07; swingIn *= 1.05; memTag = "read3"; }
+  else if (run >= 1) { ctMul *= 1.04; qAdd += 0.03; memTag = "read2"; }
+  if (prev && prev.foul && prev.key === info.key) { ctMul *= 1.05; qAdd += 0.04; if (memTag === "none") memTag = "foul"; }
+
+  // ② 노림수 적중/빗나감
+  const guess = aiMindGuessFor(app, hist);
+  const kindHit = ((guess.kind === "fast") === fast);
+  let courseHit = false, courseOpp = false;
+  if (guess.course === "any") courseHit = true;
+  else if (guess.course === "high") { courseHit = (course.h === "high"); courseOpp = (course.h === "low"); }
+  else if (guess.course === "low") { courseHit = (course.h === "low"); courseOpp = (course.h === "high"); }
+  else if (guess.course === "in") { courseHit = (course.v === "in"); courseOpp = (course.v === "out"); }
+  else if (guess.course === "out") { courseHit = (course.v === "out"); courseOpp = (course.v === "in"); }
+  let swingInGuess = 1, gTag = "none";
+  if (kindHit && courseHit) { ctMul *= 1.08; qAdd += 0.07; swingInGuess = 1.05; gTag = "both"; }
+  else if (kindHit && !courseOpp) { ctMul *= 1.03; qAdd += 0.03; gTag = "kind"; }
+  else { ctMul *= 0.87; qAdd -= 0.09; gTag = "miss"; }   // 구종 역수(직구↔변화구) 또는 코스 반대 → 타이밍 붕괴
+
+  // ③ 완급 & 볼배합(터널링) — 구속 차 ≥14km/h + 상하 반대 코스면 시선·타이밍 붕괴, 같은 높이·비슷한 구속 반복은 맞추기 쉬움
+  let swingOut = 1, tTag = "none";
+  if (prev) {
+    const dkmh = Math.abs(kmh - (prev.kmh || 0));
+    const upDownOpp = (prev.h === "high" && course.h === "low") || (prev.h === "low" && course.h === "high");
+    if (dkmh >= AI_MIND_KMH_TUNNEL && upDownOpp) {
+      ctMul *= 0.82; qAdd -= 0.10; if (!inZ) swingOut *= 1.18; tTag = "tunnel";
+    } else if (dkmh < AI_MIND_KMH_SAME && prev.h === course.h && prev.key !== info.key) {
+      ctMul *= 1.03; tTag = "same";
+    }
+  }
+
+  // ④ 상황 판단 — 3-0 코너 지켜보기 · 2스트라이크 컨택 보호(커트/파울↑) · 3루 득점권 컨택·발사각
+  let cd = 0;
+  if (inZ) {
+    const cx = (ZONE.xL + ZONE.xR) / 2, cy = (ZONE.yB + ZONE.yT) / 2;
+    cd = Math.hypot((px - cx) / ((ZONE.xR - ZONE.xL) / 2), (py - cy) / ((ZONE.yT - ZONE.yB) / 2));
+  }
+  const takeZone = (S.balls === 3 && S.strikes === 0 && inZ && cd >= 0.45);
+  const protect2k = (S.strikes === 2);
+  let cutAdd = 0;
+  if (protect2k) {
+    ctMul *= 1.02;
+    const edge = Math.min(px - ZONE.xL, ZONE.xR - px, py - ZONE.yB, ZONE.yT - py);
+    cutAdd = (inZ && edge < 0.06) ? 0.06 : 0.025;
+  }
+  const risp3 = !!(S.bases && S.bases[2] && S.outs < 2);
+  if (risp3) { ctMul *= 1.04; if (course.h !== "low") qAdd += 0.03; }
+
+  return { st: st, key: key, hist: hist, atBat: st.atBat, app: app, inZ: inZ, course: course, fast: fast, kmh: kmh,
+    run: run, memTag: memTag, guess: guess, kindHit: kindHit, courseHit: courseHit, courseOpp: courseOpp, gTag: gTag,
+    tTag: tTag, takeZone: takeZone, protect2k: protect2k, risp3: risp3, cutAdd: cutAdd,
+    ctMul: ctMul, qAdd: qAdd, swingIn: swingIn * swingInGuess, swingOut: swingOut };
+}
+function aiMindEnd(m, info, plan) {
+  m.hist.push({ key: info.key, fast: m.fast, kmh: Math.round(m.kmh || 0), h: m.course.h, v: m.course.v, inZ: m.inZ, foul: !!(plan && plan.foul) });
+  if (m.hist.length > AI_MIND_HIST_MAX) m.hist.shift();
+  m.atBat.n++;
+  m.st.last = { key: m.key, atBatN: m.atBat.n, course: m.course, guess: m.guess,
+    hit: { kind: m.kindHit, course: m.courseHit, opp: m.courseOpp, tag: m.gTag },
+    memTag: m.memTag, run: m.run, tunnel: m.tTag, takeZone: m.takeZone, protect2k: m.protect2k, risp3: m.risp3,
+    swingProb: m.spUsed != null ? m.spUsed : null, contactProb: m.ctUsed != null ? m.ctUsed : null,
+    swing: !!(plan && plan.swing), contact: !!(plan && plan.contact), foul: !!(plan && plan.foul), q: (plan && plan.q != null) ? +plan.q.toFixed(4) : null };
+}
+
 // AI batter decision, evaluated at release from the exact plate-crossing point
 function decideAiBatter(info) {
+  const mind = aiMindBegin(info);
+  const plan = aiBatterDecideCore(info, mind);
+  if (mind) aiMindEnd(mind, info, plan);
+  return plan;
+}
+function aiBatterDecideCore(info, mind) {
   const px = info.px, py = info.py;
   const inZ = inZone(px, py);
   const dxOut = Math.max(ZONE.xL - px, px - ZONE.xR, 0);
@@ -1056,7 +1199,14 @@ function decideAiBatter(info) {
     }
   }
   if (info.sign && info.sign.both) swingProb *= 1.04;   // 22차: 사인 일치 + 코스 완벽 — 배트가 조금 더 따라 나온다
-  if (Math.random() > clamp(swingProb, 0.02, 0.95)) return { swing: false, inZ: inZ, borderDist: borderDist };
+  if (mind) {
+    if (mind.takeZone) swingProb *= 0.22;                        // 80차: 3-0 — 존 한가운데(cd<0.45)가 아니면 거의 지켜본다
+    if (inZ && !mind.takeZone) swingProb *= mind.swingIn;        // 80차: 같은 공 간파·노림수 적중 → 방망이가 더 따라 나온다
+    if (!inZ) swingProb *= mind.swingOut;                        // 80차: 완급·터널링에 속은 유인구 추격
+  }
+  const spClamped = clamp(swingProb, 0.02, 0.95);
+  if (mind) mind.spUsed = spClamped;
+  if (Math.random() > spClamped) return { swing: false, inZ: inZ, borderDist: borderDist };
 
   let contactProb = 0.80;   // 46차: 0.76 → 0.80 (AI 헛스윙·삼진율 현실화)
   if (app.key === "contact") contactProb *= 1.06;
@@ -1088,7 +1238,9 @@ function decideAiBatter(info) {
     if (info.sign.both) contactProb *= 0.97;
     else if (info.sign.pitch || info.sign.course) contactProb *= 0.99;
   }
+  if (mind) contactProb *= mind.ctMul;   // 80차: 기억·노림수·터널링·상황 판단 보정
   contactProb = clamp(contactProb, 0.12, 0.93);
+  if (mind) mind.ctUsed = contactProb;
   if (Math.random() > contactProb) return { swing: true, contact: false, inZ: inZ, foul: false };
 
   let q;
@@ -1106,10 +1258,12 @@ function decideAiBatter(info) {
     q += (_lc - 1) * 0.45;   // 15차: 리그별 상대 타자 컨택(MLB +0.054 · 고교 −0.0675)
   }
   if (info.sign && info.sign.both) q *= 0.96;   // 22차: 사인·코스 일치 시 약한 타구 유도(타구 질 ↓) · 43차: 0.84 → 0.96 완화
+  if (mind) q += mind.qAdd;                     // 80차: 간파·노림수 적중 + / 역수·터널링 −
   q = clamp(q, 0, 1);
   if (!inZ) return { swing: true, contact: true, foul: true, q: q, inZ: false };
-  if (q < 0.4 && Math.random() < 0.32) return { swing: true, contact: true, foul: true, q: q, inZ: true };
-  if (Math.random() < 0.06) return { swing: true, contact: true, foul: true, q: q, inZ: true };
+  const cut = mind ? mind.cutAdd : 0;           // 80차: 2스트라이크 컨택 보호 — 존 경계 커트/파울 확률 ↑
+  if (q < 0.4 && Math.random() < 0.32 + cut) return { swing: true, contact: true, foul: true, q: q, inZ: true };
+  if (Math.random() < 0.06 + cut * 0.6) return { swing: true, contact: true, foul: true, q: q, inZ: true };
   return { swing: true, contact: true, foul: false, q: q, inZ: true };
 }
 

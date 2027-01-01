@@ -2474,3 +2474,42 @@ CSS 2건 (HTML/JS 어디에도 등장하지 않는 셀렉터): `.dock-top`(1줄)
 - **검증 (`tmp/task79/verify79.py` · probe79.py · analyze79.py · soak79.py · nodiff79.py · shots79.py)**: esprima 0(전 .js 27개 + index 인라인 2블록) · `scope_check` 미정의 참조 0 · pageerrors 0 · consoleErrors 0 · 실명 0건 · `new THREE.` 0줄 · 패치노트 v0.76 · index v0.76 · ARCHITECTURE 67장.
 - **보호**: 72차 고속 직구 FOV 펀치·미트 포구 킥 · 73차 투구 중 하얀 줄 제거(`S.phase !== "pitch"` · `b.trail.length > 10`) · 74차 `WALKUP_FAR ±9.2m` · 75차 커리어 투수 하이라이트 `S.hlPitch`·보직 SP/RP/CP · 76차 외야 플라이 아웃 즉시 마운드 컷(`posDist > 14 || cdot < 0.3` · `PITCH_CAM_SPD 1.8`) · 77차 `pitchAnchors`·`PITCH_Z0 42.0`·`PITCH_Z0_CY 4.4`·`PITCH_Z0_PUSH 2.2` · 78차 `hairBack.visible = false` — 전부 무변경.
 - **릴리스**: 커밋 + 태그 `v0.76-stable` · 백업 `/workspace/backups/baseball-3d_79th_stable` · 미러 `/workspace/tmp/kbo3d_deploy` → `kbo3d/kbo3d.github.io` · 라이브 3곳 HTTP 200 · `v0.76` · SHA-256 일치.
+
+## 68. 80차 — 속으로 생각하는 AI 타자: 기억·노림수·터널링·상황 판단 (v0.77)
+
+- **요청**: 사용자 "좀 타자가 확률로 때리는게 아니라 좀 진짜처럼 생각하게 해줘" · 선택 "타자 생각(반응) 한 줄 문구는 빼고 속으로만 생각하게 해줘!" — 화면 문구/힌트 UI 0개, 결과로만 체감.
+- **범위**: `engine/gameplay-sim.js` · `data/patch-notes.js` · `index.html` · `ARCHITECTURE.md` 4파일 — 새 3D 메시·머티리얼·드로우콜 0(`new THREE.` 0줄), UI 문구·토스트·배지 추가 0건.
+- **원인 (`engine/gameplay-sim.js` `decideAiBatter`)**: 매 공마다 볼카운트·성향(`aiApproach`)·투구 등급만으로 `swingProb`·`contactProb`·`q` 를 새로 굴리는 기억 0의 주사위 게임 — 같은 슬라이더 3연속도 1구·3구 확률 동일, 노림수·완급 터널링 효과 없음.
+- **설계 (`engine/gameplay-sim.js`)**:
+  - **상태 `S.aiMind`**: `{ gen, hist: { 구단:등번호:이름 → 최근 12구 }, atBat: { key, n }, last }` (`AI_MIND_HIST_MAX = 12`) — 새 경기 `startMode` 에서 통째로 `null` 리셋, 새 타자 `beginAtBat(!sameAtBat)` 에서 `atBat` 리셋(경기 기억 `hist` 유지). 각 투구는 `{ key, fast, kmh, h(high/mid/low), v(in/mid/out), inZ, foul }` 로 기록.
+  - **적용 범위**: `isPitchCtrl()`(투수 모드 `pitch` · 커리어 투수 `rtts` P)의 AI 타자만 — RTTS 야수 모드(SS/CF 등)는 `aiMindBegin` 이 `null` 반환, 기존 코드 경로·RNG 흐름 그대로 **0-diff**.
+  - **래퍼 구조**: `decideAiBatter(info)` = `aiMindBegin` → `aiBatterDecideCore(info, mind)` → `aiMindEnd`(기록 + `S.aiMind.last` 에 속으로 생각한 내용 저장: `guess`·`hit.tag`·`memTag`·`tunnel`·`swingProb`·`contactProb`). `S.aiMind.last` 는 내부 상태(화면 표시 0).
+  - **① 기억·적응**: 같은 구종 연속(`sameKeyRun`) 또는 같은 코스 연속(`sameZoneRun`) — 2연속 `contactProb ×1.04 · q +0.03`, 3연속+ `contactProb ×1.10 · q +0.07 · 존 안 스윙 ×1.05`. 파울 커트 적응(`prev.foul && prev.key === info.key`) `×1.05 · q +0.04`.
+  - **② 노림수 `guess = { kind: fast|off, course: high|low|in|out|any }`**: 3볼 90% 직구 · 2-0·2-1·3-1 유리 카운트 `0.50 + 0.28·aggro + 0.12·장타형` · 2스트라이크 `0.16 + (1−aggro)·0.10` · 초구 `0.30 + 0.42·aggro` · 그 외 `0.42 + 0.18·aggro`, `seenFastRatio` ±0.5 보정. 구종+코스 적중 `×1.08 · q +0.07 · 스윙 ×1.05`, 구종만 적중 `×1.03 · q +0.03`, 구종 역수/코스 반대 `×0.87 · q −0.09`.
+  - **③ 완급·터널링**: 직전 공 대비 `|Δkmh| ≥ 14` + 상하 반대 코스(high→low / low→high) → `contactProb ×0.82 · q −0.10`, 존 밖 유인구면 `swingProb ×1.18`. 같은 높이·`|Δkmh| < 6` 다른 구종 반복은 `×1.03`.
+  - **④ 상황 판단**: `3-0` + 존 한가운데 아님(`cd ≥ 0.45`) → `swingProb ×0.22` · 2스트라이크 컨택 보호 `contactProb ×1.02` + 존 경계(`edge < 0.06`) 파울 +0.06(그 외 +0.025) · 3루 득점권(`S.bases[2] && S.outs < 2`) `contactProb ×1.04`, 낮은 공 외 `q +0.03`.
+- **시나리오 실측 — `tmp/task80/probe80.py` (after v0.77 · 실제 `decideAiBatter` 1,000회 × 시나리오 · 시드 8001 · pageerrors 0 · consoleErrors 0)**:
+
+| 시나리오 | 핵심 실측 |
+|---|---|
+| 같은 슬라이더 3연속 (1-1) | contactProb **0.702 → 0.730 → 0.806** · 평균 q **0.685 → 0.690 → 0.771** · 강타(q≥0.6) **70.2% → 67.0% → 89.5%** · 배럴 **6.05% → 9.83% → 19.34%** · 인플레이 **46.3% → 45.8% → 54.3%** · 타구속도 **44.9 → 45.5 → 45.9 m/s** · 스윙률 67.2% → 67.6% → 71.2% |
+| 터널링 152 하이 포심 → 130 낮은 체인지업 | 유인구 스윙 **23.9% → 29.9%** · 스윙 중 헛스윙 **63.2% → 76.2%** · contactProb **0.337 → 0.273** (−19%) · 대조(152 낮은 포심 → 같은 체인지업) 스윙 23.0% · cp 0.339 |
+| 2-0 노림수 (포심) | 적중 both: cp **0.869** · q **0.710** · 강타 **72.5%** · 헛스윙 15.2% ↔ 역수 miss: cp **0.703** · q **0.554** · 강타 **37.0%** · 헛스윙 25.2% |
+| 2-0 노림수 (체인지업) | 역수 miss: cp **0.641** · q **0.515** · 강타 **28.5%** · 헛스윙 35.0% ↔ 적중 both: cp **0.797** · q **0.646** · 강타 57.6% |
+| 3-0 코너 공 | 코너(cd 0.906) 스윙 **17.2%** · 가운데(cd 0.066) **78.7%** · 1-0 코너 **67.9%** · 3-0 유인구 6.4% |
+| 상황 판단 | 3루 무사/1사 cp **0.724 vs 0.696** · q **0.696 vs 0.669** · 강타 **71.9% vs 66.4%** · 배럴 10.3% vs 6.2% · 2K 경계 파울(컨택 중) **12.1% → 14.2%** |
+
+- **시즌 밸런스 회귀 — `tmp/task80/sim80.py` (리그별 1,500 PA × 2시드 = 3,000 PA · 총 9,000 PA · before v0.76 → after v0.77 · 투수 모드 컨텍스트의 실제 `decideAiBatter` + 실타구·수비)**:
+
+| 리그 | 타율 | K% | BB% | HR/PA | 배럴% |
+|---|---|---|---|---|---|
+| 고교 | .2667 → **.2799** | 24.23 → **24.07** | 7.13 → **7.47** | 0.77 → 0.93 | 4.71 → 4.92 |
+| KBO | .2668 → **.2737** | 19.77 → **19.17** | 6.93 → **7.70** | 2.73 → 3.20 | 8.28 → 8.34 |
+| MLB | .2571 → **.2445** | 19.40 → **20.97** | 7.30 → **7.43** | 3.37 → 2.83 | 13.96 → 12.76 |
+
+  - 3리그 전부 현실 밴드(타율 .240~.290 · K% 15~27 · BB% 5~12) 안. 통합 타율 **.2635 → .2660** · K% **21.13 → 21.40** · BB% **7.12 → 7.53** — 균형 유지.
+- **소크 — `tmp/task80/soak80.py` (실제 투수 모드 10타석 + RTTS 투수 4타석 + RTTS 유격수)**: 같은 타자 슬라이더 3연속 `memTag none → read2 → read3` · `histLen 1 → 2 → 3`, 새 타자 진입 시 `atBat n=1` 리셋, 새 경기 `startMode` 후 `S.aiMind = null`. RTTS 투수에서도 두뇌 동작, RTTS 야수(SS)에서 `aiMind` 생성 0 — 위반 0 · pageerrors 0 · consoleErrors 0.
+- **0-diff 회귀 — `tmp/task80/nodiff80.py` (before v0.76 = after v0.77)**: 투수 모드 루킹 620프레임 · 타자 모드 520프레임 · RTTS 유격수 땅볼 800프레임 · RTTS 중견수 뜬공 800프레임 — 상태·카메라 **차이 0행**. `verify17_fly.py` 8시나리오 **0 FAIL**.
+- **검증 (`tmp/task80/verify80.py` · probe80.py · sim80.py · soak80.py · nodiff80.py)**: esprima 0(전 .js 27개 + index 인라인 2블록) · `scope_check` 미정의 참조 0 · pageerrors 0 · consoleErrors 0 · 실명 0건 · `new THREE.` 0줄 · UI 문구/힌트 추가 0건 · 패치노트 v0.77 · index v0.77 · ARCHITECTURE 68장.
+- **보호**: 72차 고속 직구 FOV 펀치·미트 포구 킥 · 73차 투구 중 하얀 줄 제거 · 74차 `WALKUP_FAR ±9.2m` · 75차 커리어 투수 하이라이트(SP·RP·CP) · 76차 외야 플라이 아웃 즉시 마운드 컷(`PITCH_CAM_SPD 1.8`) · 77차 투수 전신 프레이밍(`PITCH_Z0 42.0`) · 78차 `hairBack.visible = false` · 79차 `PITCH_CONTACT_HOLD = 0.24` · 46차 AI 타자 스윙률(존 0.68) · 47차 리그 존 비율 — 전부 무변경.
+- **릴리스**: 커밋 + 태그 `v0.77-stable` · 백업 `/workspace/backups/baseball-3d_80th_stable` · 미러 `/workspace/tmp/kbo3d_deploy` → `kbo3d/kbo3d.github.io` · 라이브 3곳 HTTP 200 · `v0.77` · SHA-256 일치.
