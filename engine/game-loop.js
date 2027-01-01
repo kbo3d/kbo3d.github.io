@@ -88,10 +88,13 @@ function afterPlay() {
   if (hlBatOn()) hlExitBatting();   // 7차: 내 타석 종료 → 수비/시뮬 흐름(RTTS)으로 복귀
   const bt = battingTeam();
   // 31차: 퇴장 연출용 — 직전 타자 정보 + 이번 플레이에서 아웃이 났는지 기록 (투수 모드)
-  if (S.mode === "pitch") {
+  // 71차: RTTS 투수(isRttsP)도 같은 투수 시점이라 직전 타자 퇴장 → 새 타자 입장 연출을 위해 함께 기록한다
+  if (S.mode === "pitch" || (typeof isRttsP === "function" && isRttsP())) {
     const pb = currentBatter();
     S.prevBatterInfo = pb ? { num: pb.num, name: pb.name, avg: pb.avg || ".000", teamKey: bt } : null;
-    S.lastPlayOut = !!(S.play && (S.outs - (S.play.outsBefore || 0)) > 0);
+    // 71차: 삼진은 S.play 가 없어 기존 (S.outs - S.play.outsBefore) 판정이 항상 false 였다 — 타석 시작 아웃 수(S.outsBeforeAtBat) 폴백
+    const _outs0 = (S.play && S.play.outsBefore != null) ? S.play.outsBefore : (S.outsBeforeAtBat != null ? S.outsBeforeAtBat : S.outs);
+    S.lastPlayOut = (S.outs - _outs0) > 0;
   }
   S.orderIdx[bt] = (S.orderIdx[bt] + 1) % 9;
   if (S.outs >= 3) { finishHalf(); return; }

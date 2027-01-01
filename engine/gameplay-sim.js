@@ -604,6 +604,7 @@ function beginAtBat(sameAtBat) {
   if (S.mode === "rtts" && !isRttsP() && !rttsAtBatPlan()) return;
   hlCoverHide();   // 8차 후속: 실제 하이라이트(내 타석·내 수비 찬스)가 시작되는 순간에만 스킵 오버레이를 거둔다
   S.phase = (S.mode === "pitch" || isRttsP()) ? "aim" : "pre";
+  S.outsBeforeAtBat = S.outs;   // 71차: 삼진(S.play 없음)도 afterPlay 에서 '직전 타자 아웃'으로 판별하기 위한 타석 시작 아웃 수
   if (S.mode === "rtts") { rttsResetCat(); S.rttsPending = 0; S.rttsPendingUntil = 0; }
   S.userSwung = false; S.swingResult = null; S.pendingContact = null; S.whiffPending = false;
   S.aiPlan = null; S.aiExecuted = false; S.aiApproach = null;
@@ -651,7 +652,7 @@ function beginAtBat(sameAtBat) {
     if (arsenal.indexOf(S.selectedPitch) < 0) S.selectedPitch = arsenal[0];
     // 22차: 매 투구(타석) 시작 시 포수 사인 — 추천 구종 + 목표 코스(ABS 9분할 / 유인구)
     S.catcherSign = makeCatcherSign();
-    if (typeof hidePitchResult === "function") hidePitchResult();
+    // 71차: 직전 투구 구속 칩은 다음 투구 조준(aim) 중에도 오른쪽 구석에 남긴다 — 새 투구 비행(phase 'pitch') 시작 시 updateHUD 가 숨김
     if (ui.pitchBadge) ui.pitchBadge.textContent = "코스 선택";
   } else {
     S.catcherSign = null;
@@ -1536,8 +1537,16 @@ function startBattedBall(params) {
   b.sideSpin = clamp(params.spray * 9, -420, 420) * Math.PI / 30;
   b.wx = b.wy = b.wz = 0; b.qSpin = true;
   S.phase = "play";
-  // 66차: 배트에 맞는 순간(0ms) 투구 결과 칩·투구 힌트를 즉시 숨긴다 — 날아가는 타구를 말풍선이 가리지 않게
-  if (typeof hidePitchResult === "function") hidePitchResult();
+  // 71차: 배트에 맞는 순간(0ms)에도 직전 투구 구속 칩은 오른쪽 구석(도크 위)에 그대로 유지한다 — 공·존 시야를 가리지 않고,
+  //   다음 투구 비행(phase 'pitch')이 시작될 때 updateHUD 가 즉시 숨긴다. (타자 모드는 종전 그대로 숨김 · 66차)
+  if (typeof isPitchCtrl === "function" && isPitchCtrl()) {
+    if (S.pitchResultPending) {
+      const _pr = S.pitchResultPending; S.pitchResultPending = null;
+      if (typeof showPitchResult === "function") showPitchResult(_pr.html, _pr.tone, _pr.ms);
+    } else if (S.pitchInfo && S.pitchInfo.kmh && S.pitchInfo.def && typeof showPitchResult === "function") {
+      showPitchResult(`<b>${S.pitchInfo.kmh}</b>km/h ${S.pitchInfo.def.name}`, "info", 2400);
+    }
+  } else if (typeof hidePitchResult === "function") hidePitchResult();
   if (ui.pitchHint && ui.pitchHint.classList) ui.pitchHint.classList.add("hidden");
   const bt = battingTeam();
   const willHR = !params.foulContact && predictHR(b);
@@ -1836,7 +1845,7 @@ function updatePitchFlight(dt) {
         if (info.hanger) tags.push(["HANGER!", "red"]);
         const tone = tags.length ? tags[0][1] : "info";
         const tagsHtml = tags.length ? (" " + tags.map((t) => `<em class="${t[1]}">${t[0]}</em>`).join(" ")) : "";
-        if (typeof showPitchResult === "function") S.pitchResultPending = { html: `<b>${info.kmh}</b>km/h ${info.def.name}${tagsHtml}`, tone: tone, ms: 1100 };   // 66차: 미트 포구(dead) 순간 표시
+        if (typeof showPitchResult === "function") S.pitchResultPending = { html: `<b>${info.kmh}</b>km/h ${info.def.name}${tagsHtml}`, tone: tone, ms: 2400 };   // 71차: 66차 1.1초 → 2.4초 (미트 포구 dead 순간 표시 · 타격/파울 중에도 유지)
       }
       // the pitch keeps flying into the catcher's mitt — the verdict drops as the leather pops
       const mt = S.mitt || mittBegin(b, info, -0.04, 0.84);

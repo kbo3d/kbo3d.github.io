@@ -268,21 +268,31 @@ function updatePitchGrid() {
   }
 }
 // 22차: 투구 직후 결과 배지 — 구속 + 구종 + 코너/볼배합 판정(PAINT!·유인구 성공!·포수 미트 정확!)
-// 66차: 큰 중앙 팝업 → 도크 바로 위 오른쪽 구석의 슬림 1줄 칩(최대 1.1초) · 다음 투구 조준/비행이 시작되면 즉시 사라진다
+// 66차: 큰 중앙 팝업 → 도크 바로 위 오른쪽 구석의 슬림 1줄 칩 · 다음 투구 비행이 시작되면 즉시 사라진다
+// 71차: 구속 가독성 상향 — 표시 시간 최대 2.4초(기존 1.1초), 타격/파울/인플레이 중에도 직전 투구 구속 유지(다음 투구 비행 시작 시 숨김)
 let pitchResultTimer = null;
 function showPitchResult(html, tone, ms) {
-  ms = clamp(Number(ms) || 1100, 500, 1100);
+  ms = clamp(Number(ms) || 2400, 500, 2400);
   S.pitchResult = { html: html, tone: tone || "info", t: S.t, until: S.t + ms / 1000 };
   const el = ui.pitchResult; if (!el) return;
   el.innerHTML = html;
   el.className = "pitch-result show tone-" + (tone || "info");
   try {
-    if (ui.dockPitch && ui.dockPitch.getBoundingClientRect) {
+    // 71차: 위치는 도크 바로 위 오른쪽 구석 그대로 — 투수 도크가 숨는 단계(RTTS 투수 dead/play)에서는 updateHUD 가 실측한 --metrics-bottom(보이는 도크 위)으로 폴백해 화면 밖으로 나가지 않게
+    const vh = (typeof window !== "undefined" && window.innerHeight) ? window.innerHeight : H;
+    let dTop = 0;
+    if (ui.dockPitch && ui.dockPitch.getBoundingClientRect && !(ui.dockPitch.classList && ui.dockPitch.classList.contains("hidden"))) {
       const r = ui.dockPitch.getBoundingClientRect();
-      const vh = (typeof window !== "undefined" && window.innerHeight) ? window.innerHeight : H;
-      el.style.right = "8px"; el.style.left = "auto";
-      el.style.bottom = Math.max(8, Math.round(vh - r.top) + 6) + "px";
+      if (r.height > 0 && r.top > 0) dTop = r.top;
     }
+    let bottom = 178;
+    if (dTop > 0) bottom = Math.max(8, Math.round(vh - dTop) + 6);
+    else {
+      const mv = (typeof getComputedStyle === "function" && document.documentElement) ? parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--metrics-bottom")) : NaN;
+      if (isFinite(mv) && mv > 0) bottom = Math.round(mv);
+    }
+    el.style.right = "8px"; el.style.left = "auto";
+    el.style.bottom = bottom + "px";
   } catch (e) {}
   if (pitchResultTimer) clearTimeout(pitchResultTimer);
   pitchResultTimer = setTimeout(() => { try { el.classList.remove("show"); } catch (e) {} }, ms);
@@ -402,8 +412,9 @@ function updateHUD() {
       document.body.classList.toggle("in-play", S.phase === "play");
     }
   } catch (e) {}
-  // 66차: 투구 결과 칩은 결과 직후(dead)에만 — 다음 조준·게이지·윈드업·비행·플레이가 시작되면 즉시 숨긴다
-  if (typeof isPitchCtrl === "function" && isPitchCtrl() && S.phase !== "dead") hidePitchResult();
+  // 71차: 투구 구속 칩은 결과 직후 최대 2.4초 유지 — 다음 투구 조준·게이지·윈드업·타구 플레이 중에도 오른쪽 구석에 남고,
+  //   새 투구 비행(phase 'pitch')이 시작될 때만 즉시 숨긴다(66차: 다음 조준·비행 즉시 숨김 → 완화)
+  if (S.phase === "pitch" && typeof hidePitchResult === "function") hidePitchResult();
   let _hudB = 0;
   try {
     const _hudEls = document.querySelectorAll(".top-ui, .top-extra");

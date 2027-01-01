@@ -80,7 +80,8 @@ function aiPitchZoneTune() {
 function isRttsP() { return S.mode === "rtts" && S.rttsPos === "P"; }
 function isPitchCtrl() { return S.mode === "pitch" || isRttsP(); }
 function pitchDockVisible() {
-  return S.mode === "pitch" || (isRttsP() && (S.phase === "aim" || S.phase === "gauge" || S.phase === "windup" || S.phase === "pitch" || S.phase === "pre"));
+  // 71차: RTTS 투수도 타석 등장·퇴장(walkup) 중에는 투수 도크를 보여 준다(투구 모드와 같은 화면 · 수비 패드로 바뀌지 않게)
+  return S.mode === "pitch" || (isRttsP() && (S.phase === "aim" || S.phase === "gauge" || S.phase === "windup" || S.phase === "pitch" || S.phase === "pre" || S.phase === "walkup"));
 }
 function rttsMyIdx() { return RTTS_FIELD_IDX[S.rttsPos] != null ? RTTS_FIELD_IDX[S.rttsPos] : 2; }
 function rttsIsMyIdx(idx) { return idx === rttsMyIdx(); }

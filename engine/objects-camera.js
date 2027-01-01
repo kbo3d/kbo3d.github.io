@@ -469,6 +469,14 @@ function computeCameraGoal() {
       (prevCat === "mode" && cat === "track") ||
       (prevCat === "mode" && cat === "foul") ||
       (prevCat === "pitchmode" && cat === "track") ||
+      // 71차: 투수 시점 복귀 — 타구 추적/파울/포구/송구/배트플립 뒤 투구 카메라로 돌아올 때 1프레임 스냅(180° 홱 돎)을 없앤다.
+      //   (전진 컷은 위 smoothLive + 타격 순간 startBattedBall 의 snapPlayCamera() 그대로 — 타자가 칠 때만 빠른 컷 유지)
+      (prevCat === "track" && cat === "pitchmode") ||
+      (prevCat === "foul" && cat === "pitchmode") ||
+      (prevCat === "caught" && cat === "pitchmode") ||
+      (prevCat === "throw" && cat === "pitchmode") ||
+      (prevCat === "hrflip" && cat === "pitchmode") ||
+      (prevCat === "hr" && cat === "pitchmode") ||
       // 31차: 홈런 시퀀스 — 빠던 앵글 → 외야 공 추적 → 베이스 트롯 → 다음 타석으로 끊김 없이 보간
       (prevCat === "hrflip" && cat === "hr") ||
       (prevCat === "hr" && cat === "hrtrot") ||
@@ -487,24 +495,57 @@ function debugCam(px, py, pz, tx, ty, tz, fov) {
 }
 function updateCamera(dt) {
   if (!debugCamOn) computeCameraGoal();
+  // 71차: 투수 시점(pitch 모드 · RTTS 투수) 카메라 전환 — 타자가 친 인플레이/파울 추적(phase 'play')과 실제 투구 비행(phase 'pitch')만
+  //   기존 추종 속도를 그대로 유지하고, 그 외(마운드 복귀 · dead/aim/walkup 전환 · 마운드 진입)는 감쇠를 낮춰 홱 돌지 않고 부드럽게 수렴시킨다.
+  //   (타격 순간의 컷은 startBattedBall 의 snapPlayCamera() 그대로 — 투수 모드는 타격~추적만 빠르게)
+  const pitcherCam = (S.mode === "pitch") || (typeof isRttsP === "function" && isRttsP());
+  const pitchSmooth = pitcherCam && S.phase !== "play" && S.phase !== "pitch";
+  const rttsDragHeld = (typeof rttsCamDrag !== "undefined" && rttsCamDrag && rttsCamDrag.active);   // 수동 드래그 중에는 기존 즉각 추종 유지
+  const PITCH_CAM_SPD = 1.8;   // 투수 비타격 전환 감쇠 (1/s) — 기존 5.5(pitch) / 3.4(rtts) 대비 부드럽게
   const dampSpd = S.mode === "rtts"
-    ? ((S.phase === "play" && S.play) ? (S.play.stage === "caught" ? 5.0 : ((S.play.stage === "air" && S.play.launch >= 12 && (S.rttsPos === "LF" || S.rttsPos === "CF" || S.rttsPos === "RF")) ? 8.0 : 4.6)) : 3.4)
+    ? ((S.phase === "play" && S.play) ? (S.play.stage === "caught" ? 5.0 : ((S.play.stage === "air" && S.play.launch >= 12 && (S.rttsPos === "LF" || S.rttsPos === "CF" || S.rttsPos === "RF")) ? 8.0 : 4.6)) : (pitchSmooth ? (rttsDragHeld ? 3.4 : PITCH_CAM_SPD) : 3.4))
     : (camCat === "foul"
       ? ((S.play && S.play.t < 0.42) ? 20.0 : 13.0)
       : (S.phase === "play" && S.play)
         ? (camCat === "caught" ? 5.0
           : (S.play.stage === "throw" || S.play.stage === "windup") ? 7.5
           : 8.0)
-        : 5.5);
+        : (pitchSmooth ? PITCH_CAM_SPD : 5.5));
   // 스윙 팔로스루 팬(swFollow)이 빠른 스윙 박자 안에서도 제때 따라가도록, 타격 중(bat 모드 mode 카메라)에는 응답을 11/s로 살짝 올린다
   // (스윙 전에는 목표가 그대로라 화면 변화 0 — 컨택 뒤 커진 아크를 따라가는 후반 팬에만 영향)
   // 22차: 정밀 송구 조준 중에는 실시간 18/s 로 빠르게 타겟 베이스 시선으로 회전(0.14~0.20초 수렴 — tick 이 실시간 rawDt 를 넘김)
   const followSpd = S.rttsAim ? 18.0 : ((S.mode === "bat" && camCat === "mode" && (S.batSwing > 0 || S.batRecover > 0)) ? 11.0 : dampSpd);
   const k = camSnapNext ? 1 : (1 - Math.exp(-Math.max(0, dt) * followSpd));
   camSnapNext = false;
-  cam.px += (camGoal.px - cam.px) * k; cam.py += (camGoal.py - cam.py) * k; cam.pz += (camGoal.pz - cam.pz) * k;
-  cam.tx += (camGoal.tx - cam.tx) * k; cam.ty += (camGoal.ty - cam.ty) * k; cam.tz += (camGoal.tz - cam.tz) * k;
-  cam.fov += (camGoal.fov - cam.fov) * k;
+  if (pitchSmooth && !rttsDragHeld && k < 1) {
+    // 71차: 투수 시점 복귀 — 위치는 같은 감쇠로 이동하되, 시선은 목표 시선으로 구면 선형 보간(일정 각속도)한다.
+    //   (마운드 시점↔타구 추적 시점은 정반대(≈180°)라 위치·시선 목표를 그대로 선형 보간하면 시선 목표를 지날 때
+    //    각속도가 순간 폭주(플립)한다 — 시선 방향 자체를 같은 감쇠율로 회전시켜 홱 돌지 않게)
+    const fx0 = cam.tx - cam.px, fy0 = cam.ty - cam.py, fz0 = cam.tz - cam.pz;
+    const gx0 = camGoal.tx - camGoal.px, gy0 = camGoal.ty - camGoal.py, gz0 = camGoal.tz - camGoal.pz;
+    const d0 = Math.hypot(fx0, fy0, fz0) || 1, d1 = Math.hypot(gx0, gy0, gz0) || 1;
+    const ax = fx0 / d0, ay = fy0 / d0, az = fz0 / d0;
+    const bx = gx0 / d1, by = gy0 / d1, bz = gz0 / d1;
+    const dot = clamp(ax * bx + ay * by + az * bz, -1, 1);
+    const th = Math.acos(dot);
+    let rx, ry, rz;
+    if (th > 0.0005) {
+      const sn = Math.sin(th) || 1;
+      const w0 = Math.sin((1 - k) * th) / sn, w1 = Math.sin(k * th) / sn;
+      rx = ax * w0 + bx * w1; ry = ay * w0 + by * w1; rz = az * w0 + bz * w1;
+    } else {
+      rx = ax + (bx - ax) * k; ry = ay + (by - ay) * k; rz = az + (bz - az) * k;
+    }
+    const rl = Math.hypot(rx, ry, rz) || 1; rx /= rl; ry /= rl; rz /= rl;
+    const dist = d0 + (d1 - d0) * k;
+    cam.px += (camGoal.px - cam.px) * k; cam.py += (camGoal.py - cam.py) * k; cam.pz += (camGoal.pz - cam.pz) * k;
+    cam.tx = cam.px + rx * dist; cam.ty = cam.py + ry * dist; cam.tz = cam.pz + rz * dist;
+    cam.fov += (camGoal.fov - cam.fov) * k;
+  } else {
+    cam.px += (camGoal.px - cam.px) * k; cam.py += (camGoal.py - cam.py) * k; cam.pz += (camGoal.pz - cam.pz) * k;
+    cam.tx += (camGoal.tx - cam.tx) * k; cam.ty += (camGoal.ty - cam.ty) * k; cam.tz += (camGoal.tz - cam.tz) * k;
+    cam.fov += (camGoal.fov - cam.fov) * k;
+  }
   applyCameraNow();
 }
 function applyCameraNow() {

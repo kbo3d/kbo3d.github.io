@@ -2729,20 +2729,21 @@ body.pitch-ctrl .dock-hint { font-size: 9.5px; line-height: 1.25; opacity: 0.8; 
 .gauge-labels .gl-mid { color: #ffe066; }
 
 /* 투구 직후 결과 배지 — 구속 + 구종 + 판정 태그
-   66차: 중앙 큰 팝업 → 도크 바로 위 오른쪽 구석의 슬림 1줄 칩(최대 1.1초, 다음 투구가 시작되면 0ms 즉시 숨김) */
+   66차: 중앙 큰 팝업 → 도크 바로 위 오른쪽 구석의 슬림 1줄 칩
+   71차: 구속 가독성 상향(13px · 숫자 15px 볼드 · 반투명 다크 배지 rgba(6,19,32,.82) + 얇은 테두리) · 표시 2.4초 · 타격/파울 중에도 직전 구속 유지(다음 투구 비행 시작 시 숨김) */
 .pitch-result {
   position: absolute; right: 8px; left: auto; bottom: var(--pitch-result-bottom, 178px); z-index: 19; pointer-events: none;
   transform: translate(10px, 4px) scale(.96); opacity: 0;
-  padding: 3px 9px; border-radius: 999px; max-width: 74vw;
-  background: rgba(4,12,22,.84); border: 1px solid rgba(255,255,255,.22);
+  padding: 4px 10px; border-radius: 999px; max-width: 74vw;
+  background: rgba(6,19,32,.82); border: 1px solid rgba(255,255,255,.28);
   box-shadow: 0 4px 12px rgba(0,0,0,.45);
   font-family: "Pretendard", -apple-system, BlinkMacSystemFont, "Malgun Gothic", sans-serif;
-  font-size: 10.5px; font-weight: 800; color: #eaf4ff; white-space: nowrap;
+  font-size: 13px; font-weight: 800; color: #eaf4ff; white-space: nowrap;
   overflow: hidden; text-overflow: ellipsis;
   transition: opacity .12s ease, transform .12s ease;
 }
 .pitch-result.show { opacity: .95; transform: none; }
-.pitch-result b { font-family: "Barlow Condensed", monospace; font-size: 13px; font-weight: 800; color: #ffe066; margin-right: 1px; }
+.pitch-result b { font-family: "Barlow Condensed", monospace; font-size: 15px; font-weight: 800; color: #ffe066; margin-right: 1px; }
 .pitch-result em {
   font-style: normal; font-weight: 900; margin-left: 4px; padding: 0 5px; border-radius: 999px;
   font-size: 9.5px; background: rgba(255,255,255,.09); color: #eaf4ff; border: 1px solid rgba(255,255,255,.18);
@@ -2766,9 +2767,9 @@ body.pitch-ctrl .dock-hint { font-size: 9.5px; line-height: 1.25; opacity: 0.8; 
   .gauge-head { font-size: 8.5px; }
   .gauge-track { height: 19px; border-radius: 10px; }
   .gauge-labels { font-size: 8.5px; }
-  .pitch-result { font-size: 10.5px; padding: 3px 9px; }
-  .pitch-result b { font-size: 13px; }
-  .pitch-result em { font-size: 9px; padding: 0 4px; margin-left: 4px; }
+  .pitch-result { font-size: 13px; padding: 4px 10px; }
+  .pitch-result b { font-size: 15px; }
+  .pitch-result em { font-size: 9.5px; padding: 0 5px; margin-left: 4px; }
 }
 @media (max-height: 480px) {
   #dock-pitch.gauge-on .pitch-grid { display: none; }

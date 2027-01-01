@@ -2,6 +2,7 @@
  * engine/present.js — 31차 연출 프레젠테이션 모듈
  *   1) 타석 등장·퇴장 연출(walkup): 투수 플레이 아웃/삼진 후 타자 고개 숙이고 더그아웃 퇴장 → 다음 타자 걸어 들어와 셋업 /
  *      타자 플레이(내 타석) 내 선수 걸어 들어와 셋업 + 하단 중계 바(#등번호 이름 · 타율 [· 홈런]). 클릭/탭/Space 즉시 스킵.
+ *      71차: RTTS 투수(isRttsP)도 투수 시점 연출 대상에 포함(pitch 모드와 같은 규칙).
  *   2) TV 중계 스타일 REPLAY: 홈런 · 다이빙 호수비 · 접전 세이프/아웃이면 1.6~2.2초 슬로우 리플레이.
  *      프레임 링 버퍼(약 2.3초 · 30Hz · 로컬 포즈 스냅샷)를 그대로 재생 — 새 3D 메시 0, 드로우콜 증가 0.
  *      좌상단 ● REPLAY 뱃지 + 스킵 버튼 / 클릭·탭·Space 즉시 스킵.
@@ -51,17 +52,20 @@ function walkupBegin(spec) {
   updateHUD();
   return spec;
 }
-// beginAtBat 끝에서 호출 — 투수/타자 모드에서 타석 등장(+직전 아웃이면 퇴장) 연출을 시작한다
+// 71차: 투수 시점(투수 모드 · RTTS 투수)인지 — 두 모드 모두 같은 투구 카메라/연출 규칙을 쓴다
+function walkupIsPitcher() { return S.mode === "pitch" || (typeof isRttsP === "function" && isRttsP()); }
+// beginAtBat 끝에서 호출 — 투수(모드·RTTS P)/타자 모드에서 타석 등장(+직전 아웃이면 퇴장) 연출을 시작한다
 function walkupOnAtBat() {
-  if (S.mode !== "pitch" && S.mode !== "bat") return false;
+  const pitcherMode = walkupIsPitcher();   // 71차: RTTS 투수(isRttsP)도 투수 시점 연출 대상에 포함
+  if (S.mode !== "pitch" && S.mode !== "bat" && !pitcherMode) return false;
   if (typeof hlSkip !== "undefined" && hlSkip && hlSkip.active) return false;
   // 34차: 같은 타석의 볼·스트라이크·파울 뒤에는 등장 연출을 다시 켜지 않는다 — 새 타석(0-0)일 때만
   if (S.balls !== 0 || S.strikes !== 0) return false;
   const team = battingTeam();
   const b = currentBatter();
   if (!b) return false;
-  const resume = S.phase;   // "aim"(pitch) 또는 "pre"(bat)
-  if (S.mode === "pitch" && S.prevBatterInfo && S.lastPlayOut) {
+  const resume = S.phase;   // "aim"(pitch·RTTS P) 또는 "pre"(bat)
+  if (pitcherMode && S.prevBatterInfo && S.lastPlayOut) {
     // 직전 타자 아웃/삼진 → 고개 숙이고 더그아웃으로 퇴장 → 다음 타자 등장
     const pb = S.prevBatterInfo;
     const pk = pb.teamKey || team;
@@ -72,7 +76,7 @@ function walkupOnAtBat() {
     return true;
   }
   S.prevBatterInfo = null; S.lastPlayOut = false;
-  walkupBegin(walkupSpec("in", { info: walkupInfoOfBatter(b), teamKey: team, mode: S.mode, resume: resume }));
+  walkupBegin(walkupSpec("in", { info: walkupInfoOfBatter(b), teamKey: team, mode: pitcherMode ? "pitch" : S.mode, resume: resume }));
   return true;
 }
 function walkupTick(dt) {
@@ -89,13 +93,13 @@ function walkupTick(dt) {
 function walkupFinish() {
   const w = S.walkup; if (!w) return;
   S.walkup = null; walkupBarHide();
-  if (S.phase === "walkup") S.phase = w.resume || (S.mode === "pitch" ? "aim" : "pre");
+  if (S.phase === "walkup") S.phase = w.resume || (walkupIsPitcher() ? "aim" : "pre");
   updateHUD();
 }
 function walkupSkip() {
   const w = S.walkup; if (!w) return false;
   S.walkup = null; walkupBarHide();
-  if (S.phase === "walkup") S.phase = w.resume || (S.mode === "pitch" ? "aim" : "pre");
+  if (S.phase === "walkup") S.phase = w.resume || (walkupIsPitcher() ? "aim" : "pre");
   updateHUD();
   return true;
 }
