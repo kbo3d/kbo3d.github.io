@@ -2442,3 +2442,35 @@ CSS 2건 (HTML/JS 어디에도 등장하지 않는 셀렉터): `.dock-top`(1줄)
 - **검증 (`tmp/task78/`)**: esprima 0(전 .js 27개 + index 인라인 2블록) · `scope_check` 미정의 참조 0 · pageerrors 0 · 실명 0건 · `new THREE.` 0줄 · 패치노트 v0.75 · index v0.75 · ARCHITECTURE 66장.
 - **스크린샷**: `tmp/task78/shots/after_no_bun_rear.png` — 투수 뒤통수 근접, 묶은 머리 덩어리 0.
 - **릴리스**: 커밋 + 태그 `v0.75-stable` · 백업 `/workspace/backups/baseball-3d_78th_stable` · 미러 `/workspace/tmp/kbo3d_deploy` → `kbo3d/kbo3d.github.io` · 라이브 3곳 HTTP 200 · `v0.75` · SHA-256 일치.
+
+## 67. 79차 — 투수 시점 타격 임팩트 홀드 0.24초 (v0.76)
+
+- **요청**: 사용자 "투수 시점에서 치는거 조금만 더 보여줘 치는게 안보여 아주 조금망" — 맞는 순간·팔로스루를 투수 시점에서 조금 더.
+- **범위**: `engine/objects-camera.js` · `engine/rtts-defense.js` · `data/patch-notes.js` · `index.html` · `ARCHITECTURE.md` 5파일 — 새 3D 메시·머티리얼·드로우콜 0(`new THREE.` 0줄) · 게임플레이(물리·판정·확률·공·포즈·스윙) 0-diff.
+- **원인 (`engine/objects-camera.js` `pitchCamGoal` · `computeCameraGoal`, `engine/rtts-defense.js` `rttsComputeCameraGoal`)**:
+  - `startBattedBall` 이 배트에 맞는 정확히 `play.t = 0.00` 에 `snapPlayCamera()` 를 걸고, `pitchCamGoal` 의 fast/slow 화각 펀치는 `S.phase === "pitch"` 일 때만 `S.pitchInfo` 를 읽어 **맞는 프레임에 pr 이 0 으로 떨어지며 화각·위치가 튀었다** — 포심 153km/h `fov 12.84°→11.69°(−1.16°) · py 4.93→4.40m(−0.53m)`, 슬라이더 137km/h `pz 40.07→42.00m(+1.93m) · fov −0.88°`.
+  - 이어서 추적 카메라는 `p.t >= 0.22` 부터 시작해 **스냅 없이 0.4초간 휘둘러 돌아갔다**(`play.t 0.25` 에서 카메라가 목표와 **42.1m** 떨어진 채 이동 중).
+  - RTTS 투수(`isRttsP`)는 인플레이가 되는 즉시 3인칭 수비 카메라로 목표가 바뀌어(예: `0.52, 2.9, 13.37 · fov 48.46°`) **홀드 구간 19프레임 내내 투수 시점이 아니었다**.
+- **수정**:
+  - `engine/objects-camera.js`: **`const PITCH_CONTACT_HOLD = 0.24;`**(약 14프레임) · **`pitchHoldNow()`** = (`S.mode === "pitch"` 또는 `isRttsP()`) && `S.phase === "play"` && `S.play` && `S.play.stage !== "caught"` && `S.play.t < 0.24`.
+  - `computeCameraGoal()` 은 **RTTS 분기보다 먼저** 홀드 상태를 읽어(`const pitchHold = pitchHoldNow(); if (_pitchHoldOn && !pitchHold) camSnapNext = true; _pitchHoldOn = pitchHold;`): ① 홀드 동안 `cat = "pitchmode"` + **`pitchCamGoal(1.0)`**(직전 투구 도달 시점 그대로) 로 마운드 투수 시점 유지, ② 홀드가 막 끝난 첫 프레임(`play.t >= 0.24`)에 **`camSnapNext = true`** 로 인플레이/파울/빠던 카메라에 **한 번에 스냅 컷**.
+  - `pitchCamGoal` 의 `info` 조회를 `S.phase === "pitch" || pitchHoldNow()` 로 넓혀 **홀드 중에도 직전 투구의 fast/slow 화각 펀치를 그대로 유지**(맞는 순간 튐 제거 — 포심 Δfov +0.29° · Δpy +0.14m 로 연속). 히트스톱(`hitStop`) 프레임은 `play.t` 가 멈추므로 같은 투수 시점을 유지한다.
+  - `engine/rtts-defense.js` `rttsComputeCameraGoal`: `pos === "P"` 분기를 `!inPlay || pitchHoldNow()` 로 넓히고 홀드 중 `pr = 1` 로 `pitchCamGoal(pr)` 유지 — 컷 스냅은 공용 홀드 종료 감지가 처리한다.
+- **실측 — `tmp/task79/probe79.py` before(v0.75) → after(v0.76) · 1024×640 · 실제 투구(AI 타자 강제 정타/파울) · 시드 7901~7910 · fov0 11.69°**:
+
+| 케이스 | before 맞는 프레임 목표 변화 | before 컷(play.t 0.25) | after 홀드 목표 | after 맞는 프레임 연속성 | after 홀드 | after 컷(play.t 0.25) |
+|---|---|---|---|---|---|---|
+| pitch 포심 153 정타 | fov 12.844→11.688 (−1.155°) · py 4.932→4.400 (−0.532) · pz 41.742→42.000 | cur 5.13, 29.12, 15.97° vs goal 42.13m (미스냅) · t 0.2333 에 이미 `track` | **0, 5.076, 41.700, 13.138°** | Δpy +0.143 · Δpz −0.042 · Δfov +0.295° | 19프레임 (히트스톱 4 + 15 = 실시간 0.317초) | `track` · cur==goal (0.000) |
+| pitch 슬라이더 137 정타 | pz 40.067→42.000 (+1.933) · fov 12.567→11.688 (−0.879°) | 미스냅 42.14m | **0, 4.174, 39.800, 12.688°** | Δpy −0.032 · Δpz −0.267 · Δfov +0.121° | 19프레임 (히트스톱 4) | `track` · 0.000 |
+| pitch 포심 154 배럴 | fov −1.166° · py −0.538 | 미스냅 42.27m | 0, 5.076, 41.700, 13.138° | Δpy +0.138 · Δpz −0.041 · Δfov +0.284° | 21프레임 (히트스톱 6) | `track` · 0.000 |
+| pitch 포심 파울 | fov −1.155° · py −0.532 | 미스냅 0.163m | 0, 5.076, 41.700, 13.138° | Δpy +0.143 · Δpz −0.042 · Δfov +0.295° | 16프레임 (히트스톱 1) | `foul` · 0.000 |
+| rttsP 포심 153 정타 | 목표가 곧바로 수비 카메라 (0.521, 2.900, 13.367, 48.458°) — 홀드 19프레임 전부 투수 시점 아님 | 미스냅 8.43m | **0, 5.112, 41.700, 12.613°** | Δpy +0.152 · Δpz −0.043 · Δfov +0.297° | 19프레임 (히트스톱 4) | (−4.413, 2.900, 20.562, 50.288°) · 0.000 |
+| rttsP 슬라이더 138 정타 | 목표 (−0.659, 2.900, 13.383, 49.251°) — 홀드 17프레임 전부 아님 | 미스냅 10.43m | 0, 4.196, 39.800, 12.163° | Δpy −0.028 · Δpz −0.254 · Δfov +0.115° | 17프레임 (히트스톱 2) | (−0.711, 4.122, 12.983, 50.793°) · 0.000 |
+| rttsP 포심 파울 | 목표 (−0.002, 2.900, 23.540, 49.707°) | 미스냅 10.68m | 0, 5.112, 41.700, 12.613° | Δpy +0.152 · Δpz −0.043 · Δfov +0.297° | 16프레임 (히트스톱 1) | (−1.680, 3.212, 23.364, 50.205°) · 0.000 |
+
+- **소크 — `tmp/task79/soak79.py` (실전 타석 21개: 투수 모드 15 + RTTS 투수 6, 6구종 교차)**: after — 모든 타석 홀드 **16~19프레임** · 컷 `play.t 0.25` · cur==goal(격차 0.00000) · 홀드 위반 0 · pageerrors 0. before — 투수 모드 15/15 컷 미스냅(42.0~42.3m) + 홀드 중 1프레임 `track`, RTTS 투수 6/6 홀드 19프레임 전부 투수 시점 아님.
+- **0-diff 회귀 — `tmp/task79/nodiff79.py` (before v0.75 = after v0.76)**: 투수 모드 비접촉 투구(루킹) 620프레임(카메라 포함) · 타자 모드 520프레임 · RTTS 유격수 땅볼 800프레임 · RTTS 중견수 뜬공 800프레임 — 상태·카메라 **차이 0행**. probe 10케이스 게임플레이 상태 0행 차이. `verify17_fly.py` 8시나리오 **0 FAIL**.
+- **스크린샷 — `tmp/task79/shots/`**: `after_contact_hold_010s.png`(play.t 0.10초 — 투수 시점 그대로에서 타자가 배트를 휘둘러 공을 날리는 순간 · 목표 0, 5.076, 41.700, 13.138°) · `after_contact_cut_030s.png`(play.t 0.30초 — 타구 추적 카메라 컷 직후) + RTTS 투수 `after_rttsP_hold_010s.png` · `after_rttsP_cut_030s.png`; 대조 before 4장 `tmp/task79/before/`.
+- **검증 (`tmp/task79/verify79.py` · probe79.py · analyze79.py · soak79.py · nodiff79.py · shots79.py)**: esprima 0(전 .js 27개 + index 인라인 2블록) · `scope_check` 미정의 참조 0 · pageerrors 0 · consoleErrors 0 · 실명 0건 · `new THREE.` 0줄 · 패치노트 v0.76 · index v0.76 · ARCHITECTURE 67장.
+- **보호**: 72차 고속 직구 FOV 펀치·미트 포구 킥 · 73차 투구 중 하얀 줄 제거(`S.phase !== "pitch"` · `b.trail.length > 10`) · 74차 `WALKUP_FAR ±9.2m` · 75차 커리어 투수 하이라이트 `S.hlPitch`·보직 SP/RP/CP · 76차 외야 플라이 아웃 즉시 마운드 컷(`posDist > 14 || cdot < 0.3` · `PITCH_CAM_SPD 1.8`) · 77차 `pitchAnchors`·`PITCH_Z0 42.0`·`PITCH_Z0_CY 4.4`·`PITCH_Z0_PUSH 2.2` · 78차 `hairBack.visible = false` — 전부 무변경.
+- **릴리스**: 커밋 + 태그 `v0.76-stable` · 백업 `/workspace/backups/baseball-3d_79th_stable` · 미러 `/workspace/tmp/kbo3d_deploy` → `kbo3d/kbo3d.github.io` · 라이브 3곳 HTTP 200 · `v0.76` · SHA-256 일치.

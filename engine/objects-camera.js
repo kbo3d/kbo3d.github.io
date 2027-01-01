@@ -223,6 +223,15 @@ function setCameraView(snap) {
   if (snap) { camSnapNext = true; }
 }
 function snapPlayCamera() { camSnapNext = true; }
+// ── 79차: 투수 시점 타격 임팩트 홀드 — 배트에 맞는 순간(S.play.t = 0)부터 0.24초(약 14프레임) 동안 마운드 투수 시점을 그대로 유지해
+//   맞는 순간·팔로스루를 보여 주고, 홀드가 끝나는 첫 프레임(t >= 0.24)에 인플레이/파울 추적 카메라로 한 번에 컷한다.
+//   (투수 모드 pitch · RTTS 투수 isRttsP 전용 — 타자 모드 bat · 야수 RTTS 는 무변경)
+const PITCH_CONTACT_HOLD = 0.24;
+let _pitchHoldOn = false;
+function pitchHoldNow() {
+  const pc = (S.mode === "pitch") || (typeof isRttsP === "function" && isRttsP());
+  return !!(pc && S.phase === "play" && S.play && S.play.stage !== "caught" && S.play.t < PITCH_CONTACT_HOLD);
+}
 // ── 22차: 투수 시점 카메라 — 마운드 뒤 센터에서 ABS 존을 담고, 투구가 날아가는 동안(pr 0→1) 가까워지며 존·궤적을 따라간다 (뷰포트 비율별 화각 보정)
 // ── 72차: 초망원(z0 45.6m · FOV 6.9°/8.4°)은 Z축 깊이 속도를 눌러 150km/h 포심이 슬라이더보다 느려 보였다 →
 //   카메라를 당기고 화각을 넓혀 앞뒤 원근감을 살리고, 고속 직구(포심·투심 142km/h+)는 비행 중 화각을 가속해 넓히는 FOV 펀치
@@ -281,7 +290,7 @@ function pitchCamGoal(pr) {
   // 기준 화각 fov0: 기준 카메라(z0, 4.4m)에서 (배트 끝 → 발끝) 각도차가 두 앵커 px 차이에 그대로 앉도록 역산
   const u0 = (Math.atan2(PITCH_BATTOP_Y - PITCH_Z0_CY, PITCH_Z0 - PITCH_BATTOP_Z) - Math.atan2(PITCH_FEET_Y - PITCH_Z0_CY, PITCH_Z0 - MOUND_Z)) / (ndcTop - ndcFeet);
   const fov0 = (isFinite(u0) && u0 > 0.05) ? clamp(2 * Math.atan(u0) * 180 / Math.PI, 6, 24) : (isPort ? 10.9 : 9.15);
-  const info = (typeof S !== "undefined" && S.phase === "pitch") ? S.pitchInfo : null;
+  const info = (typeof S !== "undefined" && (S.phase === "pitch" || pitchHoldNow())) ? S.pitchInfo : null;   // 79차: 홀드 중에도 직전 투구의 fast/slow 화각 펀치를 그대로 이어 간다
   const fast = !!(info && (info.key === "four" || info.key === "two") && (info.kmh || 0) >= PITCH_FAST_KMH);
   const camZ = fast ? lerp(PITCH_Z0, PITCH_Z0 - 0.3, pr) : lerp(PITCH_Z0, PITCH_Z0 - PITCH_Z0_PUSH, pr);
   const fov = fast ? lerp(fov0, fov0 + (isPort ? PITCH_FAST_FOV_D_PORT : PITCH_FAST_FOV_D), Math.pow(pr, 1.5)) : lerp(fov0, fov0 + PITCH_SLOW_FOV_D, pr);
@@ -353,6 +362,11 @@ function computeCameraGoal() {
     if (r.kind !== "hr") camGoal.fov = r.fov;
     return;
   }
+  // 79차: 투수 시점 타격 임팩트 홀드 — 홀드가 막 끝난 첫 프레임(t >= 0.24)에 추적 카메라로 깔끔하게 컷
+  //   (RTTS 분기로 일찍 빠지는 rttsP 도 여기서 함께 처리)
+  const pitchHold = pitchHoldNow();
+  if (_pitchHoldOn && !pitchHold) camSnapNext = true;
+  _pitchHoldOn = pitchHold;
   if (S.mode === "rtts") {
     camCat = "rtts";
     rttsComputeCameraGoal();
@@ -364,7 +378,11 @@ function computeCameraGoal() {
   // 파울 타구 카메라: 포구되지 않은 파울 타구가 날아가는 동안 + 파울 콜(dead) 구간에 공 자체를 따라간다
   const foulCam = !!(p && p.kind === "hit" && !p.caught && (p.foulContact || p.foul) && (S.phase === "play" || S.phase === "dead"));
   let cat = "";
-  if (inPlay && (p.willHR || p.hr) && p.batFlip && p.batFlipT < 1.55 && p.t >= 0.22) {
+  if (pitchHold) {
+    // 79차: 투수 시점 타격 임팩트 홀드 — 맞는 순간부터 0.24초까지 마운드 투수 시점 그대로(임팩트·팔로스루 노출)
+    cat = "pitchmode";
+    pitchCamGoal(1.0);
+  } else if (inPlay && (p.willHR || p.hr) && p.batFlip && p.batFlipT < 1.55 && p.t >= 0.22) {
     // ── home-run bat-flip cut (after the 0.22s contact hold): low, tight, 1.55s ──
     cat = "hrflip";
     const bw = batterWalk(p.batFlipT) || { x: 0, z: 0 };

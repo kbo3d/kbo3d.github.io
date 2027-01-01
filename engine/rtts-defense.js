@@ -1771,9 +1771,10 @@ function rttsComputeCameraGoal() {
   const b = S.ball, p = S.play, pos = S.rttsPos;
   const ent = rttsEntity() || { x: 0, z: 0, yaw: 0 };
   const inPlay = S.phase === "play" && p && p.kind === "hit" && !p.ended;
-  if (pos === "P" && !inPlay) {
+  if (pos === "P" && (!inPlay || pitchHoldNow())) {
     // 22차: 투수 시점 카메라 공용 함수(화면 42%에 ABS 존 · 투구 중 부드러운 푸시인)
-    const pr = (S.phase === "pitch" && S.pitchInfo) ? clamp((MOUND_Z - b.z) / (MOUND_Z - PLATE_Z), 0, 1) : 0;
+    // 79차: 타격 임팩트 홀드(pitchHoldNow) 동안은 맞는 순간·팔로스루를 투수 시점 그대로 보여 준다 (pr=1 — 투구 도달 시점 화각 유지)
+    const pr = (S.phase === "pitch" && S.pitchInfo) ? clamp((MOUND_Z - b.z) / (MOUND_Z - PLATE_Z), 0, 1) : (pitchHoldNow() ? 1 : 0);
     pitchCamGoal(pr);
     return;
   }
