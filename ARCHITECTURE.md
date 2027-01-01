@@ -2403,3 +2403,32 @@ CSS 2건 (HTML/JS 어디에도 등장하지 않는 셀렉터): `.dock-top`(1줄)
 - **검증 (`tmp/task76/verify76.py` · probe76.py · shots76.py · verify17_fly.py)**: esprima 0(전 .js 27개 + index 인라인 2블록) · `scope_check` 미정의 참조 0 · `verify17_fly.py` 0 FAIL · pageerrors 0 · consoleErrors 0 · 실명 0건 · `new THREE.` 0줄 · 패치노트 v0.73 · index v0.73 · ARCHITECTURE 64장.
 - **보호**: 72차 `pitchCamGoal` `z0 35.0m`·FOV 9.15°~10.6°·고속 직구 FOV 펀치·미트 포구 킥 · 73차 투구 중 하얀 줄 제거(`S.phase !== "pitch"` · `b.trail.length > 10`) · 74차 `WALKUP_FAR ±9.2m` 화면 밖 출입 · 75차 커리어 투수 하이라이트 `S.hlPitch`·보직 SP/RP/CP — 전부 무변경.
 - **릴리스**: 커밋 + 태그 `v0.73-stable` · 백업 `/workspace/backups/baseball-3d_76th_stable` · 미러 `/workspace/tmp/kbo3d_deploy` → `kbo3d/kbo3d.github.io` · 라이브 3곳 HTTP 200 · `v0.73` · SHA-256 일치.
+
+## 65. 77차 — 모자 후두부 머리카락 관통 제거 + 투수 시점 전신 프레이밍 (v0.74)
+
+- **요청**: 사용자 "투수 후두부에 머리카락 모자 뚫고 나온거 고쳐줘" · "그리고 투수 시점에서 투수 몸 전체가 나오게 해야해" — 두 수정을 한 차수(v0.74)로 묶었다.
+- **범위**: `engine/rigs.js` · `engine/objects-camera.js` · `data/patch-notes.js` · `index.html` · `ARCHITECTURE.md` 5파일 — 새 3D 메시·머티리얼·드로우콜 0(`new THREE.` 0줄) · 게임플레이(물리·판정·확률·공·포즈) 0-diff.
+- **① 후두부 머리카락 관통 (`engine/rigs.js` `makeRig`)**:
+  - 원인: `hair` 구체 `scale(0.090, 0.082, 0.090)` · `pos(0, 0.034, -0.026)` → 뒤쪽 z=-0.116, 모자 `dome` `scale(0.094, 0.076, 0.098)` · `pos(0, 0.050, -0.010)` → 뒤쪽 z=-0.108 → hair 가 dome 뒤통수를 8mm 뚫고 나왔다. 헬멧만 `hair.visible=false` 이고 캡 착용 리그(투수·포수·심판·야수 7·주자 4 = 14리그)는 hair 가 그대로 켜져 있었다.
+  - 수정: `hair.scale.set(0.090, 0.082, 0.078)` · `hair.position.set(0, 0.034, -0.024)` — 뒤쪽 z=-0.102 로 dome 안쪽 6mm. x/y 반지름 · `hairBack` · 헬멧 · dome 은 무변경(옆·아래 머리 실루엣과 목선 마감 유지).
+  - 실측 `tmp/task77/geom77.py` (hair 정점 221개 vs dome 타원체): before 관통 정점 **8개 · 최대 5.15mm 돌출 · 뒤 간격 −8mm** → after **0개 · 최대 −3.71mm · 뒤 간격 +6mm** — 캡 착용 전 리그 동일.
+- **② 투수 시점 전신 프레이밍 (`engine/objects-camera.js` `pitchCamGoal` · `pitchAnchors`)**:
+  - 원인: `fov0 9.15°(세로 10.9°)` · `z0 35.0m` · `wantB = 1.95 + 0.12·halfAtPit` 로 투수 머리(y≈1.95m)를 화면 아래 56%에 앉힘 → 허리 아래가 하단 투수 도크(`#dock-pitch`) 아래로. before 발끝 px vs 도크 top: 1024×640 **767.4 vs 485.1** · 1280×720 887.7 vs 543.1 · 844×390 480.9 vs 237.1 · 390×844 949.1 vs 667.1 · RTTS P 1024×640 789.1 vs 516.1.
+  - 수정: 상단 앵커 = 타자 배트 끝(`y=1.654m, z=0.26m`) → `--callout-top + 22px`, 하단 앵커 = 투수 발끝(마운드 `y=0.265m`) → `dockTop − max(12px, 3%H)`. 기준 카메라 `PITCH_Z0 42.0m` · `PITCH_Z0_CY 4.4m` 에서 두 앵커 px 에 맞도록 **fov0 역산**(1024×640 11.69° · 1280×720 11.29° · 390×844 10.13° · 844×390 15.29° · RTTS P 11.69°) 후 매 프레임 (배트 끝→발끝) 각도차 = `u·(ndcTop − ndcFeet)` 이 되는 **cy 뉴턴 5회** + **lookY 역산**. 앵커는 뷰포트·모드별 1회 캐시(도크가 실제 보일 때만)하고 잡히는 프레임에 `camSnapNext` 스냅. `PITCH_Z0_PUSH 2.2m`(72차 4.9 → 2.2 — 전신 프레임 유지용 변화구 다가감).
+  - 72차 유지: fast 화각 **fov0→fov0+1.45°(세로 +1.6°)** @ `pr^1.5` · camZ `z0→z0−0.3m`; slow **fov0→fov0+1.0°**; 미트 포구 킥(`ENG.fovKick` + `S.shake 1.8`)·`PITCH_FAST_KMH 142` 무변경.
+- **실측 — `tmp/task77/probe77.py` after(v0.74) · 투수 발끝~모자 끝 vs 도크 top**:
+
+| 화면 | fov0 | 투수 상단~발끝 px | 도크 top (여유) | 존 px | 모자 끝 ↔ 존 아래 | 타자 배트 끝 |
+|---|---|---|---|---|---|---|
+| 1024×640 | 11.69° | 235.6~470.8 | 485.1 (**14.3px 위**) | 154.2~213.8 | 21.8px | 124.8 (콜아웃 121.8 아래) |
+| 1280×720 | 11.29° | 253.4~527.2 | 543.1 (**15.9px 위**) | 158.5~227.9 | 25.5px | 124.2 |
+| 390×844 세로 | 10.13° | 291.0~649.3 | 667.1 (**17.8px 위**) | 166.9~257.7 | 33.3px | 122.1 |
+| 844×390 가로 | 15.29° | 118.0~227.3 | 237.1 (**9.8px 위**) | 80.0~107.8 | 10.2px | 66.3 |
+| RTTS P 1024×640 | 11.69° | 266.7~501.9 | 516.1 (**14.2px 위**) | 185.2~244.8 | 21.9px | 155.9 (RTTS 바 아래) |
+
+- **비행 중(고속 직구 152km/h, 1024×640)**: pr 0.47 fov 11.86° — 발끝 470.0px 고정 · 모자 끝 279.3 vs 존 아래 212.6(66.7px) → pr 0.93 fov 12.39° — 발끝 468.5px · 간격 73.0px.
+- **0-diff 회귀 — `tmp/task77/nodiff77.py` · `verify17_fly.py`**: before(v0.73 `d2c6ce1`) 대비 투수 모드 실제 투구 1구 700프레임 · 강제 플라이 타구 800프레임 · 타격 모드 500프레임 전 필드 **차이 0행**; `verify17_fly.py` 8시나리오 before=after 동일 · **0 FAIL**.
+- **스크린샷 — `tmp/task77/shots/`**: `after_pitcher_game.png`(1024×640 — 투수 발끝~모자 끝 전신이 도크 위 · 존·타자·포수 위쪽에 그대로) · `after_pitcher_1280.png` · `after_pitcher_390.png` · `after_pitcher_844.png` · `after_pitcher_rtts.png` · `after_pitcher_flight.png` + 후두부 `after_pitcher_rear_closeup.png` · `after_pitcher_side.png` · `after_pitcher_rear_high.png`.
+- **검증 (`tmp/task77/verify77.py` · probe77.py · geom77.py · shots77.py · nodiff77.py)**: esprima 0(전 .js 27개 + index 인라인 2블록) · `scope_check` 미정의 참조 0 · `verify17_fly.py` 0 FAIL · pageerrors 0 · consoleErrors 0 · 실명 0건 · `new THREE.` 0줄 · 패치노트 v0.74 · index v0.74 · ARCHITECTURE 65장.
+- **보호**: 72차 `pitchCamGoal` 펀치 폭·미트 포구 킥 · 73차 투구 중 하얀 줄 제거(`S.phase !== "pitch"` · `b.trail.length > 10`) · 74차 `WALKUP_FAR ±9.2m` 화면 밖 출입 · 75차 커리어 투수 하이라이트 `S.hlPitch`·보직 SP/RP/CP · 76차 외야 플라이 아웃 즉시 마운드 컷(`posDist > 14 || cdot < 0.3` · `PITCH_CAM_SPD 1.8`) — 전부 무변경.
+- **릴리스**: 커밋 + 태그 `v0.74-stable` · 백업 `/workspace/backups/baseball-3d_77th_stable` · 미러 `/workspace/tmp/kbo3d_deploy` → `kbo3d/kbo3d.github.io` · 라이브 3곳 HTTP 200 · `v0.74` · SHA-256 일치.

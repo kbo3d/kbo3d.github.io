@@ -223,37 +223,81 @@ function setCameraView(snap) {
   if (snap) { camSnapNext = true; }
 }
 function snapPlayCamera() { camSnapNext = true; }
-// ── 22차: 투수 시점 카메라 — 마운드 뒤 센터에서 ABS 존을 화면 42% 높이에 크게 담고,
-//   투구가 날아가는 동안(pr 0→1) 부드럽게 가까워지며 존·궤적을 따라간다 (뷰포트 비율별 화각 보정)
-// ── 72차: 초망원(z0 45.6m · FOV 6.9°/8.4°)은 Z축 깊이 속도를 눌러 150km/h 포심이 슬라이더보다 느려 보였다.
-//   카메라를 마운드 뒤 35m 로 10.6m 당기고 화각을 넓혀(9.15°/10.9°) — 홈플레이트 평면에서 보이는 세로 범위(존·타자·포수 미트 크기)는
-//   기존과 같은 5.5m(세로 6.7m)로 두고 앞뒤 원근감만 끌어올린다.
-//   고속 직구(포심·투심 142km/h+)는 비행 중 카메라가 뒤로 버틴 채 화각을 가속해 넓히는 FOV 펀치 — 공의 겉보기 지름이 미트까지
-//   2배 이상 급감해 총알처럼 꽂힌다(반대로 화각을 좁히는 줌인은 공을 커 보이게 해 체감 속도를 깎는다 — 그래서 줌인 펀치는 포구 순간으로 옮겼다).
-//   변화구는 기존 부드러운 추적(가까워지며 살짝 넓어짐)을 그대로 유지한다.
-const PITCH_FAST_KMH = 142;   // 72차: 총알 체감 직구 하한(포심·투심)
-const PITCH_FAST_FOV1 = 10.6;  // 72차: 고속 직구 미트 도달 시 화각(가로) — 시작 9.15° → 10.6° FOV 펀치
-const PITCH_FAST_FOV1_PORT = 12.5;
+// ── 22차: 투수 시점 카메라 — 마운드 뒤 센터에서 ABS 존을 담고, 투구가 날아가는 동안(pr 0→1) 가까워지며 존·궤적을 따라간다 (뷰포트 비율별 화각 보정)
+// ── 72차: 초망원(z0 45.6m · FOV 6.9°/8.4°)은 Z축 깊이 속도를 눌러 150km/h 포심이 슬라이더보다 느려 보였다 →
+//   카메라를 당기고 화각을 넓혀 앞뒤 원근감을 살리고, 고속 직구(포심·투심 142km/h+)는 비행 중 화각을 가속해 넓히는 FOV 펀치
+//   (공의 겉보기 지름이 미트까지 2배 이상 급감)를 준다. 변화구는 가까워지며 화각이 살짝 넓어진다.
+// ── 77차: 투수 전신 프레이밍 — 기존엔 투수 머리(y≈1.95m)를 화면 56%에 앉혀(마운드 뒤 35m) 허리 아래가 하단 투수 도크에 가렸다.
+//   이제 화면 상단 앵커(타자 배트 끝, 콜아웃 바로 아래)와 하단 앵커(투수 발끝, 도크 바로 위)를 px 로 고정하고,
+//   화각(fov0)은 기준 카메라(z0 42m · 높이 4.4m)에서 두 앵커 px 에 맞도록 역산, 매 프레임 카메라 높이(cy)와 시선(lookY)을
+//   (배트 끝 → 발끝) 각도차 = u·(ndcTop − ndcFeet) 으로 푼다 — 전 해상도에서 투수 발끝~모자 끝이 도크 위에 온전히 들어오고
+//   그 위로 스트라이크존·타자·포수가 가려지지 않는다. FOV 펀치/변화구 화각 폭(가로 1.45°/1.0° · 세로 1.6°)은 72차 그대로다.
+const PITCH_FAST_KMH = 142;        // 72차: 총알 체감 직구 하한(포심·투심)
+const PITCH_FAST_FOV_D = 1.45;      // 72차 펀치 폭(9.15→10.6) 그대로 — 고속 직구 미트 도달 시 화각 = fov0 + 1.45
+const PITCH_FAST_FOV_D_PORT = 1.6;  // 72차 세로 펀치 폭(10.9→12.5) 그대로
+const PITCH_SLOW_FOV_D = 1.0;       // 72차 변화구 화각 확장 폭(9.15→10.15) 그대로
+const PITCH_Z0 = 42.0;              // 77차: 마운드 뒤 카메라 거리 (72차 35.0 → 42.0)
+const PITCH_Z0_CY = 4.4;            // 77차: 기준 카메라 높이 — fov0 를 화면 앵커에 맞춰 역산
+const PITCH_Z0_PUSH = 2.2;          // 77차: 변화구 비행 중 다가가는 거리 (72차 4.9 → 2.2, 전신 프레이밍 유지)
+const PITCH_FEET_Y = 0.265;         // 마운드 위 투수 발끝 높이 (syncPitcher gy)
+const PITCH_BATTOP_Y = 1.654, PITCH_BATTOP_Z = 0.26;   // 타자 배트 끝(타석) — 상단 앵커 월드점
+let _pitchAnchor = { key: "", top: 0, feet: 0 };
+let _pitchCy = PITCH_Z0_CY;
+function pitchAnchors() {
+  // 화면 앵커 px — top: 상단 HUD 아래 콜아웃(1줄) 바로 밑, feet: 투수 도크 top − 여백. 뷰포트·모드별 1회 실측 후 캐시
+  const hh = (typeof H === "number" && H) ? H : 640;
+  const asp = (typeof W === "number" && W && H) ? (W / Math.max(1, H)) : 1.6;
+  const key = (typeof W === "number" ? W : 0) + "x" + hh + ((typeof S !== "undefined" && S.mode === "rtts") ? "r" : "p");
+  if (_pitchAnchor.key === key) return _pitchAnchor;
+  const margin = Math.max(12, hh * 0.03);
+  let top = 0, dock = 0, dockShown = false;
+  try {
+    dockShown = (typeof ui !== "undefined" && ui.dockPitch && ui.dockPitch.classList) ? !ui.dockPitch.classList.contains("hidden") : false;
+    if (dockShown) {
+      const cs = getComputedStyle(document.documentElement);
+      const ct = parseFloat(cs.getPropertyValue("--callout-top"));      // 상단 HUD 하단 + 6px
+      const mb = parseFloat(cs.getPropertyValue("--metrics-bottom"));   // 화면 맨 아래 → 보이는 투수 도크 top + 6px
+      if (isFinite(ct) && ct > 0) top = ct + 22;
+      if (isFinite(mb) && mb > 0 && mb < hh) dock = hh - mb + 6;
+    }
+  } catch (e) {}
+  // 시작 직후(HUD 실측 전 8px 기본값 등)의 값은 캐시하지 않고, 실제 투수 도크가 보이며 값이 정상 범위일 때만 고정한다
+  if (dockShown && top > hh * 0.04 && top < hh * 0.35 && dock > top + hh * 0.25 && dock < hh * 0.95) {
+    _pitchAnchor = { key: key, top: top, feet: dock - margin };
+    camSnapNext = true;   // 앵커가 처음 잡힌 프레임에 새 구도로 바로 스냅(시작 직후 1~2초 글라이드 방지)
+    return _pitchAnchor;
+  }
+  const fbTop = hh <= 500 ? 68 : (asp < 0.8 ? Math.round(hh * 0.15) : 128);
+  const fbFeet = hh <= 500 ? 225 : (asp < 0.8 ? Math.round(hh * 0.76) : Math.round(hh * 0.727));
+  return { key: "", top: top > 0 ? top : fbTop, feet: dock > top + hh * 0.25 ? dock - margin : fbFeet };
+}
 function pitchCamGoal(pr) {
   pr = clamp(pr || 0, 0, 1);
   const aspect = (typeof W === "number" && W && H) ? (W / Math.max(1, H)) : 1.6;
   const isPort = aspect < 0.8;
-  const fov0 = isPort ? 10.9 : 9.15, fov1 = isPort ? 12.0 : 10.15;
-  const z0 = 35.0, z1 = isPort ? 30.9 : 30.1;
+  const hh = (typeof H === "number" && H) ? H : 640;
+  const an = pitchAnchors();
+  const ndcTop = 1 - 2 * an.top / hh, ndcFeet = 1 - 2 * an.feet / hh;
+  // 기준 화각 fov0: 기준 카메라(z0, 4.4m)에서 (배트 끝 → 발끝) 각도차가 두 앵커 px 차이에 그대로 앉도록 역산
+  const u0 = (Math.atan2(PITCH_BATTOP_Y - PITCH_Z0_CY, PITCH_Z0 - PITCH_BATTOP_Z) - Math.atan2(PITCH_FEET_Y - PITCH_Z0_CY, PITCH_Z0 - MOUND_Z)) / (ndcTop - ndcFeet);
+  const fov0 = (isFinite(u0) && u0 > 0.05) ? clamp(2 * Math.atan(u0) * 180 / Math.PI, 6, 24) : (isPort ? 10.9 : 9.15);
   const info = (typeof S !== "undefined" && S.phase === "pitch") ? S.pitchInfo : null;
   const fast = !!(info && (info.key === "four" || info.key === "two") && (info.kmh || 0) >= PITCH_FAST_KMH);
-  const camZ = fast ? lerp(z0, 34.7, pr) : lerp(z0, z1, pr);
-  const fov = fast ? lerp(fov0, isPort ? PITCH_FAST_FOV1_PORT : PITCH_FAST_FOV1, Math.pow(pr, 1.5)) : lerp(fov0, fov1, pr);
-  // 존 중앙(y=0.90m)이 화면 42% 높이(짧은 가로 화면은 하단 도크 대비 39%)에 오도록 시선 목표 높이를 계산
-  const yC = (typeof H === "number" && H <= 500 && aspect >= 0.8) ? 0.39 : 0.42;
-  const visH = 2 * Math.abs(camZ - PLATE_Z) * Math.tan(fov * Math.PI / 360);
-  const lookY = 0.90 + (yC - 0.50) * visH;
-  // 카메라 높이: 투수 머리(y≈1.95)가 존 아래(화면 56%)에 오도록 fov·거리에서 역산
-  const halfAtPit = Math.max(0.2, (camZ - MOUND_Z) * Math.tan(fov * Math.PI / 360));
-  const wantB = 1.95 + 0.12 * halfAtPit;
-  const dPlate = camZ - PLATE_Z, dPit = camZ - MOUND_Z;
-  let cy = (lookY * dPit - wantB * dPlate) / (dPit - dPlate);
-  cy = clamp(cy, 2.2, 6.4);   // 72차: 카메라가 마운드에 가까워진 만큼 높이 하한 3.2 → 2.2 (공식이 주는 3.1~3.8m 를 그대로 쓰도록)
+  const camZ = fast ? lerp(PITCH_Z0, PITCH_Z0 - 0.3, pr) : lerp(PITCH_Z0, PITCH_Z0 - PITCH_Z0_PUSH, pr);
+  const fov = fast ? lerp(fov0, fov0 + (isPort ? PITCH_FAST_FOV_D_PORT : PITCH_FAST_FOV_D), Math.pow(pr, 1.5)) : lerp(fov0, fov0 + PITCH_SLOW_FOV_D, pr);
+  // 카메라 높이 cy: (배트 끝 고도 − 발끝 고도) 각도차가 u·(ndcTop − ndcFeet) 가 되는 높이 — cy 에 단조 증가 → 뉴턴 5회
+  const dT = camZ - PITCH_BATTOP_Z, dP = camZ - MOUND_Z, u = Math.tan(fov * Math.PI / 360);
+  const target = u * (ndcTop - ndcFeet);
+  let cy = _pitchCy;
+  for (let i = 0; i < 5; i++) {
+    const dtY = PITCH_BATTOP_Y - cy, dpY = PITCH_FEET_Y - cy;
+    const g = Math.atan2(dtY, dT) - Math.atan2(dpY, dP) - target;
+    const dg = -dT / (dT * dT + dtY * dtY) + dP / (dP * dP + dpY * dpY);
+    if (!isFinite(dg) || Math.abs(dg) < 1e-9) break;
+    cy = clamp(cy - g / dg, 2.2, 6.4);
+  }
+  _pitchCy = cy;
+  const lookY = cy + (camZ - PLATE_Z) * Math.tan(Math.atan2(PITCH_BATTOP_Y - cy, dT) - u * ndcTop);
   camGoal.px = 0; camGoal.py = cy; camGoal.pz = camZ;
   camGoal.tx = 0.0; camGoal.ty = lookY; camGoal.tz = PLATE_Z;
   camGoal.fov = fov;

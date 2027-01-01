@@ -384,7 +384,9 @@ function makeRig(team, opts) {
   const socketR = addMesh(SHG.sphereLo, skinShade, headGroup); socketR.scale.set(0.016, 0.007, 0.007); socketR.position.set(0.030, 0.016, 0.079);
   const browRidge = addMesh(SHG.sphereLo, skinMat, headGroup); browRidge.scale.set(0.056, 0.009, 0.013); browRidge.position.set(0, 0.031, 0.080);
   const mouth = addMesh(SHG.box, skinShade, headGroup); mouth.scale.set(0.024, 0.0035, 0.005); mouth.position.set(0, -0.056, 0.0795);
-  const hair = addMesh(SHG.sphere, hairMat, headGroup); hair.scale.set(0.090, 0.082, 0.090); hair.position.set(0, 0.034, -0.026);
+  // 77차: 모자(캡) 뒤통수 관통 제거 — hair 구체 뒤쪽(z=-0.116)이 dome 뒤쪽(z=-0.108)을 8mm 뚫고 나왔다.
+  //   z 반지름 0.090→0.078 · 중심 z -0.026→-0.024 로 줄여 뒤통수를 dome 안쪽(z=-0.102, dome rim -0.106)에 맞춘다. (옆·아래 머리카락 실루엣·헬멧은 그대로)
+  const hair = addMesh(SHG.sphere, hairMat, headGroup); hair.scale.set(0.090, 0.082, 0.078); hair.position.set(0, 0.034, -0.024);
   const hairBack = addMesh(SHG.sphereLo, hairMat, headGroup); hairBack.scale.set(0.064, 0.030, 0.034); hairBack.position.set(0, -0.024, -0.068);
   // soft visor shadow band over the eyes
   const visorShade = addMesh(SHG.sphereLo, visorShadeMat, headGroup); visorShade.scale.set(0.070, 0.015, 0.030); visorShade.position.set(0, 0.029, 0.070);
