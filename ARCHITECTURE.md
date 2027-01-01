@@ -2174,3 +2174,23 @@ CSS 2건 (HTML/JS 어디에도 등장하지 않는 셀렉터): `.dock-top`(1줄)
   - `verify17_fly.py` 0 FAIL · esprima 0 · pageerrors 0 · consoleErrors 0 · 실명 0건 · `new THREE.` 0줄.
 - **보호**: 66차 말풍선 제거(`engine/scene-sync.js` 무변경) · 46~47차 AI 제구/타격/볼넷 · 65차 비포스/포스 · 55차 ABS 원 · 54차 체력/불펜 · 고교 mov 0.50 · brk 0.82.
 - **릴리스**: 커밋 + 태그 `v0.64-stable` · 백업 `/workspace/backups/baseball-3d_67th_stable` · 미러 `/workspace/tmp/kbo3d_deploy` → `kbo3d/kbo3d.github.io` · 라이브 3곳 HTTP 200 · SHA-256 일치.
+
+## 56. 68차 — 커리어 성장·노화 곡선: KBO 2년차 벌크업(1회) + 30세+ 에이징 커브 (v0.65)
+
+- **요청**: 사용자 "ㅇㅇ 늙으면 내려가게 해줘" · "능력치 전체적으로 냐려가게 해주고 그 고교 졸업하고 KBO한 2년차 지나면 근육 붙을 때 되니까 스텟 좀 그때 많이 올라가는 걸로 하자".
+- **범위**: `ui/career-core.js` (상수 `CAREER_BULK_BONUS` · `CAREER_AGE_PHYSICAL` · `careerAgingRule` · `careerGrowthFlat` · `careerAgeCurveApply`, `careerCompleteSeasonBlock` 결산 훅, `newCareer`/`careerSanitize` 마이그레이션, `showCareerResult` 안내문·보너스 문구), `data/patch-notes.js`, `index.html`, `ARCHITECTURE.md`. `new THREE.` 0줄 · `engine/*`·`ui/career-hub.js`·`ui/title-ui.js`·`ui/hud-comm.js`·`assets/styles.css` 무변경.
+- **① KBO 2년차 벌크업 (딱 1회)** — `c.league === "kbo" && c.bulkedUp !== true && (careerKboSeasons(c) + 1) === 2` 인 결산에서 발동. 나이 기준으로는 고교 3년(17→19세)을 마치고 KBO 1년차 20세 → **KBO 2년차 21세 결산**. 야수 `{ pow +5, arm +4, spd +3, con +3, fld +3, eye +2 }` · 투수 `{ vel +5, sta +5, brk +3, ctl +2 }`. `c.bulkedUp = true` 저장으로 중복 0. 등급 성장에 **합산**되어 시즌 growth 델타가 됩니다(A등급 파워 50 → 59 = +9).
+- **② 에이징 커브 (30세부터 매 시즌)** — 나이는 시즌을 뛴 나이 `careerAge(c)`(연차 증가 전).
+  - `careerAgingRule(age)`: 17~29 `null` · 30~32 `{tier:"30-32", phys:1, other:1}` · 33~35 `{tier:"33-35", phys:2, other:1}` · 36+ `{tier:"36+", phys:3, other:2}`.
+  - 피지컬(`CAREER_AGE_PHYSICAL`): 투수 `vel·sta` / 야수 `pow·spd·arm`.
+  - 하한 `CAREER_STAT_MIN = 30` 클램프(하한에서 델타 0), 같은 연차 중복 결산은 `c.ageCurveYear` 로 차단.
+- **③ 30세+ 결산은 등급 성장 정지 + 에이징만** — `careerCompleteSeasonBlock` 이 `out.growthFrozen = !!careerAgingRule(age)` 를 세우고, 참이면 `careerApplySeasonGrowth` 대신 `careerGrowthFlat(c)`(델타 0 골격) 뒤 `careerAgeCurveApply` 로 하락 델타만 넣습니다. 그래서 A·S등급을 받아도 30세부터 스텟이 실제로 내려갑니다(30세 A 50→49, 36세 −3/−2). 29세 이하 결산은 기존 그대로(등급 성장 + 집중 훈련 보너스 ★). 시즌 중 직접 쓴 훈련 포인트(`careerTrainExecute` → `careerXpGrant`)·실시간 XP 성장은 결산 전에 이미 `c.stats` 에 반영되므로 나이와 무관하게 유지됩니다. `cr-eval-sub` 의 "집중 훈련 … 보너스 반영" 문구도 `growthFrozen` 구간에서는 생략.
+- **④ 결산 카드 안내문** — `showCareerResult` 의 `tip` 끝에 `💪 KBO 2년차 피지컬 완성! 근육이 붙으며 전 능력치가 크게 올랐습니다.` (`o.bulkUp`) · `⏳ 에이징 커브 (${o.aging.age}세) — 전성기를 지나 전체 능력치가 하락했습니다.` (`o.aging`) 추가. `out.bulkUp`/`out.aging`(델타·after·tier)은 pending JSON 에 저장돼 새로고침 뒤에도 같은 카드가 복원됩니다.
+- **⑤ 세이브 호환** — `careerSanitize`: `c.bulkedUp = !!c.bulkedUp` · `c.ageCurveYear = max(0, floor(Number||0))`, `newCareer`: `bulkedUp:false · ageCurveYear:0`. 옛 세이브는 스텟 소급 없음 · 이미 KBO 3시즌 이상 지난 세이브는 벌크업 미발동.
+- **검증 (`tmp/task68/verify68.py` · `sim68.py` · `flow68.py` · `verify17_fly.py`)**
+  - `sim68.py controlled` — 실제 커리어 경로(고교 1·2·3학년 → KBO 드래프트 입단 → KBO 시즌)로 야수·투수를 17세~40세까지 결산. 벌크업은 야수·투수 모두 **21세 KBO 2년차에서 1회만** 발동(델타 정확 일치), 29세까지 하락 0, 30~32세 전체 −1, 33~35세 피지컬 −2/나머지 −1, 36세+ 피지컬 −3/나머지 −2, 30세+ 는 등급 A여도 상승 0. `floorBatter`/`floorPitcher`(36세부터 F등급, 72세까지)는 모든 스텟이 하한 30에서 멈추고 그 아래로 내려가지 않음. `clampUnit`(36+ 규칙을 30 근처에 적용): con 31→30(−1) · pow 30→30(0) · spd 32→30(−2) · arm 33→30(−3).
+  - `sim68.py vel` — 실제 `releaseUserPitch` 출력 포심 구속(등급 good · 체력 100 · Math.random 0.5): KBO 신인(vel 56) KBO 1년차 57 → **149km/h**, KBO 2년차 벌크업 vel 63 → **153km/h**, 29세 vel 71 → **159km/h**(상한 160 이내), 30세부터 158 → 157 → 156 → 154 → 153 → 150 … 44세 132km/h. 고교→KBO 자연 성장 커리어는 67차 상한 **160km/h** 에서 유지되다 42세(vel 69)에 158로 내려갑니다.
+  - `flow68.py` — 실제 경로로 고교 3시즌 → KBO 1년차 → KBO 2년차 결산까지 진행: 카드 `#cr-verdict` 에 💪 문구, `#cr-growth` 칸이 `컨택 50→57 +7 · 파워 50→59 +9 · 주력 50→57 +7 · 어깨 50→58 +8 · 수비 50→57 +7 · 선구안 50→56 +6`. `saveCareer()` 후 **새로고침 → `BB.career.load()`**: `bulkedUp true` · 스텟 동일 · pending 의 `bulkUp` 복원 · 카드 문구 그대로. 다음 시즌(22세) 결산은 벌크업 0 · 하락 0 · 등급 A +4. 옛 세이브(플래그 없음) 마이그레이션은 `bulkedUp false`·스텟 보존, KBO 4시즌 지난 옛 세이브는 벌크업 미발동. 29세 결산은 집중 훈련 'hit' 시 con·pow +6(★ 포함)/나머지 +4 로 기존 그대로, 30세는 같은 A등급에 훈련 'hit' 이어도 전체 −1(보너스 0), 30세 실시간 XP 로 파워 50→51 오른 뒤 결산 −1 → 50. 카드 문구 캡처 `tmp/task68/shots/card_kbo2_bulk.png` · `card_age30_aging.png`.
+  - `verify17_fly.py` 0 FAIL · esprima 0(27 .js + index 블록) · pageerrors 0 · consoleErrors 0 · 실명 0건 · `new THREE.` 0줄.
+- **보호**: 67차 6구종 무브먼트·고교 135km/h·구속 상한(152/160/165) · 66차 말풍선 0px² · 65차 비포스 판정 · 59~64차 움직임 자연화 — `engine/*` 무변경.
+- **릴리스**: 커밋 + 태그 `v0.65-stable` · 백업 `/workspace/backups/baseball-3d_68th_stable` · 미러 `/workspace/tmp/kbo3d_deploy` → `kbo3d/kbo3d.github.io` · 라이브 3곳 HTTP 200 · SHA-256 일치.

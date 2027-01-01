@@ -1,5 +1,5 @@
 /**
- * data/patch-notes.js — 패치노트 히스토리 데이터 (v0.1 ~ v0.64) + 타이틀 패치노트 모달(#pn-list) 렌더
+ * data/patch-notes.js — 패치노트 히스토리 데이터 (v0.1 ~ v0.65) + 타이틀 패치노트 모달(#pn-list) 렌더
  *   · PATCH_NOTES: 최신순 배열. 각 항목 { v, date, latest, newLabel, items[] } — items는 <li> 안에 들어가는 HTML.
  *   · 새 차수 추가: PATCH_NOTES 맨 앞에 항목을 넣고 이전 항목의 latest를 지운다.
  *   · index.html의 #patch-notes-modal > #pn-list 에 로드 직후 innerHTML로 그려진다.
@@ -8,7 +8,21 @@
 "use strict";
 const PATCH_NOTES = [
   {
-    v: "v0.64", date: "2027.01.01", latest: true, newLabel: "최신",
+    v: "v0.65", date: "2027.01.01", latest: true, newLabel: "최신",
+    items: [
+      "<b>📈 68차(v0.65) — 커리어 성장·노화 곡선: 고교 졸업 후 KBO 2년차 피지컬 완성(벌크업 · 딱 1회) + 30세+ 에이징 커브(늙으면 전체 스텟 하락)</b> — 사용자 원문 \"ㅇㅇ 늙으면 내려가게 해줘\" · \"능력치 전체적으로 냐려가게 해주고 그 고교 졸업하고 KBO한 2년차 지나면 근육 붙을 때 되니까 스텟 좀 그때 많이 올라가는 걸로 하자\". 변경 파일은 <code>ui/career-core.js</code> · <code>data/patch-notes.js</code> · <code>index.html</code> · <code>ARCHITECTURE.md</code> — 새 3D 메시·머티리얼·드로우콜 <b>0 추가</b>(<code>new THREE.</code> 0줄), 경기·판정·포즈·모션·AI·구장·HUD·허브(<code>ui/career-hub.js</code>) 무변경.",
+      "<b>① KBO 2년차 벌크업 — 고교 졸업 후 KBO에서 <u>두 번째 시즌을 마치는 결산</u>에서 딱 1회(<code>c.bulkedUp = true</code> 저장 → 중복 0)</b>: 야수 <b>파워 +5 · 어깨 +4 · 주력 +3 · 컨택 +3 · 수비 +3 · 선구안 +2</b> / 투수 <b>구속 +5 · 체력 +5 · 변화구 +3 · 제구 +2</b>(<code>CAREER_BULK_BONUS</code>). 그 시즌 등급 성장(예: A +4)에 <b>합산</b>되어 결산 카드 스텟 칸에 총 델타가 표시됩니다(예: 파워 50→59 <b>+9</b>). 20세 KBO 1년차에서는 발동하지 않고, KBO 3년차 이후·MLB에서도 재발동 없음. 구속은 67차 상한(152/160/165km/h)을 그대로 존중합니다.",
+      "<b>② 에이징 커브 — 30세부터 매 시즌 결산마다 전체 스텟 하락</b>(<code>careerAgingRule</code> · 나이 = 시즌을 뛴 나이 <code>careerAge(c)</code>): <b>17~29세 하락 없음</b> · <b>30~32세 전체 −1</b> · <b>33~35세 피지컬 −2 · 나머지 −1</b> · <b>36세+ 피지컬 −3 · 나머지 −2</b>. 피지컬 스텟은 투수 <b>구속·체력</b>, 야수 <b>파워·주력·어깨</b>. 하한은 기존 <code>CAREER_STAT_MIN = 30</code> 클램프(30에서 더 내려가지 않고 델타 0). 같은 연차 중복 결산은 <code>c.ageCurveYear</code> 로 차단.",
+      "<b>③ 30세+ 결산은 등급 자동 성장·집중 훈련 보너스를 멈추고 에이징 하락 델타만 적용</b>(사용자 의도 확정: \"늙으면 내려가게\") — 그래서 <b>A·S등급을 받아도 30세부터는 스텟이 실제로 내려갑니다</b>(30세 A등급 50→49 −1, 36세에도 −3/−2). 결산 카드의 <code>집중 훈련 보너스 반영</code> 문구도 이 구간에서는 표시하지 않습니다(<code>out.growthFrozen</code>). 29세 이하 결산은 기존 그대로(등급 성장 + 집중 훈련 보너스 ★), 시즌 중 직접 쓴 훈련 포인트·실시간 XP로 오른 스텟은 나이와 무관하게 그대로 유지됩니다(30세 XP로 파워 50→51 오른 뒤 결산 −1 → 50).",
+      "<b>④ 시즌 결산 카드 안내문</b> — <code>💪 KBO 2년차 피지컬 완성! 근육이 붙으며 전 능력치가 크게 올랐습니다.</code> / <code>⏳ 에이징 커브 (30세) — 전성기를 지나 전체 능력치가 하락했습니다.</code> 가 결산 카드 안내문 끝에 붙고, 스텟 그리드에 <code>50→59 +9</code> · <code>50→49 -1</code> 처럼 델타가 그대로 보입니다(스크린샷 <code>tmp/task68/shots/card_kbo2_bulk.png</code> · <code>card_age30_aging.png</code>). 결과(pending)에 <code>bulkUp</code>·<code>aging</code> 이 저장돼 새로고침 뒤에도 같은 문구가 복원됩니다.",
+      "<b>⑤ 세이브 호환</b> — 옛 세이브는 <code>bulkedUp = false</code> · <code>ageCurveYear = 0</code> 으로 안전 마이그레이션하고 <b>기존 스텟은 그대로 보존</b>(옛 세이브에 스텟 소급 없음). 이미 KBO 3시즌 이상 지난 옛 세이브는 벌크업 시점을 지났으므로 재발동하지 않습니다.",
+      "<b>🔬 검증(<code>tmp/task68/verify68.py</code> · <code>sim68.py</code> · <code>flow68.py</code> · <code>verify17_fly.py</code>)</b> — <code>sim68</code> controlled: 야수·투수 고교→KBO 1년차→<b>KBO 2년차(벌크업 1회)</b>→29세(하락 0)→30세(−1)→33세(피지컬 −2/나머지 −1)→36세(−3/−2)→하한 30 클램프까지 전 시즌 델타 일치. 구속 실측: KBO 신인(vel 56) KBO 1년차 <b>57 → 포심 149km/h</b> · KBO 2년차 벌크업 <b>63 → 153km/h(+4)</b> · 29세 <b>159</b>(상한 160 이내) · 30세부터 158→157→156…→44세 132km/h 로 하락, 상한형(고교→KBO 성장)은 67차 상한 <b>160km/h</b> 에서 유지되다 42세에 내려감. <code>flow68</code>: 실제 경로(고교 진급·드래프트→KBO 1·2년차) 결산 카드 문구·델타 DOM 확인 · 새로고침 뒤 <code>bulkedUp</code> 유지 및 다음 시즌 재발동 0 · 옛 세이브 마이그레이션 · 30세 XP 성장 보존 확인. <code>verify17_fly.py</code> 0 FAIL · esprima 0 · pageerrors 0 · consoleErrors 0 · 실명 0건 · <code>new THREE.</code> 0줄.",
+      "<b>절대 보호 확인</b> — 67차 Statcast 6구종 무브먼트·고교 135km/h·구속 상한(152/160/165), 66차 말풍선 0px², 65차 비포스 판정, 59~64차 움직임 자연화 전부 무변경(<code>engine/*</code> 무변경).",
+      "<b>백업·릴리스</b> — 기존 <b>v0.64-stable</b>(e84b481) 태그는 그대로 두었고, 작업 후 <b>/workspace/backups/baseball-3d_68th_stable</b> 에 통째로 백업했습니다. 커밋 + 태그 <b>v0.65-stable</b> · 미러 <code>/workspace/tmp/kbo3d_deploy</code> → <code>kbo3d/kbo3d.github.io</code> · 라이브 3곳(kbo3d.github.io · kbo-baseball-3d.vercel.app · ierem123.github.io/baseball-3d) HTTP 200 · 변경 파일 SHA-256 일치."
+    ]
+  },
+  {
+    v: "v0.64", date: "2027.01.01", latest: false, newLabel: "",
     items: [
       "<b>⚾ 67차(v0.64) — 전 6구종 무브먼트(ax/ay)를 2026 Baseball Savant(MLB Statcast · 714,115구) 실측 비율로 교정 + 고교 신인 구속 135km/h + 현실 구속 상한</b> — 사용자 원문 \"근데 체인지업이 왜 가로로 휨?\" + \"실제처럼 했으면 좋겠는데\" · 추가 지시 \"처음에는 한 135에서 업글 하면 올라가게 하자\" · \"시박 180이면 사람이 아니잖아\". 변경 파일은 <code>engine/gameplay-sim.js</code> · <code>ui/career-core.js</code> · <code>data/patch-notes.js</code> · <code>index.html</code> · <code>ARCHITECTURE.md</code> — 새 3D 메시·머티리얼·드로우콜 <b>0 추가</b>(<code>new THREE.</code> 0줄), 66차 시야(<code>engine/scene-sync.js</code>)·판정·포즈·타격/수비 로직 무변경.",
       "<b>① 6구종 무브먼트(PITCH_BOOK ax/ay) — Statcast 포심 대비 상대 무브먼트(암사이드 +, 낙차 −)를 공통 스케일 k=0.64 로 일괄 적용</b>: Statcast 실측 Δ(cm) = 투심 +19/−20 · 체인지업 +16/−46 · 포크 +8/−48 · 슬라이더 −30/−51 · 커브 −43/−97. 변경: <b>포심</b> ax 0.0·ay +1.0 유지(기준·살짝 라이징) · <b>투심</b> −6.4/−2.6 → <b>−5.6/−5.0</b> · <b>슬라이더</b> 9.4/−4.2 → <b>7.6/−12.1</b> · <b>커브</b> 3.6/−15.6 → <b>8.6/−18.8</b> · <b>체인지업</b> −5.8/−6.8 → <b>−3.8/−10.1</b> · <b>포크</b> 0.6/−14.8 → <b>−2.0/−11.0</b>. 게임 break(cm, GOOD·만체력·기본 구속) before→after: 체인지업 횡 −15.8·종 −18.5 → <b>횡 −10.4·종 −27.5</b>(횡:종 1:1.17 → <b>1:2.66</b> · 포심 대비 Δ횡:Δ종 1:2.86 ≈ Statcast 16:46 = 1:2.875), 슬라이더 +23.8·−10.6 → <b>+19.2·−30.6</b>, 커브 +11.5·−49.8 → <b>+27.5·−60.0</b>, 포크 +1.6·−38.5 → <b>−5.2·−28.6</b>, 투심 −13.9·−5.6 → <b>−12.1·−10.8</b>. 5구종 모두 Δ횡·Δ종의 k = 0.64±0.012 로 통일(수정 전 체인지업은 횡 k=0.99 vs 종 k=0.45 — 횡이 2.2배 과대여서 \"옆으로 휘어\" 보였습니다). 6구종 벡터 최소 간격 5.3cm(체인지업↔포크, Statcast 실측 차이 그대로 — 체인지업 암사이드 10.4 vs 포크 5.2cm 로 횡 2배 차)·다음 16.8cm, 6종 모두 뚜렷이 구분.",

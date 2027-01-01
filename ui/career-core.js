@@ -108,7 +108,8 @@ function newCareer(name, pos, club) {
     xp: {},   // 20차: 스텟별 실시간 XP 게이지(0~100) — 100 도달 시 스텟 +1
     trainPts: CAREER_TRAIN_START,   // 25차: 집중 훈련 직접 실행 횟수(시작 2 · 경기 1판마다 +1 · 최대 5)
     arsenal: (p === "P") ? CAREER_PITCH_START_ARSENAL.slice() : null,   // 29차: 투수 보유 구종 — 신인은 3구종으로 한정(나머지는 허브 훈련 탭에서 해금)
-    batForm: "default", pitchForm: "default" };   // 33차: 내 선수 시그니처 타격폼(6종)·투구폼(5종) 선택 — 커리어 localStorage(CAREER_KEY)에 저장
+    batForm: "default", pitchForm: "default",   // 33차: 내 선수 시그니처 타격폼(6종)·투구폼(5종) 선택 — 커리어 localStorage(CAREER_KEY)에 저장
+    bulkedUp: false, ageCurveYear: 0 };   // 68차: KBO 2년차 벌크업 1회 발동 플래그 · 에이징 커브 마지막 적용 연차(중복 0)
 }
 function careerSanitize(c) {
   if (!c || typeof c !== "object" || !c.active || !CAREER_LEAGUES[c.league]) return null;
@@ -144,6 +145,9 @@ function careerSanitize(c) {
   // 15차: KBO 완료 시즌 수(MLB 포스팅 자격) — 옛 세이브는 history의 kbo 시즌 수로 자동 마이그레이션
   c.kboSeasons = Math.max(0, Math.floor(Number(c.kboSeasons) || 0));
   if (c.history.length) c.kboSeasons = Math.max(c.kboSeasons, c.history.filter(function (h) { return h && h.league === "kbo"; }).length);
+  // 68차: 옛 세이브 마이그레이션 — 벌크업 미발동(false) · 에이징 커브 적용 연차 0 (기존 스텟은 그대로 보존)
+  c.bulkedUp = !!c.bulkedUp;
+  c.ageCurveYear = Math.max(0, Math.floor(Number(c.ageCurveYear) || 0));
   const last = c.history.length ? c.history[c.history.length - 1] : null;
   c.lastGrade = CAREER_GRADE_KEYS.indexOf(c.lastGrade) >= 0 ? c.lastGrade : (last ? last.grade : null);
   c.lastScore = c.lastScore == null ? (last ? last.score : null) : Math.max(0, Math.min(100, Math.floor(Number(c.lastScore) || 0)));
@@ -633,6 +637,65 @@ function careerApplySeasonGrowth(c, grade, trainingKey) {
   });
   return growth;
 }
+// 68차: 30세+ 에이징 구간 결산용 — 등급 자동 성장·집중 훈련 보너스 없이 현재 스텟 그대로(델타 0)의 growth 골격을 만든다
+function careerGrowthFlat(c) {
+  const growth = {};
+  careerStatKeys(c.pos).forEach(function (k) {
+    const v = clamp(Math.floor(Number(c.stats[k]) || CAREER_STAT_BASE), CAREER_STAT_MIN, CAREER_STAT_MAX);
+    c.stats[k] = v;
+    growth[k] = { before: v, after: v, delta: 0, bonus: 0 };
+  });
+  return growth;
+}
+// ── 68차: 커리어 성장·노화 곡선 — 고교 졸업 후 KBO 2년차 '피지컬 완성'(벌크업 · 딱 1회) + 30세+ 에이징 커브 ──
+//   · 벌크업: KBO에서 두 번째 시즌을 마치는 결산에서 1회(c.bulkedUp = true 로 중복 0) — 야수는 파워·어깨·주력 중심, 투수는 구속·체력 중심 전체 상향
+//   · 에이징: 30세부터 매 시즌 결산마다 — 30~32세 전체 −1 · 33~35세 피지컬 −2/나머지 −1 · 36세+ 피지컬 −3/나머지 −2 (하한 CAREER_STAT_MIN 30 클램프)
+//     └ 30세+ 결산에서는 등급 자동 성장·집중 훈련 보너스를 멈추고 이 하락 델타만 적용한다(상향: 68차 확정) — 늙으면 실제로 내려가도록
+const CAREER_BULK_BONUS = { P: { vel: 5, sta: 5, brk: 3, ctl: 2 }, DEF: { pow: 5, arm: 4, spd: 3, con: 3, fld: 3, eye: 2 } };
+const CAREER_AGE_PHYSICAL = { P: ["vel", "sta"], DEF: ["pow", "spd", "arm"] };   // 나이에 가장 먼저 빠지는 피지컬 스텟
+function careerAgingRule(age) {
+  age = Math.floor(Number(age) || 0);
+  if (age >= 36) return { tier: "36+", phys: 3, other: 2 };
+  if (age >= 33) return { tier: "33-35", phys: 2, other: 1 };
+  if (age >= 30) return { tier: "30-32", phys: 1, other: 1 };
+  return null;
+}
+// 시즌 결산 성장(careerApplySeasonGrowth) 직후 1회 호출 — 델타를 out.growth 에 합산하고 out.bulkUp / out.aging 에 기록한다
+function careerAgeCurveApply(c, growth, seasonYear) {
+  if (!c || !c.stats) return null;
+  const grp = c.pos === "P" ? "P" : "DEF";
+  const keys = careerStatKeys(c.pos);
+  const age = (typeof careerAge === "function") ? careerAge(c) : (18 + (c.year || 1));
+  const year = Math.max(1, Math.floor(Number(seasonYear != null ? seasonYear : (c.year || 1)) || 1));
+  const commit = function (k, delta) {
+    if (!delta) return 0;
+    const before = clamp(Number(c.stats[k]) || CAREER_STAT_BASE, CAREER_STAT_MIN, CAREER_STAT_MAX);
+    const after = clamp(before + delta, CAREER_STAT_MIN, CAREER_STAT_MAX);
+    c.stats[k] = after;
+    const g = growth && growth[k];
+    if (g) { g.after = after; g.delta = after - g.before; }
+    return after - before;
+  };
+  const res = { age: age, year: year, bulkUp: null, aging: null };
+  // ① KBO 2년차 벌크업 — KBO 두 번째 시즌을 마치는 결산에서 딱 1회
+  if (c.league === "kbo" && c.bulkedUp !== true && (careerKboSeasons(c) + 1) === 2) {
+    const bonus = CAREER_BULK_BONUS[grp] || {};
+    const delta = {}; const after = {};
+    keys.forEach(function (k) { const d = commit(k, Math.max(0, Number(bonus[k]) || 0)); if (d) delta[k] = d; after[k] = c.stats[k]; });
+    c.bulkedUp = true;
+    res.bulkUp = { kboNo: 2, age: age, delta: delta, after: after };
+  }
+  // ② 에이징 커브 — 30세+ 매 시즌 결산 1회 (같은 연차 중복 결산 방지: ageCurveYear)
+  const rule = careerAgingRule(age);
+  if (rule && c.ageCurveYear !== year) {
+    const phys = CAREER_AGE_PHYSICAL[grp] || [];
+    const delta = {}; const after = {}; let dropped = 0;
+    keys.forEach(function (k) { const d = commit(k, -(phys.indexOf(k) >= 0 ? rule.phys : rule.other)); delta[k] = d; after[k] = c.stats[k]; if (d) dropped++; });
+    c.ageCurveYear = year;
+    res.aging = { age: age, tier: rule.tier, phys: rule.phys, other: rule.other, delta: delta, after: after, dropped: dropped };
+  }
+  return res;
+}
 function careerRingBonus(c) { return Math.min(2, (c && Array.isArray(c.rings)) ? c.rings.length : 0); }   // 18차: 한국시리즈 우승 반지 가산점 (1개당 OVR +1 · 최대 +2)
 function careerOvrReqRow(league, ovr, bonus) {
   const need = CAREER_OVR_REQ[league]; if (need == null) return null;
@@ -956,7 +1019,15 @@ function careerCompleteSeasonBlock(c, out) {
   out.ovrBefore = careerOvr(c);
   out.training = (typeof careerTrainingKey === "function") ? careerTrainingKey(c) : "none";
   out.trainingName = careerTrainingOption(c.pos, out.training).name;
-  out.growth = careerApplySeasonGrowth(c, ev.grade, out.training);   // 6차: 등급 성장 + 집중 훈련 보너스
+  // 68차: 30세+(에이징 구간) 결산은 등급 자동 성장·집중 훈련 보너스를 멈추고 에이징 하락 델타만 적용 — 늙으면 실제로 전체 스텟이 내려간다
+  //   · 29세 이하 결산은 기존 그대로(등급 성장 + 훈련 보너스), 시즌 중 직접 쓴 훈련 포인트(XP) 성장은 나이와 무관하게 그대로 유지
+  const _ageNow = (typeof careerAge === "function") ? careerAge(c) : (18 + (c.year || 1));
+  out.growthFrozen = !!(typeof careerAgingRule === "function" && careerAgingRule(_ageNow));
+  out.growth = out.growthFrozen ? careerGrowthFlat(c) : careerApplySeasonGrowth(c, ev.grade, out.training);   // 6차: 등급 성장 + 집중 훈련 보너스
+  // 68차: KBO 2년차 벌크업(1회) + 30세+ 에이징 커브 — 시즌 growth 에 합산
+  const curve = (typeof careerAgeCurveApply === "function") ? careerAgeCurveApply(c, out.growth, out.year) : null;
+  if (curve && curve.bulkUp) out.bulkUp = curve.bulkUp;
+  if (curve && curve.aging) out.aging = curve.aging;
   out.ovrAfter = careerOvr(c);
   out.ovrReq = CAREER_OVR_REQ[c.league] != null ? CAREER_OVR_REQ[c.league] : null;
   out.ovrGrade = careerOvrGrade(out.ovrAfter);
@@ -1396,6 +1467,9 @@ function showCareerResult() {
     const psx = o.postseasonSummary;
     tip = (psx.champ ? "🏆 한국시리즈 우승 (" + (psx.log && psx.log.length ? psx.log[psx.log.length - 1] : "") + ") · " : ((psx.stage || "가을야구") + " 탈락 · ")) + tip;
   }
+  // 68차: 시즌 결산 안내문 — KBO 2년차 벌크업 / 30세+ 에이징 커브 (스텟 델타는 아래 cr-growth 칸에 그대로 표시)
+  if (se && o.bulkUp) tip += " · 💪 KBO 2년차 피지컬 완성! 근육이 붙으며 전 능력치가 크게 올랐습니다.";
+  if (se && o.aging) tip += " · ⏳ 에이징 커브 (" + o.aging.age + "세) — 전성기를 지나 전체 능력치가 하락했습니다.";
   $cr("cr-title").textContent = title;
   $cr("cr-score").textContent = o.settleOnly
     ? ("정규시즌 " + (o.regularRank != null ? o.regularRank + "위" : "—") + " · " + (o.regularRecord || "—") + (o.postseasonSummary ? (" · " + (o.postseasonSummary.champ ? "🏆 한국시리즈 우승" : ((o.postseasonSummary.stage || "") + " 탈락"))) : ""))
@@ -1436,7 +1510,7 @@ function showCareerResult() {
       const et = $cr("cr-eval-title");
       if (et) et.innerHTML = (o.from === "hs" ? (hsSettled + " 결산 평가") : ((o.year || 1) + "년차 결산 평가")) + " <b>" + o.grade + "등급</b> · " + o.score + "점";
       const es = $cr("cr-eval-sub");
-      if (es) es.textContent = L.name + " · " + clubName + " · OVR " + o.ovrBefore + " → " + o.ovrAfter + " (" + (o.ovrGrade || careerOvrGrade(o.ovrAfter)) + ") · " + (o.detail || "") + ((o.training && o.training !== "none") ? (" · 집중 훈련 " + (o.trainingName || "") + " 보너스 반영") : "");
+      if (es) es.textContent = L.name + " · " + clubName + " · OVR " + o.ovrBefore + " → " + o.ovrAfter + " (" + (o.ovrGrade || careerOvrGrade(o.ovrAfter)) + ") · " + (o.detail || "") + ((o.training && o.training !== "none" && !o.growthFrozen) ? (" · 집중 훈련 " + (o.trainingName || "") + " 보너스 반영") : "");
       const gr = $cr("cr-growth");
       if (gr) gr.innerHTML = careerStatKeys(o.pos).map((k) => {
         const g = (o.growth && o.growth[k]) || { before: 0, after: 0, delta: 0 };
