@@ -2118,3 +2118,23 @@ CSS 2건 (HTML/JS 어디에도 등장하지 않는 셀렉터): `.dock-top`(1줄)
   - `game64`: 3종(바로 한 판 11,360틱 · 커리어 SS 2,261틱 · 커리어 P 9,891틱, 시드 60001) 최종 기록·frames·trace(571/111/639)·**releaseThrow 39건 벡터 비트 동일**.
   - `verify17_fly` 0 FAIL · esprima 0 · pageerrors 0 · consoleErrors 0 · 실명 0건 · `git diff v0.55-stable..HEAD` 에 `new THREE.` 추가 0.
 - **릴리스**: 커밋 + 태그 `v0.61-stable` · 백업 `/workspace/backups/baseball-3d_64th_stable` · 미러 `/workspace/tmp/kbo3d_deploy` → `kbo3d/kbo3d.github.io` · 라이브 3곳 HTTP 200 · SHA-256 일치.
+
+## 53. 65차 — 비포스 주자 송구 아웃 버그 수정: 2루 주자 3루 송구 '자동 아웃' → 포스/태그 구분 + 태그 거리 3.0m (v0.62)
+
+- **요청**: 사용자 "수비 할때 2루에 있던 아이가 타자가 땅볼로 친거 3루로 던지면 그냥 아웃 되는데 이 버그 없애줘" (RTTS 수비).
+- **범위**: `engine/fielding-play.js` (`isForceOutAt`·`TAG_OUT_RADIUS` 신설, `resolveThrowArrival` 판정·콜아웃), `engine/rtts-defense.js` (`rttsHoldBagOut` 포스 해제 가드), `data/patch-notes.js`, `index.html`, `ARCHITECTURE.md`. `new THREE.` 0줄 · 새 메시/머티리얼/드로우콜 0 · 물리·포즈·연출 무변경.
+- **원인**: `resolveThrowArrival` 의 주자 목록 `S.runners.filter((r) => r.dest === tb && ...)` 에서 `r.cur < tb` 이기만 하면 무조건 `outRunner = r`. 포스(`forcedAtPlay`)와 태그(비포스)를 구분하지 않아, 1루가 빈 2루 주자의 3루 · 3루 단독 주자의 홈 · 타자주자의 2루 도전도 베이스 태그 거리와 무관하게 아웃이었다(중계도 `_forceOut === false` 인데 "태그 아웃! 3루 송구 아웃!").
+- **수정**
+  - `isForceOutAt(r, tb, play)`: 타자주자는 `tb === 1` 만 포스. 내야 주자는 `tb === r.orig + 1` 이고 `play.forcedAtPlay[r.orig - 1]` 이며 `!play.batterOut` 일 때만 포스. (`orig < tb` 만 보면 1루 주자가 3루를 노릴 때 `forcedAtPlay[0]=true` 로 3루를 포스로 오판하므로 `orig+1===tb` 를 함께 본다.)
+  - `TAG_OUT_RADIUS = 3.0`m — 비포스 주자는 송구 도착 순간 `state === "run"` 이고 `Math.hypot(tp.x - r.x, tp.z - r.z) <= 3.0` 일 때만 태그 아웃. 기존 `beginThrow` 의 3루 도전 ETA 여유 0.30초 × 주자 속도 10.3m/s ≈ 3.1m 와 같은 기준.
+  - 비포스 주자가 아웃되지 않으면(`retreatRunner`) `back = r.cur` 로 직전 베이스 귀루(`retreat`) + 세이프. 귀루 베이스가 뒤 주자에게 막혀 있으면(2루 주자 3루 귀루 + 타자주자가 2루 안착/2루로 향하던 중) 뒤 주자를 직전 베이스로 물리고, 아직 1루도 못 밟은 타자주자는 `dest = 1` 로 1루에서 멈춘다.
+  - 콜아웃/중계: 귀루 시 "세이프! 3루 포스 없음 · 2루 귀루" · "포스 플레이가 아닙니다! …", 주자가 없는 베이스로 간 RTTS 송구는 "세이프! 3루 포스 없음 · 세이프", 태그 아웃 후 1루 중계는 "태그 아웃! 3루 아웃 · 1루 중계!".
+  - `rttsHoldBagOut`: 기존 `r.orig === tb - 1 && forced[tb - 2]` 확인에 `play.batterOut` 이면 포스 해제(타자를 1루에서 먼저 아웃한 뒤 2루를 밟아도 아웃 아님)를 추가.
+- **검증 (`tmp/task65/verify65.py` · `probe65.py` 33 시나리오 before/after · `probe65_flow.py` · `probe65_flow2.py`)**
+  - 33개 중 **18개 before(v0.61) 완전 동일**: 1·2루→3루 포스 아웃 · 만루→3루/홈 포스 아웃 · 2루 단독→1루 타자주자 포스 아웃 · 2루 2.0/2.9m·3루 2.0m 전 태그 아웃 · RTTS 직접 밟기 5종 · RTTS 실제 1·2루→3루 '포스 아웃 + 1루 중계 → 병살'.
+  - 바뀐 것(비포스 먼 주자): 2루 단독 3루 6m 전 → 3루 송구 1아웃 → **0아웃**(2루 귀루) · 3루 단독 홈 9m 전 → 홈 송구 1→**0아웃** · 1·3루 홈 · 1루 주자 3루 도전 · 타자주자 2루 도전(cur 1·0) · 2루 주자 홈 도전 1→**0아웃** · 2루 3.3m 전은 **세이프**(2.9m 는 아웃 유지).
+  - RTTS 실제 재현: 2루 단독 + 땅볼이 내야 통과(`dest=3`, 잡은 순간 3루 17.61m · 송구 도착 순간 9.89m 전) → 3루 송구가 before 1아웃 "태그 아웃! 3루 송구 아웃!" → after **0아웃** "세이프! 3루 포스 없음 · 2루 귀루", 주자 2루 hold · 타자주자 1루로 물러나 베이스 겹침 0. 2루 단독 땅볼(주자 `dest=2`) 3루 송구는 before 콜아웃 없음 → after "세이프! 3루 포스 없음 · 세이프".
+  - 타자를 1루에서 먼저 밟아 아웃한 뒤 2루 밟기: before 2아웃 → after **1아웃**(포스 해제).
+  - 회귀: esprima 0 · `verify17_fly.py` 0 FAIL · pageerrors 0 · consoleErrors 0 · 실명 0건 · `new THREE.` 추가 0 · 전체 경기 스모크(`game65.py` bat · rtts_ss) 오류 0.
+- **남은 것/한계**: 비포스 주자가 베이스에서 3.0m 밖일 때 실제 런다운은 시뮬레이션하지 않고 즉시 귀루·세이프로 정리한다(런다운은 기존 시스템에 없음). 홈 포스 아웃 중계 문구는 기존 그대로 "홈 태그 아웃!".
+- **릴리스**: 커밋 + 태그 `v0.62-stable` · 백업 `/workspace/backups/baseball-3d_65th_stable` · 미러 `/workspace/tmp/kbo3d_deploy` → `kbo3d/kbo3d.github.io` · 라이브 3곳 HTTP 200 · SHA-256 일치.

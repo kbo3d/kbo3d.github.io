@@ -1140,6 +1140,22 @@ function releaseThrow(holderIdx) {
   play.stage = "throw"; play.stageT = 0;
   playSound("throw");
 }
+// ── 65차: 포스 아웃 성립 조건(실제 야구 규칙) — '강제 진루 주자가 바로 그 다음 베이스로 향할 때'만 포스 아웃 ──
+//   · 타자주자는 1루에서만 포스(r.isBatter && tb === 1)
+//   · 내야 주자는 타구 시점에 강제 진루였고(forcedAtPlay[r.orig-1]) 지금 향하는 베이스가 '바로 그 다음 베이스'(tb === r.orig+1)일 때만 포스
+//     (1루 주자가 3루를 노리는 경우 forcedAtPlay[0] 은 true 여도 3루는 태그 플레이 — orig < tb 만 보면 오판한다)
+//   · 1루가 비어 있는 2루 주자의 3루, 1·2루가 비어 있는 3루 주자의 홈, 타자주자의 2루 도전은 모두 태그 플레이
+//   · 타자주자가 1루에서 이미 아웃되면(play.batterOut) 뒤 주자들의 포스도 모두 풀린다
+//   비포스 주자는 송구 도착 순간 실제로 그 베이스로 뛰고(state === "run") 있고 태그 거리(TAG_OUT_RADIUS) 안에 있어야만 아웃.
+const TAG_OUT_RADIUS = 3.0;   // 태그 아웃 성립 거리(m) — 베이스(글러브)에서 이 안에 들어와 있을 때만 글러브가 닿는다
+function isForceOutAt(r, tb, play) {
+  if (!r || r.cur >= tb) return false;
+  if (tb === 1) return !!r.isBatter;
+  if (r.isBatter || r.orig == null) return false;
+  if (tb !== r.orig + 1) return false;
+  if (play && play.batterOut) return false;
+  return !!(play && play.forcedAtPlay && play.forcedAtPlay[r.orig - 1]);
+}
 function resolveThrowArrival() {
   const play = S.play; if (!play || play.ended) return;
   play.throwBounce = null;   // 32차: 원바운드 플래그 정리(도착 판정 로직은 그대로)
@@ -1261,10 +1277,11 @@ function resolveThrowArrival() {
   const pvNear = pvFeed ? (!!rf && Math.hypot(rf.x - tp.x, rf.z - tp.z) <= 2.6) : false;
   if (pvFeed) { rf.receiveT = 0.55; rf.postGazeT = 1.05; }
   const list = S.runners.filter((r) => r.dest === tb && r.state !== "out" && r.state !== "score");
-  let outRunner = null, safeRunner = null;
+  let outRunner = null, safeRunner = null, retreatRunner = null;
   for (let i = 0; i < list.length; i++) {
     const r = list[i];
     if (r.cur < tb) {
+      const isForce = isForceOutAt(r, tb, play);
       if (pvFeed) {
         if (pvNear) { if (!outRunner) outRunner = r; }
         else if (!safeRunner) safeRunner = r;
@@ -1272,8 +1289,15 @@ function resolveThrowArrival() {
         // close-play sliding margin on outfield throws into 2B: tie/close goes SAFE to the runner
         r.cur = 2; r.x = tp.x; r.z = tp.z; r.state = "hold";
         if (!safeRunner) safeRunner = r;
-      } else if (!outRunner) {
-        outRunner = r;
+      } else if (isForce) {
+        // 65차: 포스 아웃 — 강제 진루 주자가 베이스에 닿기 전이면 곧바로 성립(기존 규칙 그대로)
+        if (!outRunner) outRunner = r;
+      } else {
+        // 65차: 비포스(태그 플레이) — 실제로 이 베이스로 뛰고 있고 송구 도착 때 태그 거리 안일 때만 아웃.
+        //   아직 2루에 서 있거나(lead/hold/retreat) 베이스에서 멀면 아웃 금지 → 세이프·직전 베이스로 귀루.
+        const dTag = Math.hypot(tp.x - r.x, tp.z - r.z);
+        if (r.state === "run" && dTag <= TAG_OUT_RADIUS) { if (!outRunner) outRunner = r; }
+        else if (!safeRunner) { safeRunner = r; retreatRunner = r; }
       }
     }
     else if (!safeRunner) safeRunner = r;
@@ -1312,6 +1336,31 @@ function resolveThrowArrival() {
     }
     if (minD <= 2.4) { play.closePlay = true; play.replayFocus = { x: tp.x, z: tp.z }; }
   }
+  // 65차: 비포스 주자가 송구 도착 시점에 태그 거리 밖 → 아웃 없이 직전 베이스로 귀루(야수선택으로 타자주자는 살아남는다)
+  if (retreatRunner && !outRunner) {
+    const back = retreatRunner.cur;   // 직전 베이스 = 지금까지 밟은 베이스(updateRunners 의 retreat 는 BASE_POS[r.cur] 로 돌아간다)
+    if (back >= 1) {
+      // 귀루할 베이스가 뒤 주자에게 막혀 있으면(예: 2루 주자의 3루 귀루인데 타자주자가 이미 2루에 안착·2루로 향하던 중)
+      // 뒤 주자를 직전 베이스로 물린다 — 두 주자가 같은 베이스에 겹치지 않게(35차 '같은 목적지 복귀' 규칙과 같은 방향)
+      for (let i = 0; i < S.runners.length; i++) {
+        const t = S.runners[i];
+        if (t === retreatRunner || t.state === "out" || t.state === "score") continue;
+        if (t.cur >= back && t.cur < tb) {
+          if (t.cur === back && back >= 2) { t.cur = back - 1; t.dest = back - 1; t.state = "retreat"; }
+        } else if (t.dest === back && t.cur < back) {
+          t.dest = Math.max(1, t.cur);
+          if (t.cur >= t.dest) t.state = "hold";
+        }
+      }
+      retreatRunner.dest = back;
+      if (retreatRunner.state === "run") retreatRunner.state = "retreat";
+    } else {
+      // 아직 1루도 밟지 못한 타자주자(2루 도전 중) → 1루에서 멈춘다 (retreat 는 cur>=1 베이스에서만 가능)
+      retreatRunner.dest = 1;
+    }
+  }
+  // 65차: RTTS — 주자가 향하지 않는 베이스(포스 없음·비어 있음)로 송구가 갔을 때도 아웃 없음
+  const noThreatThrow = !outRunner && !safeRunner && tb >= 2 && !pvFeed;
   if (outRunner) {
     outRunner.state = "out"; outRunner.outAt = tb; outRunner.outT = 0;
     S.outs++;
@@ -1360,8 +1409,9 @@ function resolveThrowArrival() {
       play.pickupStart = { x: b.x, y: b.y, z: b.z };
       play.gloveHeld = true;
       S.throwAnim = 0;
-      showCallout("포스 아웃!", baseName(tb) + " 아웃 · 1루 중계!", "#ff6b6b", 520);
-      commSay(`포스 아웃! ${baseName(tb)}에서 잡아 1루로 중계 송구!`, "out");
+      const _relayForce = isForceOutAt(outRunner, tb, play);
+      showCallout(_relayForce ? "포스 아웃!" : "태그 아웃!", baseName(tb) + " 아웃 · 1루 중계!", "#ff6b6b", 520);
+      commSay(`${_relayForce ? "포스 아웃" : "태그 아웃"}! ${baseName(tb)}에서 잡아 1루로 중계 송구!`, "out");
       playSound("out");
       updateHUD();
       return;
@@ -1370,7 +1420,7 @@ function resolveThrowArrival() {
     showCallout(isDP ? "병살타!" : "아웃!", isDP ? "더블플레이 완성!" : (baseName(tb) + " 송구 아웃"), "#ff6b6b", isDP ? 900 : 600);
     if (!outRunner.isBatter) {
       const _slid = !!outRunner.slideOn && outRunner.slideWp === tb;
-      const _forceOut = outRunner.orig != null && outRunner.orig < tb && !!(play.forcedAtPlay && play.forcedAtPlay[outRunner.orig - 1]);
+      const _forceOut = isForceOutAt(outRunner, tb, play);
       if (tb === 4) {
         commSay(_slid ? `슬라이딩 태그 아웃! 홈에서 글러브가 먼저 닿았습니다! ${S.outs}아웃.` : `홈 태그 아웃! 송구가 정확했습니다! ${S.outs}아웃.`, "out");
       } else {
@@ -1381,16 +1431,32 @@ function resolveThrowArrival() {
     playSound("out");
     if (S.mode === "pitch") { S.points += isDP ? 120 : 50; buzz(isDP ? [30, 30, 50] : 25); }
   } else if (safeRunner && (tb >= 2 || safeRunner.isBatter)) {
-    showCallout("세이프!", baseName(tb) + " 세이프", "#4ade80", 560);
-    if (!safeRunner.isBatter) {
-      const _slidS = !!safeRunner.slideOn && safeRunner.slideWp === tb;
-      commSay(_slidS ? `세이프! 헤드퍼스트 슬라이딩으로 ${baseName(tb)} 세이프!` : `세이프! ${baseName(tb)}에서 살아남습니다!`, "hit");
+    if (retreatRunner === safeRunner) {
+      // 65차: 비포스 주자 — 포스가 없어 태그하지 못했고, 주자는 직전 베이스로 돌아간다
+      const _backIdx = safeRunner.cur >= 1 ? safeRunner.cur : 1;
+      const _backName = baseName(_backIdx);
+      showCallout("세이프!", baseName(tb) + " 포스 없음 · " + _backName + (safeRunner.cur >= 1 ? " 귀루" : " 진루"), "#4ade80", 600);
+      commSay(`포스 플레이가 아닙니다! ${baseName(tb)}에는 태그가 없어 세이프 — 주자가 ${_backName}로 돌아갑니다.`, "hit");
+      playSound("safe");
+    } else {
+      showCallout("세이프!", baseName(tb) + " 세이프", "#4ade80", 560);
+      if (!safeRunner.isBatter) {
+        const _slidS = !!safeRunner.slideOn && safeRunner.slideWp === tb;
+        commSay(_slidS ? `세이프! 헤드퍼스트 슬라이딩으로 ${baseName(tb)} 세이프!` : `세이프! ${baseName(tb)}에서 살아남습니다!`, "hit");
+      }
+      playSound("safe");
     }
-    playSound("safe");
     // 10차: 1루로 온 송구가 늦었으면(타자주자가 이미 1루를 밟음) 타자주자는 1루에 머문다 — dest 가 2여도 계속 2루로 달려 '2루타'가 되지 않는다
     if (tb === 1 && safeRunner.isBatter) {
       safeRunner.dest = 1;
       if (safeRunner.cur >= 1) { safeRunner.cur = 1; if (safeRunner.state !== "hold") safeRunner.state = "retreat"; }
+    }
+  } else if (noThreatThrow) {
+    // 65차: RTTS 송구가 아무도 향하지 않는 베이스로 — 포스 없음·세이프 (아웃 0)
+    if (S.mode === "rtts" && (play.rttsUserThrow || play.rttsTouched)) {
+      showCallout("세이프!", baseName(tb) + " 포스 없음 · 세이프", "#4ade80", 600);
+      commSay(`포스 플레이가 없습니다! ${baseName(tb)}로 향하는 주자가 없어 그대로 세이프.`, "hit");
+      playSound("safe");
     }
   }
   // 슬라이딩 태그 연출(시각 전용 — 아웃/세이프 판정·기록은 위에서 그대로 끝났다):

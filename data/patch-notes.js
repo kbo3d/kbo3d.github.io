@@ -1,5 +1,5 @@
 /**
- * data/patch-notes.js — 패치노트 히스토리 데이터 (v0.1 ~ v0.61) + 타이틀 패치노트 모달(#pn-list) 렌더
+ * data/patch-notes.js — 패치노트 히스토리 데이터 (v0.1 ~ v0.62) + 타이틀 패치노트 모달(#pn-list) 렌더
  *   · PATCH_NOTES: 최신순 배열. 각 항목 { v, date, latest, newLabel, items[] } — items는 <li> 안에 들어가는 HTML.
  *   · 새 차수 추가: PATCH_NOTES 맨 앞에 항목을 넣고 이전 항목의 latest를 지운다.
  *   · index.html의 #patch-notes-modal > #pn-list 에 로드 직후 innerHTML로 그려진다.
@@ -8,7 +8,20 @@
 "use strict";
 const PATCH_NOTES = [
   {
-    v: "v0.61", date: "2027.01.01", latest: true, newLabel: "최신",
+    v: "v0.62", date: "2027.01.01", latest: true, newLabel: "최신",
+    items: [
+      "<b>⚾ 65차(v0.62) — 비포스 주자 송구 아웃 버그 수정: 2루 주자가 3루 근처에도 안 왔는데 3루 송구하면 '자동 아웃'</b> — 사용자 원문 \"수비 할때 2루에 있던 아이가 타자가 땅볼로 친거 3루로 던지면 그냥 아웃 되는데 이 버그 없애줘\". 변경 파일은 <code>engine/fielding-play.js</code>·<code>engine/rtts-defense.js</code> 두 곳(판정·콜아웃만), 새 3D 메시·머티리얼·드로우콜 <b>0 추가</b>(<code>new THREE.</code> 0줄).",
+      "<b>① 원인 — 송구 도착 판정이 포스와 태그를 구분하지 않았다</b> — <code>resolveThrowArrival</code> 의 주자 목록(<code>r.dest === tb</code>)에서 <b><code>r.cur &lt; tb</code> 이기만 하면 무조건 <code>outRunner</code></b> 로 찍었습니다. 그래서 1루가 비어 있는 2루 주자(비포스·태그 플레이)가 3루로 뛰기만 하면, 아직 2루에 서 있거나 <code>retreat</code> 중이거나 3루에서 10~25m 떨어져 있어도 아웃이었고, 중계도 <code>_forceOut === false</code> 인데 <b>\"태그 아웃! 3루 송구 아웃!\"</b> 로 나갔습니다. 1·2루(포스)면 정상 포스 아웃이었지만, 포스 여부와 상관없이 아웃이 났습니다.",
+      "<b>② 수정 — 포스 아웃은 '강제 진루 주자가 바로 그 다음 베이스로 향할 때'만(<code>isForceOutAt</code>)</b> — 타자주자는 1루에서만 포스(<code>r.isBatter &amp;&amp; tb === 1</code>), 내야 주자는 <b>타구 시점 강제 진루(<code>forcedAtPlay[r.orig-1]</code>) 이고 향하는 베이스가 바로 그 다음 베이스(<code>tb === r.orig + 1</code>)일 때만</b> 포스입니다(1루 주자가 3루를 노려도 <code>forcedAtPlay[0]</code> 이 true 라 3루는 태그 플레이 — <code>orig &lt; tb</code> 만 보면 오판). 타자주자가 1루에서 이미 아웃(<code>play.batterOut</code>)되면 뒤 주자들의 포스도 풀립니다. 1루가 빈 2루 주자의 3루 · 3루 단독 주자의 홈 · 타자주자의 2루 도전은 모두 태그 플레이입니다.",
+      "<b>③ 비포스 주자 — 태그 거리 3.0m 안에서 실제로 뛰고 있을 때만 아웃, 아니면 세이프·귀루</b> — <code>TAG_OUT_RADIUS = 3.0</code>m(기존 <code>beginThrow</code> 의 ETA 여유 0.30초 × 10.3m/s ≈ 3.1m 와 같은 물리적 기준). 송구 도착 순간 주자가 <b><code>state === \"run\"</code> 이고 베이스(글러브)에서 3.0m 이내</b>일 때만 태그 아웃, 그 밖(아직 2루에 서 있음 · <code>lead</code>/<code>hold</code>/<code>retreat</code> · 멀리 있음)은 <b>아웃 없이 세이프 후 직전 베이스로 귀루</b>(<code>retreat</code>, 야수선택으로 타자주자는 살아남음). 귀루할 베이스가 뒤 주자에게 막혀 있으면(2루 주자의 3루 귀루 + 타자주자가 이미 2루에 안착·2루로 향하던 중) 뒤 주자를 직전 베이스로 물려 두 주자가 같은 베이스에 겹치지 않게 했고, 아직 1루도 못 밟은 타자주자는 1루에서 멈춥니다.",
+      "<b>④ RTTS 콜아웃·중계도 상황에 맞게</b> — 비포스 귀루: 콜아웃 <b>\"세이프! 3루 포스 없음 · 2루 귀루\"</b> · 중계 <b>\"포스 플레이가 아닙니다! 3루에는 태그가 없어 세이프 — 주자가 2루로 돌아갑니다.\"</b> · 주자가 애초에 향하지 않는 베이스(2루 주자만 있는 땅볼에서 3루 등)로 던지면 <b>\"세이프! 3루 포스 없음 · 세이프\"</b>(기존엔 콜아웃 없음). 태그 아웃 후 1루 중계는 <b>\"태그 아웃! 3루 아웃 · 1루 중계!\"</b>, 포스 아웃 중계는 기존 <b>\"포스 아웃! 3루 아웃 · 1루 중계!\"</b>. 직접 베이스를 밟는 포스(<code>rttsHoldBagOut</code>)는 이미 '다음 베이스 + 강제 진루'만 보았고, <b>타자주자가 1루에서 먼저 아웃됐으면(<code>batterOut</code>) 이후 베이스를 밟아도 포스 아웃되지 않게</b> 보강했습니다.",
+      "<b>🔬 검증(<code>tmp/task65/verify65.py</code> · <code>probe65.py</code> 33 시나리오 before/after · <code>probe65_flow.py</code>·<code>probe65_flow2.py</code> RTTS 실제 흐름)</b> — 33개 중 <b>18개는 before(v0.61)와 완전 동일</b>합니다: 1·2루→3루 포스 아웃 · 만루→3루/홈 포스 아웃 · 2루 단독→1루 타자주자 포스 아웃 · 3루 2.0m 전 홈 태그 아웃 · 2루 2.0/2.9m 전 3루 태그 아웃 · RTTS 직접 밟기(2루 단독 3루 0아웃 · 1·2루 3루 1아웃 · 1루 단독 2루 1아웃) · RTTS 실제 1·2루→3루 '포스 아웃 + 1루 중계 → 병살'(before==after). 바뀐 것은 비포스 먼 주자 뿐: 2루 단독 3루 6m 전 → 3루 송구 <b>1아웃 → 0아웃</b>, 3루 단독 홈 9m 전 → 홈 송구 <b>1→0아웃</b>, 1·3루 홈 · 1루 주자가 3루 노리는 태그 · 타자주자 2루 도전(1루·0루) · 2루 주자 홈 도전 모두 <b>1→0아웃</b>, 2루 3.3m 전은 세이프로 바뀌고 2.9m 전은 태그 아웃 유지. <b>RTTS 실제 재현</b>: 2루 단독 + 땅볼이 내야를 통과(<code>dest=3</code>, 잡은 순간 3루 17.61m·송구 도착 순간 9.89m 전) → 3루 송구가 before <b>1아웃 \"태그 아웃! 3루 송구 아웃!\"</b> → after <b>0아웃 \"세이프! 3루 포스 없음 · 2루 귀루\"</b>, 주자 2루 귀루(hold) · 타자주자는 1루로 물러나 베이스 겹침 0. RTTS 수비에서 1루에서 타자를 먼저 아웃한 뒤 2루를 밟기: 2아웃 → <b>1아웃</b>(포스 해제).",
+      "<b>회귀</b> — esprima 0 · <code>verify17_fly.py</code> 0 FAIL · pageerrors 0 · consoleErrors 0 · 실명 0건 · <code>git diff v0.61-stable..HEAD</code> 에 <code>new THREE.</code> 추가 0 · 전체 경기 스모크(<code>tmp/task65/game65.py</code> 바로 한 판 · 커리어 SS) 오류 0.",
+      "<b>백업·릴리스</b> — 기존 <b>v0.61-stable</b>(770abdf) 태그는 그대로 두었고, 작업 후 <b>/workspace/backups/baseball-3d_65th_stable</b> 에 통째로 백업했습니다. 커밋 + 태그 <b>v0.62-stable</b> · 미러 <code>/workspace/tmp/kbo3d_deploy</code> → <code>kbo3d/kbo3d.github.io</code> · 라이브 3곳(kbo3d.github.io · kbo-baseball-3d.vercel.app · ierem123.github.io/baseball-3d) HTTP 200 · 변경 파일 SHA-256 일치."
+    ]
+  },
+  {
+    v: "v0.61", date: "2027.01.01", latest: false, newLabel: "",
     items: [
       "<b>🎞️ 64차(v0.61) — 새벽 움직임 자연화 최종 마감 & 종합 회귀·성능 검증</b> — 사용자 원문 \"한번 밤새 애들 움직임에 프레임 추가해볼래? 다 자연스러워지게\" + \"특히 송구에 집중해서 해봐\". 59~63차 5라운드에 이어 마지막 마감 1건만 손봤습니다. 변경 파일은 <code>engine/poses-anim.js</code> <b>한 줄</b>(<code>wait_catch</code> 잔발 위상), 새 3D 메시·머티리얼·드로우콜 <b>0 추가</b>(<code>new THREE.</code> 0줄), 판정·물리·전환 무변경.",
       "<b>① <code>wait_catch</code> 잔발 — 발놀림 박자만 0.68배로 차분하게 (모양·진폭 그대로)</b> — 뜬공을 기다리며 제자리 잔발(<code>wait_catch</code>)은 7.6rad/s 위상으로 초당 2.4걸음을 밟아 무릎 각가속이 찼습니다(63차의 <code>softpos</code> 개선 뒤에도 kneeL 저크 <b>10,476</b>). 위상을 <b>0.68배(7.6 → 5.17rad/s, 초당 1.65걸음)</b>로만 늦춰 스텝을 덜 다급하게 — 발 들이 0.11m·앞뒤 0.17m·엉덩이 흔들림은 그대로입니다. 결과: <b>kneeL 10,476 → 2,784 (−73.4%)</b> · kneeR <b>7,699 → 3,168 (−58.9%)</b> · 시나리오 최악 <b>10,476 → 3,168 (−69.8%)</b>, 58차(15,022) 대비 누적 <b>−78.9%</b>. IK 최대 도달거리도 0.8613m(다리 0.8882m, 클램프 미접촉) 그대로입니다.",

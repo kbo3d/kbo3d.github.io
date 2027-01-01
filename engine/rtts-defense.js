@@ -1491,6 +1491,9 @@ function rttsAimPointer(e) {
 // ── 11차: RTTS — 공을 쥔 내 선수가 직접 베이스를 밟으면 그 자리에서 포스 아웃 ──
 //   · 전에는 hold 상태에서 조이스틱이 잠겨 송구 버튼만 눌러야 했다 → 이제 달려서 1·2·3루/홈을 직접 밟는다.
 //   · 판정 대상은 '아직 베이스에 닿지 않은 강제 진루 주자'뿐(비포스 주자는 태그 플레이 — 기존 송구 판정 그대로).
+//   · 65차 확인: 직접 밟는 포스도 송구 판정(isForceOutAt)과 같은 규칙 — 주자가 향하는 베이스가 바로 그 다음 베이스(r.orig === tb - 1)이고
+//     타구 시점 강제 진루(forced[tb - 2])일 때만 아웃. 1루가 빈 2루 주자의 3루·3루 단독 주자의 홈 등 비포스 주자는 직접 밟아도 아웃되지 않는다.
+//     타자주자가 1루에서 이미 아웃되면(play.batterOut) 뒤 주자들의 포스도 풀린다.
 //   · 공이 먼저 베이스에 닿았으면 아웃(타자주자는 1루, 1루 주자는 2루 …). 동시에 닿으면 세이프(기존 근접 판정과 같은 룰).
 const RTTS_BAG_STEP_R = 0.95;   // 베이스 밟기 판정 반경(m) — 발이 베이스에 닿는 거리
 function rttsHoldBagOut(play) {
@@ -1507,7 +1510,7 @@ function rttsHoldBagOut(play) {
       const r = S.runners[i];
       if (r.state !== "run" || r.cur >= tb || (r.dest || 0) < tb) continue;
       if (tb === 1) { if (!r.isBatter) continue; }
-      else if (!(r.orig === tb - 1 && forced[tb - 2])) continue;
+      else if (play.batterOut || !(r.orig === tb - 1 && forced[tb - 2])) continue;   // 65차: 포스는 바로 다음 베이스·강제 진루일 때만(비포스 주자는 태그 아웃 — 직접 밟기로는 아웃 불가)
       outR = r; break;
     }
     if (!outR) continue;
