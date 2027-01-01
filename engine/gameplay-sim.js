@@ -10,13 +10,18 @@
 
 // Pitch arsenal: speed (km/h), acceleration (m/s²) applied along the flight
 // 29차: 전 구종 꺾임(무브먼트) 대폭 강화 — 커브는 12-to-6 폭포수 낙차(중간 낙차 ~-53cm), 슬라이더는 날카로운 횡+종, 포크는 수직 급낙하
+// 67차(v0.64): 전 6구종 무브먼트(ax/ay)를 2026 Baseball Savant(MLB Statcast) 실측 비율로 정밀 재교정 —
+//   포심 대비 상대 무브먼트(암사이드 +, 낙차 −)[cm]: 투심 +19/−20 · 체인지업 +16/−46 · 포크 +8/−48 · 슬라이더 −30/−51 · 커브 −43/−97 를
+//   공통 스케일 k=0.64 로 맞췄다(게임 break = 0.125·a·T², GOOD brk 0.95 · PITCH_BOOK 기본 구속 기준 · Δ = 각 구종 break − 포심 break).
+//   → 체인지업 횡:종 = 1:2.86 (29차 −15.8/−18.5cm 의 1:1.17 → 실제 야구처럼 종낙차가 횡의 ~3배), 슬라이더도 횡보다 종이 큰 실제 비율.
+//   ※ 구종별 ax/ay 는 궤적 곡률만 바꾼다 — computePitchVelocities 가 조준점(px,py) 통과하도록 초속을 풀므로 판정·존·볼넷률 불변.
 const PITCH_BOOK = {
-  four:   { key: "four",   name: "포심",     kmh: 151, ax: 0.0,  ay: 1.0,   col: "#ff6b6b" },   // 약간 라이징(대비감 ↑)
-  two:    { key: "two",    name: "투심",     kmh: 147, ax: -6.4, ay: -2.6,  col: "#fb923c" },   // 싱킹 · 암사이드 런
-  slider: { key: "slider", name: "슬라이더", kmh: 136, ax: 9.4,  ay: -4.2,  col: "#ffd166" },   // 채찍처럼 횡+종으로 꺾임
-  curve:  { key: "curve",  name: "커브",     kmh: 121, ax: 3.6,  ay: -15.6, col: "#38bdf8" },   // 12-to-6 / 11-to-5 폭포수
-  change: { key: "change", name: "체인지업", kmh: 131, ax: -5.8, ay: -6.8,  col: "#34d399" },   // 타자 손앞에서 가라앉는 암사이드 페이드
-  fork:   { key: "fork",   name: "포크",     kmh: 134, ax: 0.6,  ay: -14.8, col: "#a78bfa" }    // 직구 궤도 → 수직 급낙하
+  four:   { key: "four",   name: "포심",     kmh: 151, ax:  0.0, ay:   1.0,  col: "#ff6b6b" },   // 기준(0/0) — 약간 라이징(대비감 ↑)
+  two:    { key: "two",    name: "투심",     kmh: 147, ax: -5.6, ay:  -5.0,  col: "#fb923c" },   // Statcast Δ +19/−20 · 싱킹 · 암사이드 런
+  slider: { key: "slider", name: "슬라이더", kmh: 136, ax:  7.6, ay: -12.1,  col: "#ffd166" },   // Statcast Δ −30/−51 · 글러브사이드 횡+종
+  curve:  { key: "curve",  name: "커브",     kmh: 121, ax:  8.6, ay: -18.8,  col: "#38bdf8" },   // Statcast Δ −43/−97 · 최대 낙차 + 글러브사이드
+  change: { key: "change", name: "체인지업", kmh: 131, ax: -3.8, ay: -10.1,  col: "#34d399" },   // Statcast Δ +16/−46 · 종낙차가 횡의 ~3배(암사이드 살짝)
+  fork:   { key: "fork",   name: "포크",     kmh: 134, ax: -2.0, ay: -11.0,  col: "#a78bfa" }    // Statcast Δ +8/−48 · 거의 직선 급낙하
 };
 const PITCH_ORDER = ["four", "two", "slider", "curve", "change", "fork"];
 // ── 22차: 구종별 무브먼트 아이콘(구종 버튼) · 포수 사인(미트 리드) · 궤적 미리보기 ──
@@ -77,7 +82,7 @@ function pitchPreviewParams(key) {
   const p = pitcherOf("home");
   const stam01 = clamp(S.staminaByTeam.home / 100, 0, 1);
   const brk = 0.95 * (0.76 + 0.24 * stam01) * (0.75 + 0.25 * stam01);
-  const kmh = Math.round(pitchBaseKmh(p, key, def) * leaguePitchMul() * (0.91 + 0.09 * stam01) * careerStatMul("vel"));
+  const kmh = Math.max(1, Math.min(Math.round(pitchBaseKmh(p, key, def) * leaguePitchMul() * (0.91 + 0.09 * stam01) * careerStatMul("vel")), careerPitchKmhCap(def) || 1e9));   // 67차: 고교 hs.pitch 0.91 → 신인 vel 56(×0.98) 포심 135km/h · 커리어 유저 투수는 리그별 상한(포심 hs 152 · kbo 160 · mlb 165)
   const mps = Math.max(20, kmh / 3.6);
   // 29차: 실제 릴리스는 마운드(18.44m)에서 0.76m 앞(실측 pitcherReleasePoint z = 17.68) → 미리보기 시작점 z0 도 같게 맞춰
   //   비행 시간 T 를 실제 공과 동일하게 쓰면 미리보기 break(cm)가 실제 꺾임과 정확히 일치한다(예: 커브 -49.8cm).
@@ -802,6 +807,14 @@ function pitchBaseKmh(p, key, def) {
   if (p && p.pk && p.pk[key] != null) return p.pk[key];
   return def.kmh + ((p && p.velo) || 0);
 }
+// 67차(v0.64): 커리어 유저 투수 최종 구속의 현실 상한 — 리그별 배율(hs 1.007 · kbo 1.060 · mlb 1.093)을 PITCH_BOOK 기본 구속에 곱한 값을 넘지 못한다.
+//   포심 기준 hs 152 · kbo 160 · mlb 165 km/h(다른 구종은 같은 비율: 슬라이더 hs 136 · kbo 144 · mlb 148 등).
+//   careerStatMul("vel") 자체는 그대로(성장 +0.5%/pt) 두고 최종 kmh 만 clamp — 비커리어(바로 한 판)·AI 투수는 null → 0-diff.
+function careerPitchKmhCap(def) {
+  if (!(S.careerOn && S.career) || !def) return null;
+  const m = (typeof leagueVeloCapMul === "function") ? leagueVeloCapMul() : null;
+  return m != null ? Math.floor(def.kmh * m) : null;
+}
 function computePitchVelocities(b, px, py, ax, ay, mps) {
   const startX = b.x, startY = b.y, startZ = b.z;
   const t = (startZ - PLATE_Z) / mps;
@@ -928,7 +941,9 @@ function releaseUserPitch() {
   const gradeBreak = (grade === "perfect" ? 1.15 : grade === "great" ? 1.06 : grade === "good" ? 0.95 : 0.72) * (0.76 + 0.24 * stam01);
   const gradeScatter = (grade === "perfect" ? 0.022 : grade === "great" ? 0.05 : grade === "good" ? 0.11 : 0.29) + (1 - stam01) * 0.09;
   const kmh = Math.round(pitchBaseKmh(p, key, def) * leaguePitchMul() * stamMul * _velMul + (Math.random() * 2 - 1)) + gradeVeloAdd;   // 15차: KBO 구종별 실제 구속(pk) 반영 · 22차 등급 보정
-  const mps = kmh / 3.6;
+  const _vcap = careerPitchKmhCap(def);   // 67차: 커리어 유저 투수 리그별 구속 상한(등급 보정 포함 후 clamp — hs 포심 152 · kbo 160 · mlb 165)
+  const kmhC = (_vcap != null && kmh > _vcap) ? _vcap : kmh;
+  const mps = kmhC / 3.6;
   const sc = (gradeScatter + (1 - stam01) * 0.05) / _ctlMul;
   let tx = S.aim.x + gauss() * sc;
   let ty = S.aim.y + gauss() * sc * 0.8;
@@ -954,7 +969,7 @@ function releaseUserPitch() {
     const courseHit = dist <= 1.0;
     sign = { pitch: pitchHit, course: courseHit, dist: Math.round(dist * 100) / 100, both: pitchHit && courseHit };
   }
-  S.pitchInfo = { key: key, def: def, kmh: kmh, mps: mps, px: tx, py: ty, ax: b.ax, ay: b.ay, by: "user", grade: grade, crossed: false, sign: sign, hanger: grade === "miss", aimX: S.aim.x, aimY: S.aim.y };
+  S.pitchInfo = { key: key, def: def, kmh: kmhC, mps: mps, px: tx, py: ty, ax: b.ax, ay: b.ay, by: "user", grade: grade, crossed: false, sign: sign, hanger: grade === "miss", aimX: S.aim.x, aimY: S.aim.y };
   S.pitchFollow = 0;
   mittBegin(b, S.pitchInfo, clamp(S.aim.x, -0.52, 0.52), clamp(S.aim.y, 0.34, 1.58));
   S.pitchCount.home++;
@@ -963,7 +978,7 @@ function releaseUserPitch() {
   S.aiPlan = decideAiBatter(S.pitchInfo);
   // 22차: 릴리스 순간 플래시 갱신 + PERFECT 사운드(시원한 스냅)
   S.pitchFx = { t0: S.t, dur: grade === "perfect" ? 0.60 : (grade === "miss" ? 0.80 : 0.45), grade: grade, hanger: grade === "miss", x: tx, y: ty, key: key };
-  if (ui.pitchBadge) ui.pitchBadge.innerHTML = `<b style="color:${def.col}">${def.name}</b> ${kmh}km/h` + (stam01 < 0.36 ? ` <span style="color:#fbbf24;font-size:9.5px">체력↓</span>` : "");
+  if (ui.pitchBadge) ui.pitchBadge.innerHTML = `<b style="color:${def.col}">${def.name}</b> ${kmhC}km/h` + (stam01 < 0.36 ? ` <span style="color:#fbbf24;font-size:9.5px">체력↓</span>` : "");
   if (grade === "perfect") { playSound("snap"); buzz([10, 16]); } else { playSound("whoosh"); buzz(12); }
   // 22차: 사인 일치 + 코스 완벽 보너스 → 커리어(제구 ▲) XP
   if (isRttsP() && sign && typeof careerXpEvent === "function") {
