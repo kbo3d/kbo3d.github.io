@@ -387,7 +387,8 @@ function makeRig(team, opts) {
   // 77차: 모자(캡) 뒤통수 관통 제거 — hair 구체 뒤쪽(z=-0.116)이 dome 뒤쪽(z=-0.108)을 8mm 뚫고 나왔다.
   //   z 반지름 0.090→0.078 · 중심 z -0.026→-0.024 로 줄여 뒤통수를 dome 안쪽(z=-0.102, dome rim -0.106)에 맞춘다. (옆·아래 머리카락 실루엣·헬멧은 그대로)
   const hair = addMesh(SHG.sphere, hairMat, headGroup); hair.scale.set(0.090, 0.082, 0.078); hair.position.set(0, 0.034, -0.024);
-  const hairBack = addMesh(SHG.sphereLo, hairMat, headGroup); hairBack.scale.set(0.064, 0.030, 0.034); hairBack.position.set(0, -0.024, -0.068);
+  // 78차: 뒤통수에 묶은 머리(당고/똥머리)처럼 튀어나와 보이던 hairBack 완전 제거 — 메시는 그대로 두고 항상 숨김(헬멧·모자 전원).
+  const hairBack = addMesh(SHG.sphereLo, hairMat, headGroup); hairBack.scale.set(0.064, 0.030, 0.034); hairBack.position.set(0, -0.024, -0.068); hairBack.visible = false;
   // soft visor shadow band over the eyes
   const visorShade = addMesh(SHG.sphereLo, visorShadeMat, headGroup); visorShade.scale.set(0.070, 0.015, 0.030); visorShade.position.set(0, 0.029, 0.070);
 
@@ -432,8 +433,8 @@ function makeRig(team, opts) {
     const throatRim = addMesh(new T3.TorusGeometry(0.068, 0.012, 6, 16, Math.PI), throatMat, mask);
     throatRim.position.set(0, -0.176, 0.052); throatRim.rotation.set(Math.PI / 2, 0, 0); throatRim.castShadow = false;
   }
-  if (opts.helmet) { helmetGroup.visible = true; capGroup.visible = false; hair.visible = false; hairBack.visible = true; }
-  else { helmetGroup.visible = false; capGroup.visible = true; }
+  if (opts.helmet) { helmetGroup.visible = true; capGroup.visible = false; hair.visible = false; hairBack.visible = false; }
+  else { helmetGroup.visible = false; capGroup.visible = true; hairBack.visible = false; }
   if (opts.mask) { mask.visible = true; } else if (mask) mask.visible = false;
 
   // ── arms: short jersey sleeve + trim cuff + dark compression undershirt + skin forearm ──

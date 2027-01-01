@@ -2432,3 +2432,13 @@ CSS 2건 (HTML/JS 어디에도 등장하지 않는 셀렉터): `.dock-top`(1줄)
 - **검증 (`tmp/task77/verify77.py` · probe77.py · geom77.py · shots77.py · nodiff77.py)**: esprima 0(전 .js 27개 + index 인라인 2블록) · `scope_check` 미정의 참조 0 · `verify17_fly.py` 0 FAIL · pageerrors 0 · consoleErrors 0 · 실명 0건 · `new THREE.` 0줄 · 패치노트 v0.74 · index v0.74 · ARCHITECTURE 65장.
 - **보호**: 72차 `pitchCamGoal` 펀치 폭·미트 포구 킥 · 73차 투구 중 하얀 줄 제거(`S.phase !== "pitch"` · `b.trail.length > 10`) · 74차 `WALKUP_FAR ±9.2m` 화면 밖 출입 · 75차 커리어 투수 하이라이트 `S.hlPitch`·보직 SP/RP/CP · 76차 외야 플라이 아웃 즉시 마운드 컷(`posDist > 14 || cdot < 0.3` · `PITCH_CAM_SPD 1.8`) — 전부 무변경.
 - **릴리스**: 커밋 + 태그 `v0.74-stable` · 백업 `/workspace/backups/baseball-3d_77th_stable` · 미러 `/workspace/tmp/kbo3d_deploy` → `kbo3d/kbo3d.github.io` · 라이브 3곳 HTTP 200 · `v0.74` · SHA-256 일치.
+
+## 66. 78차 — 묶은 머리(hairBack) 제거 (v0.75)
+
+- **요청**: 사용자 "뒤에 묶은 머리 없애줘 당장 빨리" — 초고속 1줄 패치.
+- **범위**: `engine/rigs.js` · `data/patch-notes.js` · `index.html` · `ARCHITECTURE.md` 4파일 — 새 3D 메시·머티리얼·드로우콜 0(`new THREE.` 0줄) · 게임플레이 0-diff.
+- **원인 (`engine/rigs.js` `makeRig`)**: `hairBack` = `sphereLo` `scale(0.064, 0.030, 0.034)` · `pos(0, -0.024, -0.068)` 이 목선 뒤에 별도로 붙어 묶은 머리(당고)처럼 튀어나왔다. 헬멧 분기에서 `hairBack.visible = true` 로 켜졌고 캡에서도 기본 켜짐.
+- **수정**: 생성 줄에 `hairBack.visible = false;` + `if (opts.helmet)` · `else`(캡) 양쪽 분기 모두 `hairBack.visible = false;` — 헬멧·모자 전원 숨김. 77차 `hair` 수정(`scale(0.090, 0.082, 0.078)` · `pos(0, 0.034, -0.024)`)·헬멧·dome·목선 마감 무변경.
+- **검증 (`tmp/task78/`)**: esprima 0(전 .js 27개 + index 인라인 2블록) · `scope_check` 미정의 참조 0 · pageerrors 0 · 실명 0건 · `new THREE.` 0줄 · 패치노트 v0.75 · index v0.75 · ARCHITECTURE 66장.
+- **스크린샷**: `tmp/task78/shots/after_no_bun_rear.png` — 투수 뒤통수 근접, 묶은 머리 덩어리 0.
+- **릴리스**: 커밋 + 태그 `v0.75-stable` · 백업 `/workspace/backups/baseball-3d_78th_stable` · 미러 `/workspace/tmp/kbo3d_deploy` → `kbo3d/kbo3d.github.io` · 라이브 3곳 HTTP 200 · `v0.75` · SHA-256 일치.

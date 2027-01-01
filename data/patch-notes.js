@@ -1,5 +1,5 @@
 /**
- * data/patch-notes.js — 패치노트 히스토리 데이터 (v0.1 ~ v0.74) + 타이틀 패치노트 모달(#pn-list) 렌더
+ * data/patch-notes.js — 패치노트 히스토리 데이터 (v0.1 ~ v0.75) + 타이틀 패치노트 모달(#pn-list) 렌더
  *   · PATCH_NOTES: 최신순 배열. 각 항목 { v, date, latest, newLabel, items[] } — items는 <li> 안에 들어가는 HTML.
  *   · 새 차수 추가: PATCH_NOTES 맨 앞에 항목을 넣고 이전 항목의 latest를 지운다.
  *   · index.html의 #patch-notes-modal > #pn-list 에 로드 직후 innerHTML로 그려진다.
@@ -8,7 +8,18 @@
 "use strict";
 const PATCH_NOTES = [
   {
-    v: "v0.74", date: "2027.01.01", latest: true, newLabel: "최신",
+    v: "v0.75", date: "2027.01.02", latest: true, newLabel: "최신",
+    items: [
+      "<b>✂️⚾ 78차(v0.75) — 뒤통수에 묶은 머리(당고/똥머리)처럼 튀어나와 보이던 <code>hairBack</code> 완전 제거</b> — 사용자 원문 \"뒤에 묶은 머리 없애줘 당장 빨리\". 변경 파일 4개(<code>engine/rigs.js</code> · <code>data/patch-notes.js</code> · <code>index.html</code> · <code>ARCHITECTURE.md</code>) — 새 3D 메시·머티리얼·드로우콜 <b>0 추가(<code>new THREE.</code> 0줄)</b>, 게임플레이(물리·판정·확률·공·포즈) <b>0-diff</b>.",
+      "<b>① 원인 — 목 뒤 아래로 튀어나온 <code>hairBack</code> 덩어리가 묶은 머리처럼 보였다 (<code>engine/rigs.js</code> <code>makeRig</code>)</b>: <code>hairBack</code> = <code>sphereLo</code> <code>scale(0.064, 0.030, 0.034)</code> · <code>pos(0, −0.024, −0.068)</code> — <code>hair</code> 뒤통수(z=−0.102) 바깥으로 목선 뒤(−0.068−0.034=−0.102)에 별도로 붙은 머리카락 덩어리. 헬멧 착용 시(<code>opts.helmet</code>) <code>hairBack.visible = true</code> 로 다시 켜졌고, 캡 착용 시에도 기본값 켜짐이라 <b>투수·타자 뒤통수에서 묶은 머리(당고)처럼 튀어나왔다</b>.",
+      "<b>① 수정 — <code>hairBack</code> 항상 숨김 (<code>engine/rigs.js</code> <code>makeRig</code>)</b>: 생성 줄에 <code>hairBack.visible = false;</code> 를 넣고, <b><code>if (opts.helmet)</code> 분기와 <code>else</code>(캡) 분기 양쪽 모두 <code>hairBack.visible = false;</code></b> 로 통일 — 헬멧·모자 <b>전원</b> 뒤통수의 묶은 머리가 사라진다. 메시·머티리얼·드로우콜은 새로 만들지 않았고, <b>77차의 <code>hair</code> 수정(<code>scale(0.090, 0.082, 0.078)</code> · <code>pos(0, 0.034, −0.024)</code>)과 헬멧·모자 dome·목선 마감은 한 글자도 바꾸지 않았다</b>.",
+      "<b>🔬 검증(<code>tmp/task78/</code>)</b> — esprima 0(전 .js 27개 + index 인라인 2블록) · <code>scope_check</code> 미정의 참조 0 · pageerrors 0 · <b>실명 0건</b> · <code>new THREE.</code> 0줄 · 패치노트 v0.75 · index v0.75 · ARCHITECTURE 66장.",
+      "<b>🖼 스크린샷 — <code>tmp/task78/shots/after_no_bun_rear.png</code></b>: 투수 뒤통수 근접 — 묶은 머리 덩어리가 완전히 사라지고 모자·머리 뒤통수가 깔끔하게 마감된 것 확인.",
+      "<b>백업·릴리스</b> — 기존 <b>v0.74-stable</b>(a17f4b9) 태그는 그대로 두었고, 작업 후 <b>/workspace/backups/baseball-3d_78th_stable</b> 에 통째로 백업했습니다. 커밋 + 태그 <b>v0.75-stable</b> · 미러 <code>/workspace/tmp/kbo3d_deploy</code> → <code>kbo3d/kbo3d.github.io</code> · 라이브 3곳(kbo3d.github.io · kbo-baseball-3d.vercel.app · ierem123.github.io/baseball-3d) HTTP 200 · <code>v0.75</code> · 변경 파일 SHA-256 일치 확인."
+    ]
+  },
+  {
+    v: "v0.74", date: "2027.01.01", latest: false, newLabel: "",
     items: [
       "<b>🧢⚾ 77차(v0.74) — ① 모자(캡) 쓴 선수의 후두부 머리카락이 모자 뒤통수를 뚫고 나오던 관통 제거 + ② 투수 시점에서 투수 발끝~모자 끝 <u>전신</u>이 하단 투수 도크 위에 온전히 보이도록 투수 카메라 프레이밍 개편</b> — 사용자 원문 \"투수 후두부에 머리카락 모자 뚫고 나온거 고쳐줘\" · \"그리고 투수 시점에서 투수 몸 전체가 나오게 해야해\". 변경 파일 5개(<code>engine/rigs.js</code> · <code>engine/objects-camera.js</code> · <code>data/patch-notes.js</code> · <code>index.html</code> · <code>ARCHITECTURE.md</code>) — 새 3D 메시·머티리얼·드로우콜 <b>0 추가(<code>new THREE.</code> 0줄)</b>, 게임플레이(물리·판정·확률·공·포즈) <b>0-diff</b>.",
       "<b>① 원인 — 모자 dome 뒤쪽(z=−0.108)보다 머리카락 구체 뒤쪽(z=−0.116)이 8mm 더 커서 뚫고 나왔다 (<code>engine/rigs.js</code> <code>makeRig</code>)</b>: <code>hair</code> 구체 <code>scale(0.090, 0.082, 0.090)</code> · <code>pos(0, 0.034, −0.026)</code> → 뒤쪽 z=−0.116, 모자 <code>dome</code> <code>scale(0.094, 0.076, 0.098)</code> · <code>pos(0, 0.050, −0.010)</code> → 뒤쪽 z=−0.108. 헬멧은 <code>hair.visible = false</code> 로 꺼 두지만 <b>모자(캡)는 <code>hair</code> 를 그대로 켜 둬</b> 투수·포수·심판·야수·주자(캡 착용 14리그) 전부 뒤통수에서 검은 머리카락이 모자 정수리·뒤쪽을 뚫고 나왔다.",
