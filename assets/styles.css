@@ -2587,6 +2587,11 @@ body.pitch-ctrl .dock-hint { font-size: 9.5px; line-height: 1.25; opacity: 0.8; 
 
 /* ── 19차: KBO 홈구장 프리셋 — 허브 다음 경기 카드 구장 배지 · 타이틀 구장 선택 드롭다운 ── */
 .hbn-stad { flex: 0 1 auto; min-width: 0; font-size: 9.5px; font-weight: 800; color: #d6e6f5; background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.16); border-radius: 999px; padding: 1px 7px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* 72차: 원정 경기 구장 배지 — 홈(내 구단)과 구분되는 앰버 틴트 */
+.hbn-stad.away { color: #ffe3b0; background: rgba(255,209,102,0.12); border-color: rgba(255,209,102,0.34); }
+/* 72차: 시즌 일정 행 홈/원정 표기 */
+.hb-sched-row .opp .ha { flex: none; font-style: normal; font-size: 8px; font-weight: 900; padding: 0 4px; border-radius: 999px; letter-spacing: -0.2px; background: rgba(125,211,252,0.16); color: #9bdcff; }
+.hb-sched-row .opp .ha.away { background: rgba(255,209,102,0.16); color: #ffd88a; }
 .stadium-select { width: 100%; min-height: 42px; font-size: 13px; font-weight: 700; padding: 0 10px; }
 .set-row .stadium-select { width: auto; flex: 1 1 auto; max-width: 64%; min-height: 34px; font-size: 12px; padding: 0 8px; }
 @media (max-height: 480px) {

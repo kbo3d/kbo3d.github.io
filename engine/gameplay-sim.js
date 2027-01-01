@@ -1732,6 +1732,12 @@ function mittCatch() {
   const b = S.ball; b.x = m.tx; b.y = m.ty; b.z = MITT_Z;
   playSound("mittpop");
   buzz(12);
+  // 72차: 고속 직구(포심·투심 142km/h+)를 투수 시점에서 받았을 때 — 미트 포구 순간의 짧은 화각 펀치 + 묵직한 미세 킥 "퍽!" (연출 전용)
+  const _pi = S.pitchInfo;
+  if (_pi && (_pi.key === "four" || _pi.key === "two") && (_pi.kmh || 0) >= PITCH_FAST_KMH && (S.mode === "pitch" || (typeof isRttsP === "function" && isRttsP()))) {
+    ENG.fovKick = Math.min(ENG.fovKick || 0, -(1.0 + Math.min(0.8, ((_pi.kmh || 0) - PITCH_FAST_KMH) * 0.03)));
+    S.shake = Math.max(S.shake || 0, 1.8);
+  }
 }
 
 // ── strikeout return toss: the catcher takes the ball out of the mitt and flips it back to the mound ──
@@ -1778,7 +1784,9 @@ function updatePitchFlight(dt) {
   b.vx += b.ax * dt; b.vy += b.ay * dt;
   b.z += b.vz * dt;
   b.trail.push({ x: b.x, y: b.y, z: b.z });
-  if (b.trail.length > 10) b.trail.shift();
+  // 72차: 고속 직구(포심·투심 140km/h+)는 레이저 잔상 18프레임, 그 외 구종은 기존 10프레임 그대로 (연출 전용 — 물리 0-diff)
+  const _trailMax = (info && (info.key === "four" || info.key === "two") && (info.kmh || 0) >= 140) ? 18 : 10;
+  if (b.trail.length > _trailMax) b.trail.shift();
   const tRem = (b.z - PLATE_Z) / Math.abs(b.vz);
 
   if (S.mode === "pitch" || S.mode === "rtts") {

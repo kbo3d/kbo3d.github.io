@@ -1955,10 +1955,15 @@ function setQuickStadium(id, opts) {
   return quickStadiumId;
 }
 function careerStadiumIdFor(c) {
-  if (c && c.league === "kbo" && typeof kboStadiumOfClub === "function") return kboStadiumOfClub(c.club).id;
+  if (c && c.league === "kbo" && typeof kboStadiumOfClub === "function") {
+    // 72차: 홈/원정 실제 구장 — 홈은 내 구단 홈구장, 원정은 상대 구단 홈구장(키움 원정 → 잠실·광주·사직·대구 …)
+    const ha = (typeof careerMatchHomeAway === "function") ? careerMatchHomeAway(c) : null;
+    if (ha && ha.home === false && ha.venueClub) return kboStadiumOfClub(ha.venueClub).id;
+    return kboStadiumOfClub(c.club).id;
+  }
   return KBO_STADIUM_DEFAULT;
 }
-// 커리어 경기(홈=내 구단 구장) / 바로 한 판(선택 구장) 진입 시 자동 적용 — careerApplyTeamsForMatch·exitToTitle 에서 호출
+// 커리어 경기(홈=내 구단 구장 · 원정=상대 구단 구장) / 바로 한 판(선택 구장) 진입 시 자동 적용 — careerApplyTeamsForMatch·exitToTitle 에서 호출
 function applyMatchStadium() {
   const id = (S && S.careerOn && S.career) ? careerStadiumIdFor(S.career) : quickStadiumId;
   return setStadium(id, { noSave: true });

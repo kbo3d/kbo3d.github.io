@@ -225,14 +225,25 @@ function setCameraView(snap) {
 function snapPlayCamera() { camSnapNext = true; }
 // ── 22차: 투수 시점 카메라 — 마운드 뒤 센터에서 ABS 존을 화면 42% 높이에 크게 담고,
 //   투구가 날아가는 동안(pr 0→1) 부드럽게 가까워지며 존·궤적을 따라간다 (뷰포트 비율별 화각 보정)
+// ── 72차: 초망원(z0 45.6m · FOV 6.9°/8.4°)은 Z축 깊이 속도를 눌러 150km/h 포심이 슬라이더보다 느려 보였다.
+//   카메라를 마운드 뒤 35m 로 10.6m 당기고 화각을 넓혀(9.15°/10.9°) — 홈플레이트 평면에서 보이는 세로 범위(존·타자·포수 미트 크기)는
+//   기존과 같은 5.5m(세로 6.7m)로 두고 앞뒤 원근감만 끌어올린다.
+//   고속 직구(포심·투심 142km/h+)는 비행 중 카메라가 뒤로 버틴 채 화각을 가속해 넓히는 FOV 펀치 — 공의 겉보기 지름이 미트까지
+//   2배 이상 급감해 총알처럼 꽂힌다(반대로 화각을 좁히는 줌인은 공을 커 보이게 해 체감 속도를 깎는다 — 그래서 줌인 펀치는 포구 순간으로 옮겼다).
+//   변화구는 기존 부드러운 추적(가까워지며 살짝 넓어짐)을 그대로 유지한다.
+const PITCH_FAST_KMH = 142;   // 72차: 총알 체감 직구 하한(포심·투심)
+const PITCH_FAST_FOV1 = 10.6;  // 72차: 고속 직구 미트 도달 시 화각(가로) — 시작 9.15° → 10.6° FOV 펀치
+const PITCH_FAST_FOV1_PORT = 12.5;
 function pitchCamGoal(pr) {
   pr = clamp(pr || 0, 0, 1);
   const aspect = (typeof W === "number" && W && H) ? (W / Math.max(1, H)) : 1.6;
   const isPort = aspect < 0.8;
-  const fov0 = isPort ? 8.4 : 6.9, fov1 = isPort ? 9.4 : 7.6;
-  const z0 = 45.6, z1 = isPort ? 40.6 : 39.4;
-  const camZ = lerp(z0, z1, pr);
-  const fov = lerp(fov0, fov1, pr);
+  const fov0 = isPort ? 10.9 : 9.15, fov1 = isPort ? 12.0 : 10.15;
+  const z0 = 35.0, z1 = isPort ? 30.9 : 30.1;
+  const info = (typeof S !== "undefined" && S.phase === "pitch") ? S.pitchInfo : null;
+  const fast = !!(info && (info.key === "four" || info.key === "two") && (info.kmh || 0) >= PITCH_FAST_KMH);
+  const camZ = fast ? lerp(z0, 34.7, pr) : lerp(z0, z1, pr);
+  const fov = fast ? lerp(fov0, isPort ? PITCH_FAST_FOV1_PORT : PITCH_FAST_FOV1, Math.pow(pr, 1.5)) : lerp(fov0, fov1, pr);
   // 존 중앙(y=0.90m)이 화면 42% 높이(짧은 가로 화면은 하단 도크 대비 39%)에 오도록 시선 목표 높이를 계산
   const yC = (typeof H === "number" && H <= 500 && aspect >= 0.8) ? 0.39 : 0.42;
   const visH = 2 * Math.abs(camZ - PLATE_Z) * Math.tan(fov * Math.PI / 360);
@@ -242,7 +253,7 @@ function pitchCamGoal(pr) {
   const wantB = 1.95 + 0.12 * halfAtPit;
   const dPlate = camZ - PLATE_Z, dPit = camZ - MOUND_Z;
   let cy = (lookY * dPit - wantB * dPlate) / (dPit - dPlate);
-  cy = clamp(cy, 3.2, 6.4);
+  cy = clamp(cy, 2.2, 6.4);   // 72차: 카메라가 마운드에 가까워진 만큼 높이 하한 3.2 → 2.2 (공식이 주는 3.1~3.8m 를 그대로 쓰도록)
   camGoal.px = 0; camGoal.py = cy; camGoal.pz = camZ;
   camGoal.tx = 0.0; camGoal.ty = lookY; camGoal.tz = PLATE_Z;
   camGoal.fov = fov;

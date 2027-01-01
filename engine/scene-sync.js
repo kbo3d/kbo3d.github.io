@@ -1108,13 +1108,18 @@ function syncBallAndTrail(now, dt) {
     const _pInfo = isPitch ? S.pitchInfo : null;
     const _pKey = _pInfo ? _pInfo.key : null;
     const _pPerfect = !!(_pInfo && _pInfo.by === "user" && _pInfo.grade === "perfect");
+    // 72차: 고속 직구(포심·투심 140km/h+ · 18프레임 잔상) 전용 화이트-골드 레이저 — 구속 비례(140→0 · 160→1)로 알파·두께·백광이 커지고
+    //   꼬리는 더 얇고 가늘게 빠지는 테일 페이드(기존 리본 재사용 — 드로우콜 증가 0)
+    const _pFast = !!(_pInfo && (_pKey === "four" || _pKey === "two") && (_pInfo.kmh || 0) >= 140);
+    const _pFastK = _pFast ? clamp(((_pInfo.kmh || 140) - 140) / 20, 0, 1) : 0;
     const _pRgb = _pPerfect ? (PITCH_TRAIL_RGB[_pKey] || [1.0, 0.95, 0.80])
       : ({ four: [0.90, 0.86, 0.68], two: [0.70, 0.90, 0.70], slider: [0.30, 0.84, 0.92], curve: [0.30, 0.52, 0.94], change: [0.32, 0.90, 0.62], fork: [0.90, 0.66, 0.30] }[_pKey] || [0.74, 0.90, 1.0]);
+    const _pRgb2 = _pFast ? [1.0, 0.86 + 0.10 * _pFastK, 0.52 + 0.32 * _pFastK] : _pRgb;
     const rgb = isRttsThrow
       ? (_tGrade === "perfect" ? [1.0, 0.88, 0.46] : (_tGrade === "miss" ? [1.0, 0.30, 0.24] : (_tGrade === "good" ? [0.84, 0.96, 1.0] : [1.0, 1.0, 1.0])))
-      : (isHot ? [1.0, 0.80, 0.38] : (isPitch ? _pRgb : [0.86, 0.93, 1.0]));
+      : (isHot ? [1.0, 0.80, 0.38] : (isPitch ? _pRgb2 : [0.86, 0.93, 1.0]));
     const baseW = isRttsThrow ? (_tGrade === "perfect" ? 0.118 : (_tGrade === "miss" ? 0.102 : 0.085))
-      : (isHot ? 0.085 : (isPitch ? (_pPerfect ? 0.094 : 0.064) : 0.065));
+      : (isHot ? 0.085 : (isPitch ? (_pFast ? (0.030 + 0.012 * _pFastK) : (_pPerfect ? 0.094 : 0.064)) : 0.065));
     const cam = { x: -camera3.position.x, y: camera3.position.y, z: camera3.position.z };
     const count = Math.min(n, TRAIL_MAX);
     const start = n - count;
@@ -1127,10 +1132,11 @@ function syncBallAndTrail(now, dt) {
       if (_V3.lengthSq() < 1e-8) _V3.set(0, 1, 0);
       _V3.normalize();
       const fr = (i + 1) / count;
-      const w0 = baseW * (0.25 + 0.75 * fr), w1 = baseW * (0.25 + 0.75 * Math.min(1, (i + 2) / count));
+      const _wF = _pFast ? (0.06 + 0.94 * Math.pow(fr, 1.15)) : (0.25 + 0.75 * fr);
+      const w0 = baseW * _wF, w1 = baseW * (_pFast ? (0.06 + 0.94 * Math.pow(Math.min(1, (i + 2) / count), 1.15)) : (0.25 + 0.75 * Math.min(1, (i + 2) / count)));
       pos[tn * 3] = p0.x + _V3.x * w0; pos[tn * 3 + 1] = p0.y + _V3.y * w0; pos[tn * 3 + 2] = p0.z + _V3.z * w0; tn++;
       pos[tn * 3] = p0.x - _V3.x * w0; pos[tn * 3 + 1] = p0.y - _V3.y * w0; pos[tn * 3 + 2] = p0.z - _V3.z * w0; tn++;
-      const a0 = Math.pow(fr, 1.5) * (isHot ? 1.0 : 0.9) * (_tGrade === "perfect" ? 1.12 : 1.0) * (_pPerfect ? 1.16 : 1.0);
+      const a0 = (_pFast ? Math.pow(fr, 2.3) * (1.05 + 0.35 * _pFastK) : Math.pow(fr, 1.5)) * (isHot ? 1.0 : 0.9) * (_tGrade === "perfect" ? 1.12 : 1.0) * (_pPerfect ? 1.16 : 1.0);
       for (let k = 0; k < 2; k++) {
         const vi = (tn - 2 + k) * 3;
         col[vi] = rgb[0] * a0; col[vi + 1] = rgb[1] * a0; col[vi + 2] = rgb[2] * a0;

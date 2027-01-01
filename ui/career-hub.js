@@ -371,7 +371,9 @@ function careerNextCardHtml(c) {
   else if (c.league === "kbo") keyBadge = `<span class="hbn-key off">⏩ 일반 경기 · 자동 시뮬 ${ng.toNextKey}경기</span>`;
   else keyBadge = `<span class="hbn-key on">⭐ 리그 경기</span>`;
   const sti = (typeof careerNextStadiumInfo === "function") ? careerNextStadiumInfo(c) : null;
-  const stadBadge = sti ? `<span class="hbn-stad" title="홈팀 구장 · ${commEsc(sti.name)} · ${commEsc(sti.team || "")} · 펜스 ${sti.fenceH}m">🏟️ <span class="st-full">${commEsc(sti.name)}</span><span class="st-short">${commEsc(sti.shortName)}</span></span>` : "";
+  // 72차: 홈/원정 실제 구장 표기 — 홈 · 고척돔 / 원정 · 잠실
+  const haTxt = (sti && sti.home === true) ? "홈" : ((sti && sti.home === false) ? "원정" : "");
+  const stadBadge = sti ? `<span class="hbn-stad${haTxt === "원정" ? " away" : ""}" title="${haTxt ? haTxt + " 경기 · " + (sti.home ? "내 구단 홈구장" : "상대 구단 홈구장") + " · " : "구장 · "}${commEsc(sti.name)} · ${commEsc(sti.team || "")} · 펜스 ${sti.fenceH}m">🏟️ <span class="st-full">${haTxt ? haTxt + " · " : ""}${commEsc(sti.name)}</span><span class="st-short">${haTxt ? haTxt + " · " : ""}${commEsc(sti.shortName)}</span></span>` : "";
   const defTier = (typeof rttsDefenseTierText === "function") ? rttsDefenseTierText(c.league) : "";
   const defChip = defTier ? `<span class="hbn-def" id="hbn-def-chip" title="리그가 올라갈수록 포구 반경이 좁아지고 정밀 송구 조준 시간·존이 짧아집니다">🧤 수비 난이도 <b>${commEsc(defTier)}</b></span>` : "";
   const roundTxt = isPost ? ("가을야구 · " + ng.short + " " + ng.gameNo + "차전") : (ng.no + "차전 / " + ng.total);
@@ -725,7 +727,7 @@ function careerHubStandHtml(c) {
     const resCls = g.result === "승" ? " win" : (g.result === "패" ? " lose" : (g.result === "무" ? " draw" : ""));
     const small = g.next ? "다음 경기" : (g.done ? "" : "예정");
     const keyB = g.key && !g.done ? `<small class="key">⭐ ${commEsc(g.keyTag || "핵심")}</small>` : "";
-    return `<div class="hb-sched-row${g.next ? " next" : ""}${g.key ? " iskey" : ""}"><span class="no">${g.no}차전</span><span class="opp"><i style="background:${g.oppColor}"></i><b>${commEsc(g.oppShort)}</b>${keyB}${small ? `<small>${small}</small>` : ""}</span><span class="res${resCls}">${g.done ? (g.result + (g.score ? " " + g.score : "")) : (g.next ? "▶" : "-")}</span></div>`;
+    return `<div class="hb-sched-row${g.next ? " next" : ""}${g.key ? " iskey" : ""}"><span class="no">${g.no}차전</span><span class="opp">${g.home == null ? "" : `<em class="ha${g.home ? " home" : " away"}">${g.home ? "홈" : "원정"}</em>`}<i style="background:${g.oppColor}"></i><b>${commEsc(g.oppShort)}</b>${keyB}${small ? `<small>${small}</small>` : ""}</span><span class="res${resCls}">${g.done ? (g.result + (g.score ? " " + g.score : "")) : (g.next ? "▶" : "-")}</span></div>`;
   }).join("");
   const inService = m.status === "sangmu" || m.status === "active";
   const yr = c.pending ? Math.max(1, (c.year || 1) - 1) : (c.year || 1);

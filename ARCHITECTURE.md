@@ -2271,3 +2271,39 @@ CSS 2건 (HTML/JS 어디에도 등장하지 않는 셀렉터): `.dock-top`(1줄)
 - **검증 (`tmp/task71/verify71.py` · `probe71.py` · `ui71.py` · `interact71.py` · `nodiff71.py` · `shots71.py`)**: before/after 프로브 수치 자동 판정 · 상호작용(Space·클릭 스킵, 같은 타석 0회, 2.4초 실시간 타이머) · 타자 모드·RTTS 야수 0-diff · `verify17_fly.py` 0 FAIL · esprima 0(27 .js + index 인라인 2블록) · scope_check 0 · pageerrors 0 · consoleErrors 0 · 실명 0건 · `new THREE.` 0줄. 스크린샷 `tmp/task71/shots/rtts_p_walkup_in.png`(투수 시점에서 새 타자 걸어 들어오는 모습 + 하단 `#walkup-bar`) · `rtts_p_walkup_out.png` · `rtts_p_dead_chip.png` · `rtts_p_hit_chip.png` · `pitch_dead_chip.png` · `pitch_hit_chip.png`.
 - **보호**: 67차 6구종 무브먼트·고교 135km/h·구속 상한(152/160/165) · 68차 벌크업·에이징 · 69차 P 놓침 실책 제거·pcP 삭제 · 70차 수동 드래그 피벗(내 캐릭터 기준 · HOLD 2.1/RETURN 2.8/PITCH_MAX 0.36) · 65차 비포스 판정 · 44차 `pComeR`·`pDiveR` 전부 무변경 — 구속·판정·확률·물리 코드 0줄.
 - **릴리스**: 커밋 + 태그 `v0.68-stable` · 백업 `/workspace/backups/baseball-3d_71st_stable` · 미러 `/workspace/tmp/kbo3d_deploy` → `kbo3d/kbo3d.github.io` · 라이브 3곳 HTTP 200 · SHA-256 일치.
+
+## 60. 72차 — 투수 시점 직구 총알 스피드감(원근감 카메라 · FOV 펀치 · 포구 킥 · 18프레임 레이저 잔상) + 커리어 홈/원정 실제 구장 전환 (v0.69)
+
+- **요청**: 사용자 "포심이 150 치고는 무슨 슬라이더 보다 느려보여 투수 시점에서는" → "ㅇㅇ 어떻게든 직구가 겁나 빨라보이게 바꿔줘" · "키움은 맨날 돔구장이야?" → "ㅇㅇ 제발".
+- **범위**: `engine/objects-camera.js` · `engine/gameplay-sim.js` · `engine/scene-sync.js` · `engine/career-sim.js` · `engine/core-scene.js` · `ui/career-hub.js` · `assets/styles.css` · `data/patch-notes.js` · `index.html` · `ARCHITECTURE.md` — `new THREE.` 0줄(기존 잔상 리본 재사용 · 드로우콜 증가 0 · 새 메시 0). 구속·판정·확률·물리·타이밍·대진표 코드 0줄.
+- **① 원인 — 투수 시점이 초망원 텔레포토(`pitchCamGoal`: z0 45.6m · FOV 6.9°/8.4°)**
+  - 정면 직진 포심은 화면상 거의 제자리에서 공 지름만 줄어드는 데 그 텔레포토가 Z축 깊이 속도를 눌러 **0.42초 동안 14.04px → 8.90px(수축 1.58배 · 1.093/s)** — 옆으로 휘는 슬라이더(시안 잔상)가 상대적으로 빨라 보였다. `b.trail` 도 전 구종 **10프레임** 똑같아 150+ 직구만의 파열감이 없었다.
+- **② 투수 시점 원근감 업그레이드 (`engine/objects-camera.js` · `pitchCamGoal`)**
+  - `z0` **45.6 → 35.0m**(마운드 뒤 10.6m 당김) · `fov0` **6.9° → 9.15°**(세로 8.4° → 10.9°) · `fov1` 7.6 → 10.15(세로 12.0) · `z1` 39.4 → 30.1(세로 30.9). 홈플레이트 평면 세로 범위 `2·z·tan(FOV/2)` = **5.50m → 5.60m** 로 **ABS 존·타자·포수 미트 화면 크기는 그대로** 두고 카메라만 가까워져 앞뒤 원근감이 살아난다(투수는 화면 아래에서 허리 위까지).
+  - `cy = clamp(cy, 3.2, 6.4)` → **`clamp(cy, 2.2, 6.4)`**: 가까워진 카메라에서 공식이 주는 3.1~3.8m 를 그대로 쓰도록 하한을 낮췄다(높이 공식·42% 존 위치·`wantB` 역산 그대로).
+  - 저속 구종(슬라이더·커브·체인지업·포크)은 기존 추적 비율을 35m 기준으로 **비례 축소**한 같은 선형 프로파일 — 기존 부드러운 푸시인 그대로.
+- **③ 고속 직구 FOV 펀치 + 미트 포구 킥 (`engine/objects-camera.js` · `engine/gameplay-sim.js` `mittCatch`)**
+  - `PITCH_FAST_KMH = 142` 인 `four`/`two` 는 비행 중 카메라가 뒤로 버티며(`camZ 35.0 → 34.7`) 화각을 `pr^1.5` 로 가속해 **9.15° → 10.6°**(세로 12.5°)로 넓힌다(= FOV 펀치). 화각을 좁히는 줌인은 공을 커 보이게 해 체감 속도를 깎으므로, 줌인 펀치는 포구 순간으로 옮겼다.
+  - `mittCatch()`: 투수 모드·RTTS 투수에서 고속 직구(142km/h+)를 받으면 **`ENG.fovKick = -(1.0 + min(0.8, (kmh−142)·0.03))` · `S.shake = 1.8`** — 짧은 화각 펀치 + 미세 킥 "퍽!"(감쇠는 기존 `syncEngine` `exp(-dt·13)` · `S.shake −26/s` 그대로).
+- **④ 직구 전용 화이트-골드 레이저 잔상 (`engine/gameplay-sim.js` `updatePitchFlight` · `engine/scene-sync.js` 잔상 리본)**
+  - `four`/`two` 가 **140km/h+** 면 `b.trail` 버퍼 **10 → 18프레임**(비행 약 12m). `_pFast` 로 리본 색 `[1.0, 0.86+0.10k, 0.52+0.32k]` · `baseW 0.030+0.012k` · 알파 `fr^2.3·(1.05+0.35k)` · 꼬리 폭 `0.06+0.94·fr^1.15`(얇은 스피드 라인 + 테일 페이드, 구속 비례 k=(kmh−140)/20).
+  - 슬라이더·커브·체인지업·포크는 기존 10프레임 곡선 잔상·구종 색 그대로. **같은 리본 지오메트리(TRAIL_MAX 42) 재사용 — 새 `new THREE.` 0 · 드로우콜 0 추가.**
+- **⑤ 커리어 홈/원정 실제 구장 전환 (`engine/career-sim.js` · `engine/core-scene.js` · `ui/career-hub.js` · `assets/styles.css`)**
+  - 원인: `careerStadiumIdFor(c)` 가 `kboStadiumOfClub(c.club)` 만 돌려줘 **키움이 144경기 내내 고척돔**, 모든 구단이 자기 홈구장에서만 뛰었다(홈/원정 개념 자체가 없었음).
+  - `careerKboRoundOppInfo(year, myId, r)` 신설 — **대진표(상대·순서)는 그대로** 두고 상대 구단 고정 슬롯 + 9경기 블록(`floor(r/9)`) 홀짝으로 `home` 결정 → **상대당 홈 8·원정 8 · 시즌 합계 홈 72·원정 72**(`Math.random` 미사용 · `careerKboRoundOppInfo(...).oppId` 로 기존 `careerKboRoundOpp` 위임). `careerBuildSeason` 이 `schedule[i].home` 저장.
+  - `careerGameHomeOf(c, g, idx)`(옛 세이브 → `home` 필드 없으면 라운드로 재계산, 고교·MLB → `null`) · `careerMatchHomeAway(c)`(정규시즌 `schedule[c.games]`, 가을야구 시리즈 차전 → `{ home, oppId, venueClub }`) : 가을야구는 **상위 시드 홈** 배분 — WC 전 경기 · 5전3선승 1·2·5차전 · 7전4선승 1·2·6·7차전.
+  - `careerStadiumIdFor(c)`(core-scene): 원정이면 `kboStadiumOfClub(venueClub)` = **상대 구단 홈구장**(키움 원정 vs 두산 → `jamsil-doosan` 잠실, vs KIA → `gwangju-kia` 광주, vs 롯데 → `busan-sajik` 사직, vs 삼성 → `daegu-samsung` 대구, vs 한화 → `daejeon-hanwha`, vs NC → `changwon-nc`, vs SSG → `incheon-ssg`, vs kt → `suwon-kt`, vs LG → `jamsil-lg`), 홈이면 내 구단 구장. 고교·MLB·바로 한 판은 기존 기본 구장.
+  - `careerNextStadiumInfo(c)` 가 다음 경기 구장 + `home` 반환 → `ui/career-hub.js` 다음 경기 카드 배지 **`🏟️ 홈 · 고척 스카이돔` / `🏟️ 원정 · 잠실`**(`.hbn-stad.away` 앰버 틴트 · 640px 이하 `st-short` = `원정 · 잠실`), 순위/일정 탭 경기 행마다 **`홈`/`원정` 칩**(`.hb-sched-row .opp .ha`).
+- **실측 — 직구 스피드감 (`tmp/task72/probe72.py` before v0.68 / after v0.69 · 1024×640 · 같은 시드 10시나리오 · `2·rWorld·pxPerRad/d`)**:
+  - **포심 154km/h**: 공 화면 지름 **14.04→8.90px (수축 1.58배 · 1.093/s) → 16.78→8.40px (수축 2.00배 · 1.660/s, ×1.52)** · 트레일 **10 → 18** · 화각 9.15°→10.04°(펀치).
+  - **투심 149km/h**: 1.063/s → 1.664/s(×1.56) · 트레일 18. **타격/파울 직구**(152~154): 1.113→1.889/s(×1.70) · 1.134→1.921/s(×1.69). **RTTS 투수 포심**: 1.109→1.655/s(×1.49).
+  - **슬라이더 138**: 0.979→1.425/s(×1.46) · 트레일 **10 유지** · 화각 9.16°→9.86°(푸시인 Z 35.0→31.5). **커브 124**: 0.879→1.283/s · **포크 137**: 0.973→1.417/s — 전부 트레일 10.
+  - **포구 킥**: 포심 `dead` 첫 프레임 `fovKick −1.36` · `shake 1.8` / 슬라이더 `0` · `0`.
+  - **물리 0-diff**: 10시나리오 전 프레임 공 좌표·속도·페이즈·kmh(154/149/138/124/137) before=after 완전 일치.
+- **실측 — 커리어 홈/원정 (`tmp/task72/probe_career72.py` 키움 `kbo-kiwoom` 144경기)**:
+  - 홈 **72**·원정 **72**, 9개 상대 모두 **8홈·8원정**. 24경기 연속 진입(`applyMatchStadium`)에서 홈 → `gocheok-kiwoom`, 원정 → `daejeon-hanwha`(1차전) · `daegu-samsung`(3차전) · `jamsil-doosan`(4차전) · `suwon-kt`(5차전) · `busan-sajik`(9차전) · `gwangju-kia`(11차전) · `changwon-nc`(12차전) · `incheon-ssg`(13차전) · `jamsil-lg`(14차전) — `stadiumRoot.name = stadium:<id>` · `currentStadiumInfo().id` 매 경기 전환.
+  - **WebGL 누수 0**: `renderer.info.memory` 지오메트리 **46** · 텍스처 **14** 로 24회 전환 내내 불변(부팅 직후 118/34 → 전환 후 46/14). 옛 세이브(`home` 제거) 12경기 완전 동일. 가을야구 WC 2경기 홈(4위) · 준PO 상위 1·2·5 홈 · KS 상위 1·2·6·7 홈. 고교·MLB·바로 한 판 → `gwangju-kia`.
+  - 허브 UI: `hub_away.png` `🏟️ 원정 · 잠실 야구장 (서울종합운동장 야구장)` · `hub_home.png` `🏟️ 홈 · 고척 스카이돔` · 390×844 `원정 · 잠실`. 일정 행 `2차전 홈 NC` · `4차전 원정 삼성` · `5차전 원정 두산`.
+- **검증 (`tmp/task72/verify72.py` · `probe72.py` · `probe_career72.py` · `shots72.py` · `shots_career72.py` · `nodiff71.py`)**: before/after 프로브 수치 자동 판정 · 물리 0-diff · 타자 모드·RTTS 유격수 700프레임 0-diff · `verify17_fly.py` 0 FAIL · esprima 0(27 .js + index 인라인 2블록) · scope_check 0 · pageerrors 0 · consoleErrors 0 · 실명 0건 · `new THREE.` 0줄. 스크린샷 `tmp/task72/shots/before_four_flight.png` · `after_four_flight.png` · `kiwoom_away_jamsil.png` · `kiwoom_home_gocheok.png` · `hub_away.png` · `hub_home.png`.
+- **보호**: 67차 6구종 무브먼트·고교 135km/h·구속 상한(152/160/165) · 68차 벌크업·에이징 · 69차 P 놓침 실책 제거·pcP 삭제 · 70차 수동 드래그 피벗(내 캐릭터 기준) · 71차 `PITCH_CAM_SPD = 1.8` 복귀 감쇠·slerp · RTTS P walkup · 구속 칩 13/15px·2.4초 전부 무변경.
+- **릴리스**: 커밋 + 태그 `v0.69-stable` · 백업 `/workspace/backups/baseball-3d_72nd_stable` · 미러 `/workspace/tmp/kbo3d_deploy` → `kbo3d/kbo3d.github.io` · 라이브 3곳 HTTP 200 · SHA-256 일치.

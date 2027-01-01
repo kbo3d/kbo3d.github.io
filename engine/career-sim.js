@@ -328,13 +328,24 @@ function careerKboRoundRounds(year) {
   return rounds;
 }
 function careerKboRoundOpp(year, myId, r) {
+  return careerKboRoundOppInfo(year, myId, r).oppId;
+}
+// 72차: 같은 대진표(상대·순서는 그대로) 위에서 홈/원정만 결정한다 — 상대 구단의 고정 슬롯 + 블록(r=9경기 단위) 홉짝
+//   → 상대당 홈 8·원정 8, 시즌 합계 홈 72·원정 72 (실제 KBO와 같은 균형) · Math.random 미사용
+function careerKboRoundOppInfo(year, myId, r) {
   const rounds = careerKboRoundRounds(year);
   const pairs = rounds[r] || [];
   for (let k = 0; k < pairs.length; k++) {
-    if (pairs[k][0] === myId) return pairs[k][1];
-    if (pairs[k][1] === myId) return pairs[k][0];
+    const a = pairs[k][0], b = pairs[k][1];
+    if (a === myId || b === myId) {
+      const oppId = (a === myId) ? b : a;
+      const ids = careerKboIds();
+      const slot = Math.max(0, ids.indexOf(oppId));
+      const blk = Math.floor((r || 0) / Math.max(1, ids.length - 1));
+      return { oppId: oppId, home: ((blk + slot) % 2 === 0) };
+    }
   }
-  return myId;
+  return { oppId: myId, home: true };
 }
 // 핵심 경기 표시: 개막전 · 라이벌전(분기별 1) · 연전 주요 경기(중반 2) · 5강 막판 승부처(마지막 4) = 약 12경기
 function careerMarkKboKeyGames(c, schedule) {
@@ -371,7 +382,7 @@ function careerBuildSeason(c) {
     const ids = careerKboIds();
     const teams = ids.map(function (id) { return { id: id, w: 0, l: 0, d: 0 }; });
     const schedule = [];
-    for (let r = 0; r < KBO_SEASON_GAMES; r++) schedule.push({ oppId: careerKboRoundOpp(c.year || 1, c.club, r), result: null, score: null, done: false, played: false, key: false, keyTag: "", no: r + 1 });
+    for (let r = 0; r < KBO_SEASON_GAMES; r++) { const ro = careerKboRoundOppInfo(c.year || 1, c.club, r); schedule.push({ oppId: ro.oppId, home: ro.home, result: null, score: null, done: false, played: false, key: false, keyTag: "", no: r + 1 }); }
     careerMarkKboKeyGames(c, schedule);
     c.kboLeague = { year: c.year || 1, streaks: {} };   // 30차: 새 정규시즌 → 연승/연패 기록 초기화
     return { league: c.league, club: c.club, year: c.year || 1, v: 18, teams: teams, schedule: schedule };
@@ -447,8 +458,38 @@ function careerStandingsView(c) {
 function careerScheduleView(c) {
   const st = careerEnsureSeason(c);
   return st.schedule.map(function (g, i) {
-    return { no: i + 1, oppId: g.oppId, oppName: careerClubName(g.oppId), oppShort: careerClubShort(g.oppId), oppColor: careerClubColor(g.oppId), result: g.result, score: g.score, done: !!g.done, played: !!g.played, key: !!g.key, keyTag: g.keyTag || "", next: !g.done && i === Math.min(c.games || 0, st.schedule.length - 1) };
+    return { no: i + 1, oppId: g.oppId, oppName: careerClubName(g.oppId), oppShort: careerClubShort(g.oppId), oppColor: careerClubColor(g.oppId), result: g.result, score: g.score, done: !!g.done, played: !!g.played, key: !!g.key, keyTag: g.keyTag || "", home: careerGameHomeOf(c, g, i), next: !g.done && i === Math.min(c.games || 0, st.schedule.length - 1) };
   });
+}
+// ── 72차: 커리어 경기 홈/원정 — 홈이면 내 구단 홈구장, 원정이면 상대 구단 홈구장에서 뛰다 ──
+//   · 정규시즌 KBO: 상대 구단 고정 슬롯 + 9경기 블록 홀짝(대진표·순서는 그대로 → 상대당 홈 8·원정 8 · 시즌 홈 72·원정 72). 옛 세이브(홈 필드 없음)는 라운드 번호로 같은 값을 다시 계산
+//   · 가을야구: 상위 시드가 WC 전 경기 · 5전3선승 1·2·5차전 · 7전4선승 1·2·6·7차전 홈(실제 KBO 배분)
+//   · 고교·MLB: 기존처럼 기본 구장(홈/원정 구분 없음 = null)
+function careerGameHomeOf(c, g, idx) {
+  if (c && c.league !== "kbo") return null;
+  if (g && g.home != null) return !!g.home;
+  return careerKboRoundOppInfo((c && c.year) || 1, c && c.club, idx || 0).home;
+}
+function careerMatchHomeAway(c) {
+  if (!c) return null;
+  if (c.league !== "kbo") return { home: null, oppId: null, venueClub: c.club };
+  if (c.postseason && c.postseason.active && c.postseason.series) {
+    const s = c.postseason.series, stg = KBO_PS_STAGES[s.stageIdx] || { maxGames: 5 };
+    const g = s.gameNo || 1;
+    const higher = (c.postseason.seed || 99) <= (s.oppSeed || 99);   // 상위 시드 = 순위 숫자가 작은 팀
+    let hostHigh;
+    if (stg.maxGames <= 2) hostHigh = true;                                 // 와일드카드 결정전 — 3위 홈
+    else if (stg.maxGames === 5) hostHigh = (g === 1 || g === 2 || g === 5);   // 준PO·PO
+    else hostHigh = (g === 1 || g === 2 || g === 6 || g === 7);                // 한국시리즈
+    const home = higher ? hostHigh : !hostHigh;
+    return { home: home, oppId: s.oppId, venueClub: home ? c.club : s.oppId };
+  }
+  const st = careerEnsureSeason(c);
+  if (!st || !st.schedule || !st.schedule.length) return { home: true, oppId: null, venueClub: c.club };
+  const gi = Math.min(Math.max(0, c.games || 0), st.schedule.length - 1);
+  const g = st.schedule[gi];
+  const home = careerGameHomeOf(c, g, gi);
+  return { home: home, oppId: g ? g.oppId : null, venueClub: home ? c.club : ((g && g.oppId) || c.club) };
 }
 function careerRecordSeasonResult(c, result, idx) {
   const st = careerEnsureSeason(c);
@@ -1309,7 +1350,7 @@ function careerNextGameInfo(c) {
   if (c.league === "kbo" && c.postseason && c.postseason.active && c.postseason.series) {
     const s = c.postseason.series, stg = KBO_PS_STAGES[s.stageIdx];
     return { type: "post", stage: s.stage, stageName: stg.name, short: stg.short, gameNo: s.gameNo, best: s.best, myW: s.myW, oppW: s.oppW,
-      oppId: s.oppId, oppName: careerClubName(s.oppId), oppShort: careerClubShort(s.oppId), oppColor: careerClubColor(s.oppId), oppRank: s.oppSeed,
+      oppId: s.oppId, oppName: careerClubName(s.oppId), oppShort: careerClubShort(s.oppId), oppColor: careerClubColor(s.oppId), oppRank: s.oppSeed, home: (careerMatchHomeAway(c) || {}).home,
       key: true, keyTag: stg.name + " " + s.gameNo + "차전", sp: careerKboPitcherPreview(s.oppId, c),
       myRank: c.postseason.seed, myRecord: "", idx: 0, toNextKey: 0 };
   }
@@ -1324,17 +1365,19 @@ function careerNextGameInfo(c) {
   let sp = null;
   if (isKbo) sp = careerKboPitcherPreview(g.oppId, c);
   else { try { const t = careerTeamObject(g.oppId, false, c); sp = (t && t.pitchers && t.pitchers[0]) ? { name: t.pitchers[0].name, era: t.pitchers[0].era || "—", throws: "", arsenalKr: [] } : null; } catch (e) { sp = null; } }
-  return { type: "regular", idx: gi, no: gi + 1, total: st.schedule.length, oppId: g.oppId, oppName: careerClubName(g.oppId), oppShort: careerClubShort(g.oppId), oppColor: careerClubColor(g.oppId),
+  return { type: "regular", idx: gi, no: gi + 1, total: st.schedule.length, oppId: g.oppId, oppName: careerClubName(g.oppId), oppShort: careerClubShort(g.oppId), oppColor: careerClubColor(g.oppId), home: careerGameHomeOf(c, g, gi),
     oppRank: oppRow ? oppRow.rank : 0, oppRecord: oppRow ? (oppRow.w + "승 " + oppRow.d + "무 " + oppRow.l + "패") : "",
     myRank: meRow ? meRow.rank : 0, myRecord: meRow ? (meRow.w + "승 " + meRow.d + "무 " + meRow.l + "패") : "",
     key: key, keyTag: g.keyTag || "", sp: sp, toNextKey: isKbo ? Math.max(0, careerKboNextKeyIndex(c, st) - gi) : 0 };
 }
 // 19차: 다음 경기 매치업의 홈팀 구장(커리어 KBO = 내 구단 홈구장 / 그 외 = 기본 광주-기아 챔피언스 필드)
+// 72차: 홈/원정 실제 구장 — 홈은 내 구단 홈구장, 원정은 상대 구단 홈구장(키움 원정 vs 두산 → 잠실, vs KIA → 광주 …)
 function careerNextStadiumInfo(c) {
   if (typeof kboStadiumById !== "function") return null;
-  const s = (c && c.league === "kbo" && typeof kboStadiumOfClub === "function") ? kboStadiumOfClub(c.club) : kboStadiumById(KBO_STADIUM_DEFAULT);
+  const ha = (typeof careerMatchHomeAway === "function") ? careerMatchHomeAway(c) : null;
+  const s = (c && c.league === "kbo" && typeof kboStadiumOfClub === "function") ? kboStadiumOfClub(ha ? ha.venueClub : c.club) : kboStadiumById(KBO_STADIUM_DEFAULT);
   if (!s) return null;
-  return { id: s.id, name: s.name, shortName: s.shortName, city: s.city, team: s.team, fenceH: s.fenceH, shape: s.shape };
+  return { id: s.id, name: s.name, shortName: s.shortName, city: s.city, team: s.team, fenceH: s.fenceH, shape: s.shape, home: ha ? ha.home : null };
 }
 // 최근 5경기 폼 — 경기별 승/패/무 + 추세(HOT 🔥 / 보통 / 슬럼프 ❄)
 function careerForm5(c) {
