@@ -1,5 +1,5 @@
 /**
- * data/patch-notes.js — 패치노트 히스토리 데이터 (v0.1 ~ v0.72) + 타이틀 패치노트 모달(#pn-list) 렌더
+ * data/patch-notes.js — 패치노트 히스토리 데이터 (v0.1 ~ v0.73) + 타이틀 패치노트 모달(#pn-list) 렌더
  *   · PATCH_NOTES: 최신순 배열. 각 항목 { v, date, latest, newLabel, items[] } — items는 <li> 안에 들어가는 HTML.
  *   · 새 차수 추가: PATCH_NOTES 맨 앞에 항목을 넣고 이전 항목의 latest를 지운다.
  *   · index.html의 #patch-notes-modal > #pn-list 에 로드 직후 innerHTML로 그려진다.
@@ -8,7 +8,23 @@
 "use strict";
 const PATCH_NOTES = [
   {
-    v: "v0.72", date: "2027.01.01", latest: true, newLabel: "최신",
+    v: "v0.73", date: "2027.01.01", latest: true, newLabel: "최신",
+    items: [
+      "<b>🎥 76차(v0.73) — 먼 외야 플라이 아웃 뒤 마운드로 돌아오는 카메라가 땅바닥을 3초간 보며 빙글 돌던 현상 제거 — 이제 외야 아웃 직후 첫 프레임에 바로 마운드 카메라로 컷</b> — 사용자 원문 \"멀리 간 플라잉 아웃 이후에 화면 이동이 되게 이상해 갑자기 땅바닥 보면서 도는데 어지럽고 땅을 한 3초를 보고있음\". 변경 파일 4개(<code>engine/objects-camera.js</code> · <code>data/patch-notes.js</code> · <code>index.html</code> · <code>ARCHITECTURE.md</code>) — 물리·판정·확률·공·연출 0-diff, 카메라 전환 규칙 1곳만 수정.",
+      "<b>① 원인 — 71차의 투수 시점 복귀 slerp(<code>PITCH_CAM_SPD = 1.8</code>)가 외야 플라이 아웃 뒤에도 적용됐다 (<code>engine/objects-camera.js</code> <code>updateCamera(dt)</code>)</b>: <code>pitchSmooth = pitcherCam &amp;&amp; S.phase !== \"play\" &amp;&amp; S.phase !== \"pitch\"</code> 라서 타구 추적(<code>track</code>)·포구(<code>caught</code>)·송구(<code>throw</code>)·파울(<code>foul</code>) → <code>dead</code> 복귀 때 1.8/s 느린 감쇠로 위치와 시선(slerp)을 함께 보간했다. 먼 외야 플라이 아웃(75m+) 직후 카메라는 외야 방향을 보며 <b>마운드 카메라와 거리 43m · 시선 각도 167°</b> 차이여서, 3.4초 동안 위치가 외야→마운드로 가로지르며 시선이 아래로 꺾여 <b>땅바닥을 정면으로 내려다보며(시선 y 성분 −1.0) 빙그르르 도는 프레임이 85프레임</b>(1.4초) 이어졌다.",
+      "<b>② 수정 — 거리 &gt; 14m 또는 시선 각도 dot &lt; 0.3(약 72°+)이면 3초 slerp 대신 즉시 컷 (<code>engine/objects-camera.js</code> <code>updateCamera</code>)</b>: <code>pitchSmooth &amp;&amp; !rttsDragHeld &amp;&amp; k &lt; 1</code> 안에서 <code>posDist = |camGoal − cam|</code> 와 <code>cdot = 현재 시선 · 목표 시선</code> 을 구해 <code>posDist &gt; 14 || cdot &lt; 0.3</code> 이면 <code>k = 1</code> — 그 프레임에 곧바로 목표 마운드 카메라로 스냅한다. 실제 야구 중계·MLB The Show처럼 외야 아웃 → 마운드 컷. 작은 전환(dead→aim→walkup · 투구 뒤 복귀: 거리 ≤ 14m &amp; dot ≥ 0.3)은 71차의 부드러운 <code>PITCH_CAM_SPD 1.8</code> slerp를 한 글자도 바꾸지 않는다(0-diff).",
+      "<b>📊 ③ 실측 — <code>tmp/task76/probe76.py</code> before(v0.72) → after(v0.73), 1024×640 · 같은 시드(7601) · 강제 타구(exit 43 · launch 32 · spray 0/±22) → CF 83.3m · LF/RF 82.2m 플라이 아웃</b>",
+      "<b>· 투수 모드(pitch) CF 83.3m</b>: before — dead 첫 프레임 <code>posDist 43.08m · dot −0.974 · fov 29.38</code> → 땅을 보는 프레임(dirY &lt; −0.30) <b>85프레임</b> · 최저 dirY <b>−0.9998</b>(정면 땅) · 마운드 이탈 203프레임(3.38초). after — dead 첫 프레임 <code>posDist 0.000 · dot 1.000 · fov 9.15 · dirY −0.0906</code>, 땅 프레임 <b>0</b> · 마운드 이탈 <b>0프레임</b>. LF/RF 82.2m 도 before 땅 프레임 54(최저 −0.50) → after <b>0</b>.",
+      "<b>· RTTS 투수(rttsP) CF 83.3m</b>: before — dead 첫 프레임 <code>posDist 21.49m · dot −0.897 · fov 47.47 · dirY −0.360</code> → 땅 프레임 <b>76</b> · 최저 −1.000 · 마운드 이탈 151프레임(2.52초). after — <code>posDist 0.000 · fov 9.15</code>, 땅 프레임 <b>0</b> · 이탈 <b>0</b>. LF/RF 도 before 70(최저 −0.70) → after 0.",
+      "<b>· 회귀 0-diff</b>: 작은 전환 6종(pitch·rttsP × 가운데 스트라이크 · 바깥 볼 · 삼진→walkup→aim) 전 프레임 카메라·위상 <b>차이 0행</b>, 플라이 아웃 6종도 아웃 전 202프레임(타구 추적·포구)과 아웃 뒤 phase·walkup 진행은 before와 완전 일치 — 달라진 것은 마운드 복귀 카메라뿐.",
+      "<b>🖼 ④ 스크린샷 — <code>tmp/task76/shots/</code></b>: <code>after_flyout_return_f1.png</code>(83.3m 플라이 아웃 직후 첫 프레임 — 곧바로 마운드 시점 · 포수·심판·타자 정면 · 땅바닥 0) · <code>after_flyout_return_f30.png</code>(0.5초 뒤 — 같은 마운드 화면 유지).",
+      "<b>🔬 ⑤ 검증(<code>tmp/task76/verify76.py</code> · probe76.py · shots76.py)</b> — esprima 0(전 .js 27개 + index 인라인 2블록) · <code>scope_check</code> 미정의 참조 0 · <code>verify17_fly.py</code> 0 FAIL · pageerrors 0 · consoleErrors 0 · <b>실명 0건</b> · <code>new THREE.</code> 0줄 · 패치노트 v0.73 · index v0.73 · ARCHITECTURE 64장.",
+      "<b>절대 보호 확인(72~75차 그대로)</b> — <code>pitchCamGoal</code> <code>z0 35.0m</code> · FOV 9.15°~10.6° 원근감 · 고속 직구 FOV 펀치 · 미트 포구 킥 · 투구 중 하얀 줄 제거 · <code>WALKUP_FAR ±9.2m</code> 화면 밖 출입 · 커리어 투수 하이라이트(<code>S.hlPitch</code>)·보직(SP/RP/CP) — 전부 무변경(카메라 <code>updateCamera</code> 의 투수 비타격 전환 분기 1곳만).",
+      "<b>백업·릴리스</b> — 기존 <b>v0.72-stable</b>(05651ff) 태그는 그대로 두었고, 작업 후 <b>/workspace/backups/baseball-3d_76th_stable</b> 에 통째로 백업했습니다. 커밋 + 태그 <b>v0.73-stable</b> · 미러 <code>/workspace/tmp/kbo3d_deploy</code> → <code>kbo3d/kbo3d.github.io</code> · 라이브 3곳(kbo3d.github.io · kbo-baseball-3d.vercel.app · ierem123.github.io/baseball-3d) HTTP 200 · <code>v0.73</code> · 변경 파일 SHA-256 일치 확인."
+    ]
+  },
+  {
+    v: "v0.72", date: "2027.01.01", latest: false, newLabel: "",
     items: [
       "<b>⚾ 75차(v0.72) — 커리어 투수 하이라이트 모드 도입 + 투수 보직(SP 선발 · RP 중간 계투 · CP 마무리)</b> — 사용자 원문 \"투수 플레이 할때 이닝 끝나도 그냥 계속 다음 회로 계속 가네? 투수 플레이도 하이라이트 처럼 바꿔줘\" · \"그리고 그 중간 투수랑 마무리 투수도 추가해주고 ㅇ기 핵심 타자에 던지고 뭐 마무리 투수면 나머지 얼마 안되니까 다 던지게 하고\" → 선택 카드 <b>\"위기·핵심 타자 4~6명만 던지기 (주자 있거나 1~3·6~7·9회 클러치 상황, 나머지 빠른 시뮬)\"</b> 확정. 변경 파일 11개(<code>engine/rtts-chance-highlight.js</code> · <code>engine/gameplay-sim.js</code> · <code>engine/game-loop.js</code> · <code>engine/test-hooks.js</code> · <code>ui/career-core.js</code> · <code>ui/career-hub.js</code> · <code>ui/title-ui.js</code> · <code>index.html</code> · <code>assets/styles.css</code> · <code>data/patch-notes.js</code> · <code>ARCHITECTURE.md</code>) — <b>새 3D 메시·머티리얼·드로우콜 0 추가(<code>new THREE.</code> 0줄)</b>, 기존 야수 하이라이트 <code>S.hl</code>·'바로 한 판' 투수 모드 <b>0-diff</b>.",
       "<b>① 원인 — 커리어 투수는 이닝이 끝나도 매 타자를 끝까지 수동으로 던지고 1→9회를 계속 이어 갔다 (<code>engine/gameplay-sim.js</code> · <code>engine/rtts-chance-highlight.js</code>)</b>: 7차 하이라이트는 <code>S.careerOn &amp;&amp; S.career.pos !== \"P\"</code> 인 <b>야수 8포지션에만</b> <code>S.hl</code> 로 붙었고, 커리어 투수는 <code>isRttsP()</code> 경로로 9이닝 내내 매 타자 직접 투구 + 공격 이닝 자동 시뮬 배너로만 진행됐다. 보직 개념(<code>pRole</code>)도 없었다.",

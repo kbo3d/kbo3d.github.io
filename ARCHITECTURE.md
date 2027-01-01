@@ -2380,3 +2380,26 @@ CSS 2건 (HTML/JS 어디에도 등장하지 않는 셀렉터): `.dock-top`(1줄)
 - **검증 (`tmp/task75/verify75.py` · probe75.py · shots75.py)**: esprima 0(전 .js 27개 + index 인라인 2블록) · `scope_check` 미정의 참조 0 · `verify17_fly.py` 0 FAIL · pageerrors 0 · consoleErrors 0 · 실명 0건 · `new THREE.` 0줄 · 패치노트 v0.72 · index v0.72 · ARCHITECTURE 63장.
 - **보호**: 72차 `pitchCamGoal` `z0 35.0m`·FOV 9.15°~10.6°·고속 직구 FOV 펀치·미트 포구 킥 · 73차 투구 중 하얀 줄 제거(`S.phase !== "pitch"` · `b.trail.length > 10`) · 74차 `WALKUP_FAR ±9.2m` 화면 밖 출입 · 커리어 홈/원정 실제 구장 전환 — 전부 무변경.
 - **릴리스**: 커밋 + 태그 `v0.72-stable` · 백업 `/workspace/backups/baseball-3d_75th_stable` · 미러 `/workspace/tmp/kbo3d_deploy` → `kbo3d/kbo3d.github.io` · 라이브 3곳 HTTP 200 · `v0.72` · SHA-256 일치.
+
+## 64. 76차 — 먼 외야 플라이 아웃 뒤 마운드 복귀 카메라 땅바닥 회전 제거 (v0.73)
+
+- **요청**: 사용자 "멀리 간 플라잉 아웃 이후에 화면 이동이 되게 이상해 갑자기 땅바닥 보면서 도는데 어지럽고 땅을 한 3초를 보고있음" — 외야 플라이 아웃 → 마운드 복귀 카메라가 3초간 땅을 내려다보며 도는 현상.
+- **범위**: `engine/objects-camera.js` · `data/patch-notes.js` · `index.html` · `ARCHITECTURE.md` 4파일 — 코드 변경은 `updateCamera(dt)` 의 투수 비타격 전환 분기 1곳뿐. `new THREE.` 0줄 · 물리·판정·공·연출 0-diff.
+- **① 원인 (`engine/objects-camera.js` `updateCamera(dt)`)**: 71차의 투수 시점 복귀 감쇠 `pitchSmooth = pitcherCam && S.phase !== "play" && S.phase !== "pitch"`(`PITCH_CAM_SPD = 1.8`/s)가 타구 추적(`track`)·포구(`caught`)·송구(`throw`)·파울(`foul`) → `dead` 복귀에도 적용됐다. 먼 외야 플라이 아웃(75m+) 직후 카메라는 외야 방향을 보며 마운드 카메라(`(0, ~3.6, 35.0)`)와 **거리 43m · 시선 각도 167°** 차이 → 1.8/s slerp 이 위치(외야→마운드)와 시선(전방 +z → −z)을 동시에 보간하며 시선이 아래로 꺾여 **정면 땅(dirY −1.0)을 보며 도는 프레임 85프레임**(1.4초) · 마운드 이탈 203프레임(3.38초)이 이어졌다. RTTS 투수(`isRttsP`)도 3인칭 수비 카메라(거리 21m · 각도 154°) → 마운드 복귀가 151프레임(2.52초) 땅 회전.
+- **② 수정 (`engine/objects-camera.js` `updateCamera`)**: `pitchSmooth && !rttsDragHeld && k < 1` 안에서 현재 카메라 ↔ 목표 마운드 카메라의 `posDist = |camGoal − cam|` 와 시선 `cdot = (cam.t − cam.p) · (camGoal.t − camGoal.p) / (|·||·|)` 을 구해 **`posDist > 14 || cdot < 0.3`(약 72°+)이면 `k = 1` 즉시 컷**(`let k`). 외야 아웃 → 마운드 컷(실제 중계·MLB The Show와 같은 전환). 작은 전환(`dead → aim → walkup`, 투구 뒤 복귀: 거리 ≤ 14m · dot ≥ 0.3)은 71차의 `PITCH_CAM_SPD = 1.8` slerp 그대로 0-diff. `rttsCamDrag` 수동 드래그(`rttsDragHeld`)·`camSnapNext` 기존 스냅은 무변경.
+- **실측 — `tmp/task76/probe76.py` before(v0.72 `05651ff`) → after(v0.73) · 1024×640 · 시드 7601 · 강제 타구(exit 43 · launch 32 · spray 0/±22) → CF 83.3m · LF/RF 82.2m 플라이 아웃**:
+
+| 시나리오 | before dead 첫 프레임 | before 땅 프레임(dirY<−0.30) · 최저 dirY · 마운드 이탈 | after dead 첫 프레임 | after 땅 프레임 · 이탈 |
+|---|---|---|---|---|
+| pitch CF 83.3m | posDist 43.08m · dot −0.974 · fov 29.38 · dirY −0.139 | 85프레임 · **−0.9998** · 203프레임(3.38s) | **posDist 0.000 · dot 1.000 · fov 9.15 · dirY −0.0906** | **0 · 0** |
+| pitch LF 82.2m | posDist 43.21m · dot −0.932 · fov 29.38 | 54프레임 · −0.50 · 203프레임 | posDist 0.000 · dot 1.000 · fov 9.15 | 0 · 0 |
+| pitch RF 82.2m | posDist 43.21m · dot −0.932 · fov 29.38 | 54프레임 · −0.50 · 203프레임 | posDist 0.000 · dot 1.000 · fov 9.15 | 0 · 0 |
+| rttsP CF 83.3m | posDist 21.49m · dot −0.897 · fov 47.47 · dirY −0.360 | 76프레임 · **−1.000** · 151프레임(2.52s) | posDist 0.000 · dot 1.000 · fov 9.15 · dirY −0.0906 | 0 · 0 |
+| rttsP LF 82.2m | posDist 21.17m · dot −0.813 · fov 47.47 | 70프레임 · −0.70 · 151프레임 | posDist 0.000 · dot 1.000 · fov 9.15 | 0 · 0 |
+| rttsP RF 82.2m | posDist 21.17m · dot −0.813 · fov 47.47 | 70프레임 · −0.70 · 151프레임 | posDist 0.000 · dot 1.000 · fov 9.15 | 0 · 0 |
+
+- **0-diff 회귀 — `tmp/task76/probe76.py` before → after**: 작은 전환 6종(`pitch`·`rttsP` × 가운데 스트라이크 · 바깥 볼 · 삼진→walkup out/in→aim) 전 프레임 카메라·위상·점수 **차이 0행**(각 122·122·316 / 122·122·326행) — 투구 푸시인 뒤 `PITCH_CAM_SPD 1.8` 복귀 그대로. 플라이 아웃 6종도 아웃 전 202프레임(타구 추적·포구) 0-diff, 아웃 뒤 `phase`·`play`·`walkup` 진행 0-diff(달라진 것은 마운드 복귀 카메라뿐).
+- **스크린샷 — `tmp/task76/shots/`**: `after_flyout_return_f1.png`(83.3m 플라이 아웃 직후 첫 프레임 — 곧바로 마운드 시점 `(0, 3.61, 35.0) · fov 9.15` · 포수·심판·타자 정면 · 땅바닥 0) · `after_flyout_return_f30.png`(0.5초 뒤 같은 마운드 화면 유지).
+- **검증 (`tmp/task76/verify76.py` · probe76.py · shots76.py · verify17_fly.py)**: esprima 0(전 .js 27개 + index 인라인 2블록) · `scope_check` 미정의 참조 0 · `verify17_fly.py` 0 FAIL · pageerrors 0 · consoleErrors 0 · 실명 0건 · `new THREE.` 0줄 · 패치노트 v0.73 · index v0.73 · ARCHITECTURE 64장.
+- **보호**: 72차 `pitchCamGoal` `z0 35.0m`·FOV 9.15°~10.6°·고속 직구 FOV 펀치·미트 포구 킥 · 73차 투구 중 하얀 줄 제거(`S.phase !== "pitch"` · `b.trail.length > 10`) · 74차 `WALKUP_FAR ±9.2m` 화면 밖 출입 · 75차 커리어 투수 하이라이트 `S.hlPitch`·보직 SP/RP/CP — 전부 무변경.
+- **릴리스**: 커밋 + 태그 `v0.73-stable` · 백업 `/workspace/backups/baseball-3d_76th_stable` · 미러 `/workspace/tmp/kbo3d_deploy` → `kbo3d/kbo3d.github.io` · 라이브 3곳 HTTP 200 · `v0.73` · SHA-256 일치.

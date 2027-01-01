@@ -526,8 +526,19 @@ function updateCamera(dt) {
   // (스윙 전에는 목표가 그대로라 화면 변화 0 — 컨택 뒤 커진 아크를 따라가는 후반 팬에만 영향)
   // 22차: 정밀 송구 조준 중에는 실시간 18/s 로 빠르게 타겟 베이스 시선으로 회전(0.14~0.20초 수렴 — tick 이 실시간 rawDt 를 넘김)
   const followSpd = S.rttsAim ? 18.0 : ((S.mode === "bat" && camCat === "mode" && (S.batSwing > 0 || S.batRecover > 0)) ? 11.0 : dampSpd);
-  const k = camSnapNext ? 1 : (1 - Math.exp(-Math.max(0, dt) * followSpd));
+  let k = camSnapNext ? 1 : (1 - Math.exp(-Math.max(0, dt) * followSpd));
   camSnapNext = false;
+  if (pitchSmooth && !rttsDragHeld && k < 1) {
+    // 76차: 먼 외야 플라이 아웃 뒤 마운드 복귀 — 현재 카메라 ↔ 목표 마운드 카메라의 거리 차가 크거나(>14m)
+    //   시선 방향 차가 크면(dot < 0.3 ≈ 72° 초과 · 외야/타구 추적 → 마운드) 71차의 3초 느린 slerp(땅을 보며 도는 현상) 대신 즉시 컷한다.
+    //   (실제 야구 중계·MLB The Show처럼 외야 아웃 → 마운드 컷 · dead→aim→walkup 같은 작은 전환은 기존 부드러운 slerp 유지)
+    const pdx = camGoal.px - cam.px, pdy = camGoal.py - cam.py, pdz = camGoal.pz - cam.pz;
+    const cdx = cam.tx - cam.px, cdy = cam.ty - cam.py, cdz = cam.tz - cam.pz;
+    const gdx = camGoal.tx - camGoal.px, gdy = camGoal.ty - camGoal.py, gdz = camGoal.tz - camGoal.pz;
+    const cl = Math.hypot(cdx, cdy, cdz) || 1, gl = Math.hypot(gdx, gdy, gdz) || 1;
+    const cdot = clamp((cdx * gdx + cdy * gdy + cdz * gdz) / (cl * gl), -1, 1);
+    if (Math.hypot(pdx, pdy, pdz) > 14 || cdot < 0.3) k = 1;
+  }
   if (pitchSmooth && !rttsDragHeld && k < 1) {
     // 71차: 투수 시점 복귀 — 위치는 같은 감쇠로 이동하되, 시선은 목표 시선으로 구면 선형 보간(일정 각속도)한다.
     //   (마운드 시점↔타구 추적 시점은 정반대(≈180°)라 위치·시선 목표를 그대로 선형 보간하면 시선 목표를 지날 때
