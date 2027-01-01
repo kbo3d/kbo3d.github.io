@@ -1784,9 +1784,8 @@ function updatePitchFlight(dt) {
   b.vx += b.ax * dt; b.vy += b.ay * dt;
   b.z += b.vz * dt;
   b.trail.push({ x: b.x, y: b.y, z: b.z });
-  // 72차: 고속 직구(포심·투심 140km/h+)는 레이저 잔상 18프레임, 그 외 구종은 기존 10프레임 그대로 (연출 전용 — 물리 0-diff)
-  const _trailMax = (info && (info.key === "four" || info.key === "two") && (info.kmh || 0) >= 140) ? 18 : 10;
-  if (b.trail.length > _trailMax) b.trail.shift();
+  // 73차: 72차의 고속 직구 18프레임 버퍼는 투구 트레일 제거와 함께 기존 10프레임으로 원복(리본은 phase "pitch"에서 미표시)
+  if (b.trail.length > 10) b.trail.shift();
   const tRem = (b.z - PLATE_Z) / Math.abs(b.vz);
 
   if (S.mode === "pitch" || S.mode === "rtts") {

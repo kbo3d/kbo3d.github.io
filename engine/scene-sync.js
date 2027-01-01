@@ -1098,7 +1098,8 @@ function syncBallAndTrail(now, dt) {
   const tr = b.trail, n = tr.length;
   const pos = ENG.trailPos, col = ENG.trailCol;
   let tn = 0;
-  if (b.visible && n >= 2) {
+  // 73차: 투구 비행 중(S.phase === "pitch")에는 공 뒤 트레일 리본을 그리지 않는다(하얀 줄 제거) — 타구("play")·RTTS 송구·리플레이 트레일은 그대로
+  if (b.visible && n >= 2 && S.phase !== "pitch") {
     const isHot = (S.phase === "play" || !!S.replay) && S.play && (S.play.hr || S.play.barrel || S.play.exit >= 31);
     const isPitch = S.phase === "pitch";
     const isRttsThrow = S.mode === "rtts" && S.phase === "play" && S.play && (S.play.stage === "throw" || (S.play.stage === "after" && S.play.rttsThrowErr));

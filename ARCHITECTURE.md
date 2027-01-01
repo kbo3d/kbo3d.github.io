@@ -2307,3 +2307,25 @@ CSS 2건 (HTML/JS 어디에도 등장하지 않는 셀렉터): `.dock-top`(1줄)
 - **검증 (`tmp/task72/verify72.py` · `probe72.py` · `probe_career72.py` · `shots72.py` · `shots_career72.py` · `nodiff71.py`)**: before/after 프로브 수치 자동 판정 · 물리 0-diff · 타자 모드·RTTS 유격수 700프레임 0-diff · `verify17_fly.py` 0 FAIL · esprima 0(27 .js + index 인라인 2블록) · scope_check 0 · pageerrors 0 · consoleErrors 0 · 실명 0건 · `new THREE.` 0줄. 스크린샷 `tmp/task72/shots/before_four_flight.png` · `after_four_flight.png` · `kiwoom_away_jamsil.png` · `kiwoom_home_gocheok.png` · `hub_away.png` · `hub_home.png`.
 - **보호**: 67차 6구종 무브먼트·고교 135km/h·구속 상한(152/160/165) · 68차 벌크업·에이징 · 69차 P 놓침 실책 제거·pcP 삭제 · 70차 수동 드래그 피벗(내 캐릭터 기준) · 71차 `PITCH_CAM_SPD = 1.8` 복귀 감쇠·slerp · RTTS P walkup · 구속 칩 13/15px·2.4초 전부 무변경.
 - **릴리스**: 커밋 + 태그 `v0.69-stable` · 백업 `/workspace/backups/baseball-3d_72nd_stable` · 미러 `/workspace/tmp/kbo3d_deploy` → `kbo3d/kbo3d.github.io` · 라이브 3곳 HTTP 200 · SHA-256 일치.
+
+## 61. 73차 — 투구 공 뒤 하얀색 줄(트레일 리본) 제거 (v0.70)
+
+- **요청**: 사용자 "그 공 뒤에 있는 하얀색 줄 그거 없애줘".
+- **범위**: `engine/scene-sync.js` · `engine/gameplay-sim.js` · `data/patch-notes.js` · `index.html` · `ARCHITECTURE.md` — `new THREE.` 0줄(새 메시·머티리얼·드로우콜 0 추가). 구속·판정·확률·물리·카메라(`pitchCamGoal`) 코드 0줄.
+- **① 원인 — 투구 비행 중에도 잔상 리본이 그려졌다 (`engine/scene-sync.js` `syncBallAndTrail`)**
+  - 공 트레일 리본(`ENG.trail`, `AdditiveBlending` 화이트-골드)은 `if (b.visible && n >= 2)` 하나로 투구(`S.phase === "pitch"`)·타구(`"play"`)·RTTS 송구·리플레이를 전부 그렸다 — 투구 구간 색 `PITCH_TRAIL_RGB`(포심 `[1.0,0.95,0.78]`)라 공 뒤에 **하얀 줄**로 보였다.
+  - 72차의 고속 직구 강조(`_pFast` · 알파 `fr^2.3·(1.05+0.35k)` · 18프레임 버퍼)로 꼬리가 더 길고 밝아져 눈에 띄었다.
+- **② 수정 — 투구 중에는 트레일 리본을 그리지 않는다 (`engine/scene-sync.js` `syncBallAndTrail`)**
+  - 조건을 `if (b.visible && n >= 2)` → **`if (b.visible && n >= 2 && S.phase !== "pitch")`** 로 바꿨다. 투구 비행 동안 `else` 가지가 **`ENG.trail.visible = false`**(그리고 직전 프레임의 `drawRange` 는 그대로 둬도 메시가 안 그려져 픽셀 0)로 떨어뜨린다.
+  - **타구(`"play"`) · RTTS 송구(`isRttsThrow`) · 리플레이(`S.replay`) 트레일은 그대로** — 조건은 `phase === "pitch"`만 배제하므로 타구 잔상·홈런 궤적·송구 레이저는 0-diff.
+  - 투구 구간 리본 색·두께·알파 계산(`isPitch`·`_pFast` 등)은 코드 그대로 남아 있지만 `S.phase !== "pitch"` 게이트로 도달하지 않는다(되돌리기 쉽게 최소 diff).
+- **③ 72차 직구 18프레임 버퍼 원복 (`engine/gameplay-sim.js` `updatePitchFlight`)**
+  - `const _trailMax = (... 140km/h+ ) ? 18 : 10;` 삭제 → **`if (b.trail.length > 10) b.trail.shift();`** 로 원복. 트레일을 그리지 않으니 버퍼만 기존 10프레임으로 되돌렸다(연출 전용 · 물리 0-diff).
+- **실측 — `tmp/task73/probe73.py` before(v0.69) → after(v0.70) · 1024×640 · 같은 시드 9시나리오(투수 모드·RTTS 투수 × 포심·투심·슬라이더·커브 · 파울·안타 · RTTS 유격수)**:
+  - 투구 `pitch` 프레임 중 리본 표시(`ENG.trail.visible`): **포심 153km/h 25/27 → 0/27** · **투심 149 25/27 → 0/27** · **슬라이더 138 28/30 → 0/30** · **커브 124 31/33 → 0/33** · **RTTS 투수 포심 154 25/27 → 0/27** · **RTTS 유격수 투구 28/30 → 0/30** — 투구 프레임 리본 메시 표시 0(`ENG.trail.visible = false` · 숨김 동안 `drawRange` 옛 값은 남지만 안 그려짐).
+  - **타구 `play` 트레일 before=after 동일**: 파울 81/84 · 안타 172/178 · RTTS 유격수 58/144 (표시 프레임 수·`drawRange` 최대 126 그대로).
+  - **0-diff**: 9시나리오 전 프레임에서 카메라 `pz·py·ty·fov·cfov` · 공 `x·y·z·vx·vy·vz` · `phase` · `kmh` before=after 완전 일치. 차이는 `b.trail` 길이(포심·투심 18→10 원복)뿐.
+- **스크린샷 — `tmp/task73/shots/after_four_no_trail.png`**(포심 154km/h 비행 중 · `pz 34.932` · `fov 9.352` · `bz 9.125`): 공 뒤 하얀 줄 없음. 직전 `before_four_mid.png` 대비 바뀐 픽셀 **342개 = 공 주변 리본 301px + FPS 표시 41px**.
+- **검증 (`tmp/task73/verify73.py` · probe73.py · shots73.py)**: esprima 0(27 .js + index 인라인 2블록) · `scope_check` 미정의 참조 0 · pageerrors 0 · consoleErrors 0 · 실명 0건 · `new THREE.` 0줄 · 패치노트 v0.70 · index v0.70 · ARCHITECTURE 61장.
+- **보호**: 72차 `pitchCamGoal` `z0 35.0m` · FOV 9.15°~10.6° 원근감 · 고속 직구 FOV 펀치 · 미트 포구 순간 `ENG.fovKick` + `S.shake 1.8` · 커리어 홈/원정 실제 구장 전환 · 67~71차 전부 무변경.
+- **릴리스**: 커밋 + 태그 `v0.70-stable` · 백업 `/workspace/backups/baseball-3d_73rd_stable` · 미러 `/workspace/tmp/kbo3d_deploy` → `kbo3d/kbo3d.github.io` · 라이브 3곳 HTTP 200 · SHA-256 일치.

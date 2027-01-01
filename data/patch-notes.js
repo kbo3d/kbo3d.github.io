@@ -1,5 +1,5 @@
 /**
- * data/patch-notes.js — 패치노트 히스토리 데이터 (v0.1 ~ v0.69) + 타이틀 패치노트 모달(#pn-list) 렌더
+ * data/patch-notes.js — 패치노트 히스토리 데이터 (v0.1 ~ v0.70) + 타이틀 패치노트 모달(#pn-list) 렌더
  *   · PATCH_NOTES: 최신순 배열. 각 항목 { v, date, latest, newLabel, items[] } — items는 <li> 안에 들어가는 HTML.
  *   · 새 차수 추가: PATCH_NOTES 맨 앞에 항목을 넣고 이전 항목의 latest를 지운다.
  *   · index.html의 #patch-notes-modal > #pn-list 에 로드 직후 innerHTML로 그려진다.
@@ -8,7 +8,21 @@
 "use strict";
 const PATCH_NOTES = [
   {
-    v: "v0.69", date: "2027.01.01", latest: true, newLabel: "최신",
+    v: "v0.70", date: "2027.01.01", latest: true, newLabel: "최신",
+    items: [
+      "<b>🧹 73차(v0.70) — 투구 공 뒤 하얀색 줄(트레일 리본) 제거</b> — 사용자 원문 \"그 공 뒤에 있는 하얀색 줄 그거 없애줘\". 변경 파일 5개(<code>engine/scene-sync.js</code> · <code>engine/gameplay-sim.js</code> · <code>data/patch-notes.js</code> · <code>index.html</code> · <code>ARCHITECTURE.md</code>) — 새 메시·머티리얼·드로우콜 <b>0 추가</b>(<code>new THREE.</code> 0줄), 구속·판정·확률·물리·카메라 0-diff.",
+      "<b>① 원인 — 잔상 리본(<code>ENG.trail</code> · AdditiveBlending 화이트-골드)이 투구 비행(<code>S.phase === \"pitch\"</code>) 중에도 그려져 공 뒤에 하얀 줄로 보였다 (<code>engine/scene-sync.js</code> <code>syncBallAndTrail</code>)</b>: 72차의 고속 직구 트레일 강조(18프레임 · 알파 ×1.4)로 꼬리가 더 길고 밝아져 눈에 띄었다.",
+      "<b>② 수정 — 투구 중에는 트레일 리본을 그리지 않는다 (<code>engine/scene-sync.js</code> <code>syncBallAndTrail</code>)</b>: 리본 조건 <code>if (b.visible && n &gt;= 2)</code> → <code>if (b.visible && n &gt;= 2 &amp;&amp; S.phase !== \"pitch\")</code> — 투구 비행 동안 <code>ENG.trail.visible = false</code>(그려지는 픽셀 0 — 숨김 동안 <code>drawRange</code> 옛 값은 남지만 메시가 안 그려져 무관). <b>타구(<code>play</code>) · RTTS 송구 · 리플레이 트레일은 그대로</b> 두었다(타구 잔상·홈런 궤적 무변경).",
+      "<b>③ 72차 직구 18프레임 버퍼 원복 (<code>engine/gameplay-sim.js</code> <code>updatePitchFlight</code>)</b>: <code>_trailMax</code> 18 → 기존 <code>if (b.trail.length &gt; 10) b.trail.shift();</code> 로 되돌렸다(트레일을 안 그리므로 버퍼만 원래 10프레임으로 — 연출 전용 · 물리 0-diff).",
+      "<b>📊 ④ 실측 — <code>tmp/task73/probe73.py</code> before(v0.69) → after(v0.70), 1024×640 · 같은 시드 9시나리오(투수 모드·RTTS 투수 × 포심·투심·슬라이더·커브 · 파울·안타 · RTTS 유격수)</b>: 투구 <code>pitch</code> 프레임 중 리본 표시 <b>25/27 → 0/27</b>(포심 153), <b>25/27 → 0/27</b>(투심 149), <b>28/30 → 0/30</b>(슬라이더 138), <b>31/33 → 0/33</b>(커브 124), RTTS 투수 포심 <b>25/27 → 0/27</b> · RTTS 유격수 투구 <b>28/30 → 0/30</b> — 투구 프레임 리본 메시 표시 <b>0</b>. <b>타구 <code>play</code> 트레일은 before=after 동일</b>(파울 81/84 · 안타 172/178 · RTTS 유격수 송구 58/144). 카메라 <code>pz·py·fov</code> · 공 좌표·속도·<code>phase</code> · <code>kmh</code> <b>전 프레임 완전 일치(차이 0프레임)</b> — 다른 차이는 <code>b.trail</code> 길이(포심·투심 18→10 원복)뿐.",
+      "<b>🖼 ⑤ 스크린샷 — <code>tmp/task73/shots/after_four_no_trail.png</code></b>(포심 154km/h 비행 중 · <code>pz 34.932</code> · <code>fov 9.352</code> · <code>bz 9.125</code>): 공 뒤 하얀 줄 <b>완전히 사라짐</b>. 직전 <code>before_four_mid.png</code> 와 바뀐 픽셀 <b>342개 = 공 주변 리본 301px + FPS 표시 41px</b> 뿐.",
+      "<b>🔬 ⑥ 검증(<code>tmp/task73/verify73.py</code> · probe73.py · shots73.py)</b> — esprima 0(27 .js + index 인라인 2블록) · <code>scope_check</code> 미정의 참조 0 · pageerrors 0 · consoleErrors 0 · <b>실명 0건</b> · <code>new THREE.</code> 0줄.",
+      "<b>절대 보호 확인(72차 그대로)</b> — <code>pitchCamGoal</code> <code>z0 35.0m</code> · FOV <b>9.15°~10.6°</b> 원근감 · 고속 직구 FOV 펀치 · 미트 포구 순간 <code>ENG.fovKick</code> + <code>S.shake 1.8</code> · 커리어 홈/원정 실제 구장(키움 홈 고척 · 원정 잠실·광주·사직·대구…) · 67~71차 전부 무변경.",
+      "<b>백업·릴리스</b> — 기존 <b>v0.69-stable</b>(41eb33f) 태그는 그대로 두었고, 작업 후 <b>/workspace/backups/baseball-3d_73rd_stable</b> 에 통째로 백업했습니다. 커밋 + 태그 <b>v0.70-stable</b> · 미러 <code>/workspace/tmp/kbo3d_deploy</code> → <code>kbo3d/kbo3d.github.io</code> · 라이브 3곳(kbo3d.github.io · kbo-baseball-3d.vercel.app · ierem123.github.io/baseball-3d) HTTP 200 · <code>v0.70</code> · 변경 파일 SHA-256 일치 확인."
+    ]
+  },
+  {
+    v: "v0.69", date: "2027.01.01", latest: false, newLabel: "",
     items: [
       "<b>⚡ 72차(v0.69) — 투수 시점 150km/h 포심이 총알처럼 꽂혀 보인다(카메라를 마운드 뒤 35m 로 당긴 원근감 + 고속 직구 FOV 펀치 + 미트 포구 킥 + 18프레임 화이트-골드 레이저 잔상) + 커리어 홈/원정 실제 구장 전환(키움 홈 = 고척돔 · 원정 = 잠실·광주·사직·대구…)</b> — 사용자 원문 \"포심이 150 치고는 무슨 슬라이더 보다 느려보여 투수 시점에서는\" → \"ㅇㅇ 어떻게든 직구가 겁나 빨라보이게 바꿔줘\" · \"키움은 맨날 돔구장이야?\" → \"ㅇㅇ 제발\". 변경 파일 10개(<code>engine/objects-camera.js</code> · <code>engine/gameplay-sim.js</code> · <code>engine/scene-sync.js</code> · <code>engine/career-sim.js</code> · <code>engine/core-scene.js</code> · <code>ui/career-hub.js</code> · <code>assets/styles.css</code> · <code>data/patch-notes.js</code> · <code>index.html</code> · <code>ARCHITECTURE.md</code>).",
       "<b>① 원인 — 투수 시점이 초망원 텔레포토(z0 45.6m · FOV 6.9°/8.4°)라 Z축 깊이 속도가 눌려 있었다 (<code>engine/objects-camera.js</code> · <code>pitchCamGoal</code>)</b>: 정면으로 직진하는 포심은 화면 안에서 거의 같은 자리에 머물며 공 지름이 <b>0.42초 동안 14.0px → 8.9px(1.58배)</b> 밖에 안 줄어 \"떠 가는 공\"처럼 보였고, 옆으로 휘는 슬라이더(시안 잔상)가 상대적으로 훨씬 빨라 보였습니다. 게다가 <code>b.trail</code> 이 전 구종 똑같이 <b>10프레임</b>이어서 150+ 직구만의 파열/스피드감이 없었습니다.",
