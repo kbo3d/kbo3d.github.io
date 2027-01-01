@@ -9,6 +9,13 @@
 // ─────────────────────────────────────────────────────────────
 // HUD helpers (banner / callout / hud)
 // ─────────────────────────────────────────────────────────────
+function hideRttsToast() {
+  // 66차: 말풍선 단일 슬롯 — 배너·콜아웃·토스트가 동시에 겹쳐 뜨지 않는다
+  try {
+    if (ui.rttsToast) ui.rttsToast.classList.remove("show");
+    if (typeof rttsToastUntil !== "undefined") rttsToastUntil = 0;
+  } catch (e) {}
+}
 function showBanner(title, sub, ms) {
   if (!ui.banner) return;
   ui.banner.classList.remove("compact");
@@ -17,10 +24,11 @@ function showBanner(title, sub, ms) {
   ui.bannerSub.style.display = sub ? "inline-block" : "none";
   ui.banner.classList.add("show");
   if (ui.callout) ui.callout.classList.remove("show");
+  hideRttsToast();
   if (bannerTimerHandle) clearTimeout(bannerTimerHandle);
   // 15차: 인게임 판정 배너는 0.7~1.0초로 경쾌하게 — 경기 시작 안내(하이라이트·MLB 데뷔)만 길게 유지
   const _long = /하이라이트 경기|MLB 데뷔/.test(title || "");
-  const _ms = _long ? (ms || 1800) : clamp(Number(ms) || 800, 650, 1000);
+  const _ms = _long ? (ms || 1800) : clamp(Number(ms) || 800, 600, 900);
   bannerTimerHandle = setTimeout(() => { try { ui.banner.classList.remove("show"); } catch (e) {} }, _ms);
 }
 function hideBanner() {
@@ -34,13 +42,17 @@ function showCallout(title, sub, color, ms) {
   ui.calloutTitle.style.color = color || "#ffd166";
   ui.calloutSub.textContent = sub || "";
   ui.calloutSub.style.display = sub ? "block" : "none";
+  hideBanner();
+  hideRttsToast();
   ui.callout.classList.remove("show");
   // restart CSS transition
   void ui.callout.offsetWidth;
   ui.callout.classList.add("show");
   if (calloutTimerHandle) clearTimeout(calloutTimerHandle);
   // 15차: 판정 콜아웃(아웃·헛스윙·GREAT·PERFECT 등)은 0.65~0.95초만 보이고 부드럽게 사라진다
-  calloutTimerHandle = setTimeout(() => { try { ui.callout.classList.remove("show"); } catch (e) {} }, clamp(Number(ms) || 750, 600, 950));
+  // 66차: 투구 조작 중에는 더 짧게(0.52~0.72초) — 날아가는 공을 가리지 않게
+  const _pc = (typeof isPitchCtrl === "function") && isPitchCtrl();
+  calloutTimerHandle = setTimeout(() => { try { ui.callout.classList.remove("show"); } catch (e) {} }, _pc ? clamp(Number(ms) || 700, 500, 720) : clamp(Number(ms) || 750, 600, 950));
 }
 function gradeColor(g) {
   return g === "PERFECT" ? "#ffd166" : g === "GREAT" ? "#4ade80" : g === "GOOD" ? "#38bdf8" : (g === "MISS" || g === "헛스윙!") ? "#ff6b6b" : "#fb923c";
@@ -256,9 +268,10 @@ function updatePitchGrid() {
   }
 }
 // 22차: 투구 직후 결과 배지 — 구속 + 구종 + 코너/볼배합 판정(PAINT!·유인구 성공!·포수 미트 정확!)
+// 66차: 큰 중앙 팝업 → 도크 바로 위 오른쪽 구석의 슬림 1줄 칩(최대 1.1초) · 다음 투구 조준/비행이 시작되면 즉시 사라진다
 let pitchResultTimer = null;
 function showPitchResult(html, tone, ms) {
-  ms = ms || 1450;
+  ms = clamp(Number(ms) || 1100, 500, 1100);
   S.pitchResult = { html: html, tone: tone || "info", t: S.t, until: S.t + ms / 1000 };
   const el = ui.pitchResult; if (!el) return;
   el.innerHTML = html;
@@ -267,7 +280,8 @@ function showPitchResult(html, tone, ms) {
     if (ui.dockPitch && ui.dockPitch.getBoundingClientRect) {
       const r = ui.dockPitch.getBoundingClientRect();
       const vh = (typeof window !== "undefined" && window.innerHeight) ? window.innerHeight : H;
-      el.style.bottom = Math.max(8, Math.round(vh - r.top) + 8) + "px";
+      el.style.right = "8px"; el.style.left = "auto";
+      el.style.bottom = Math.max(8, Math.round(vh - r.top) + 6) + "px";
     }
   } catch (e) {}
   if (pitchResultTimer) clearTimeout(pitchResultTimer);
@@ -361,9 +375,11 @@ function updateHUD() {
   } else {
     const tiredP = S.staminaByTeam.home <= 35;
     const aimN = S.pitchCount.home + 1;
-    ui.pitchHint.textContent = S.phase === "gauge" ? (tiredP ? "체력 저하! 미터가 빨라지고 PERFECT 구간이 좁아요" : "PERFECT 골드-에메랄드 구간에서 탭! 빗나가면 HANGER 실투")
-      : S.phase === "aim" ? `${aimN}구째 · 화면을 드래그해 코스 조준 (◈ 포수 사인 추천) → [투구]!` 
-      : "피치 클락: 구종·코스·타이밍이 구위를 만듭니다";
+    // 66차: 투구 힌트는 슬림 1줄 — 조준/게이지 중에만, 나머지 단계(윈드업·비행·결과·플레이)에서는 숨긴다
+    ui.pitchHint.textContent = S.phase === "gauge" ? (tiredP ? "체력 저하! 빠른 미터 · PERFECT 구간에서 탭!" : "PERFECT 구간에서 탭!")
+      : S.phase === "aim" ? `${aimN}구째 · 드래그로 코스 조준 → [투구]`
+      : "";
+    if (ui.pitchHint.classList) ui.pitchHint.classList.toggle("hidden", !(S.phase === "aim" || S.phase === "gauge"));
   }
   // pitch mode · aim: top-right badge shows the AI batter's scouting tendency for this at-bat
   if (isPitchCtrl() && S.phase === "aim" && ui.pitchBadge) {
@@ -379,6 +395,15 @@ function updateHUD() {
   // 15차: 판정 콜아웃·배너·토스트는 화면 중앙이 아니라 '상단 HUD 바로 아래' 슬림 밴드에 띄운다.
   //   (아웃·헛스윙·GREAT·PERFECT·스트라이크·볼·파울 등이 스트라이크존·타자·공·수비수를 가리지 않게)
   //   실측한 상단 HUD(점수·B/S/O·커리어 바·하이라이트 배지·수비 바·가로 슬림 바)의 bottom을 기준으로 위치를 잡는다.
+  // 66차: 투구 조작 중(pitch-ctrl)·타구 비행/추적 중(in-play) 표시용 body 클래스 + 도크 위 좌표(metrics-bottom)
+  try {
+    if (document.body && document.body.classList) {
+      document.body.classList.toggle("pitch-ctrl", !!(typeof isPitchCtrl === "function" && isPitchCtrl()));
+      document.body.classList.toggle("in-play", S.phase === "play");
+    }
+  } catch (e) {}
+  // 66차: 투구 결과 칩은 결과 직후(dead)에만 — 다음 조준·게이지·윈드업·비행·플레이가 시작되면 즉시 숨긴다
+  if (typeof isPitchCtrl === "function" && isPitchCtrl() && S.phase !== "dead") hidePitchResult();
   let _hudB = 0;
   try {
     const _hudEls = document.querySelectorAll(".top-ui, .top-extra");
@@ -395,6 +420,18 @@ function updateHUD() {
   document.documentElement.style.setProperty("--banner-left", "50%");
   document.documentElement.style.setProperty("--rtts-toast-top", Math.round(_hudB + 46) + "px");
   document.documentElement.style.setProperty("--metrics-top", Math.round(_hudB + 46) + "px");
+  // 66차: 타구 스탯 칩(km/h·발사각·비거리)은 하늘·타구 경로를 가리지 않게 도크 바로 위 왼쪽 구석으로 내린다
+  try {
+    let _dockTop = (typeof window !== "undefined" && window.innerHeight) ? window.innerHeight : H;
+    const _docks = [ui.dockBat, ui.dockPitch, ui.rttsPad];
+    for (let _di = 0; _di < _docks.length; _di++) {
+      const _de = _docks[_di]; if (!_de || !_de.getBoundingClientRect) continue;
+      if (_de.classList && _de.classList.contains("hidden")) continue;
+      const _dr = _de.getBoundingClientRect();
+      if (_dr.height > 0 && _dr.top > 0 && _dr.top < _dockTop) _dockTop = _dr.top;
+    }
+    document.documentElement.style.setProperty("--metrics-bottom", Math.max(8, Math.round((typeof window !== "undefined" && window.innerHeight ? window.innerHeight : H) - _dockTop) + 6) + "px");
+  } catch (e) {}
   lastHUDPhase = S.phase;
 }
 function updateLiveHUD() {

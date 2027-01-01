@@ -417,6 +417,11 @@ function rttsShowCard(on) {
 }
 function rttsShowToast(text, tone) {
   if (!ui.rttsToast) return;
+  // 66차: 말풍선 단일 슬롯 — 토스트가 뜨면 배너·콜아웃을 즉시 내려 동시에 2개가 겹쳐 뜨지 않는다
+  try {
+    if (ui.callout) ui.callout.classList.remove("show");
+    if (ui.banner) ui.banner.classList.remove("show");
+  } catch (e) {}
   ui.rttsToast.textContent = text || "";
   ui.rttsToast.className = "rtts-toast show" + (tone ? " tone-" + tone : "");
   rttsToastUntil = S.t + 1.25;

@@ -1668,7 +1668,6 @@ function drawFxOverlay(now) {
   const pFx = (S.pitchFx && (S.t - S.pitchFx.t0) < S.pitchFx.dur) ? S.pitchFx : null;
   const signOn = !titleActive && reticleOn && !!S.catcherSign;
   const previewOn = !titleActive && reticleOn;
-  let _pvLbl = null;   // 23차: 궤적 미리보기 라벨 사각형 — 조준 안내 필이 라벨과 겹치지 않게 배치하는 데 쓴다
   if (!timingOn && !absOn && !reticleOn && !marksOn && !aimOn && !aimFx && !aimImpact && !pFx) {
     if (fxDirty) { fxDirty = false; resetFxCanvas(); }
     return;
@@ -1751,15 +1750,7 @@ function drawFxOverlay(now) {
       fxCtx.fillStyle = scol;
       fxCtx.beginPath(); fxCtx.arc(sp.x, sp.y, rpx * 0.30, 0, Math.PI * 2); fxCtx.fill();
       fxCtx.restore();
-      // 작은 라벨: 포수 사인
-      fxCtx.save();
-      fxCtx.font = "800 " + Math.round(clamp(Math.min(W, H) * 0.0135, 9, 12)) + "px Pretendard, sans-serif";
-      fxCtx.textAlign = "center"; fxCtx.textBaseline = "alphabetic";
-      const ly = sp.y - rpx - 7;
-      fxCtx.lineWidth = 3.0; fxCtx.strokeStyle = "rgba(4,10,18,0.86)";
-      fxCtx.strokeText("포수 사인", sp.x, ly);
-      fxCtx.fillStyle = scol; fxCtx.fillText("포수 사인", sp.x, ly);
-      fxCtx.restore();
+      // 66차: '포수 사인' 텍스트 라벨 제거 — 다이아·미트 마크와 색(에메랄드=일치)만으로 표시해 공·존 시야를 가리지 않는다
     }
   }
 
@@ -1802,15 +1793,7 @@ function drawFxOverlay(now) {
       // 시작점 링
       fxCtx.strokeStyle = pcol; fxCtx.lineWidth = 1.8;
       fxCtx.beginPath(); fxCtx.arc(pts[0].x, pts[0].y, 3.4, 0, Math.PI * 2); fxCtx.stroke();
-      // 구종·변화량 라벨(시작점 위)
-      const lbx = clamp(pts[0].x, 84, Math.max(84, W - 84));
-      const lby = clamp(pts[0].y - 20, 16, Math.max(16, H - 16));
-      const eX = pv.breakX >= 0 ? "+" : "−", eY = pv.breakY >= 0 ? "+" : "−";
-      const lbl = pdef.name + " · 횡 " + eX + Math.abs(pv.breakX * 100).toFixed(0) + "cm · 종 " + eY + Math.abs(pv.breakY * 100).toFixed(0) + "cm";
-      const lblFont = "900 " + Math.round(clamp(Math.min(W, H) * 0.0152, 10.5, 13.5)) + "px Pretendard, sans-serif";
-      fxCtx.save(); fxCtx.font = lblFont; const _lw = fxCtx.measureText(lbl).width + 20; fxCtx.restore();
-      _pvLbl = { x: clamp(lbx - _lw * 0.5, 4, Math.max(4, W - _lw - 4)), y: lby - 13, w: _lw, h: 26 };
-      fxPillText(fxCtx, lbl, lbx, lby, lblFont, pcol, "rgba(4,12,22,0.86)", "rgba(255,255,255,0.30)");
+      // 66차: '구종 · 횡/종 cm' 텍스트 필 라벨 제거 — 궤적 곡선·화살촉만 남겨 존·공 시야를 가리지 않는다(변화량은 아래 구종 버튼이 표시)
       fxCtx.restore();
     }
   }
@@ -1993,12 +1976,7 @@ function drawFxOverlay(now) {
       fxCtx.shadowColor = gcss(0.9); fxCtx.shadowBlur = 12 * (1 - ru);
       fxCtx.beginPath(); fxCtx.arc(sp.x, sp.y, Math.max(2, rr), 0, Math.PI * 2); fxCtx.stroke();
       fxCtx.shadowBlur = 0;
-      if (pFx.hanger || pFx.grade === "perfect") {
-        const txt = pFx.hanger ? "HANGER! 실투 주의" : "PERFECT!";
-        fxCtx.globalAlpha = u < 0.70 ? 1 : clamp((1 - u) / 0.30, 0, 1);
-        const py = clamp(sp.y - R * 1.15 - 18, 18, Math.max(18, H - 18));
-        fxPillText(fxCtx, txt, sp.x, py, "900 " + Math.round(clamp(Math.min(W, H) * 0.016, 11, 14)) + "px Pretendard, sans-serif", pFx.hanger ? "#ffb3b3" : "#ffe680", pFx.hanger ? "rgba(48,10,12,0.88)" : "rgba(28,26,6,0.86)", pFx.hanger ? "rgba(255,96,96,0.95)" : "rgba(255,224,102,0.95)");
-      }
+      // 66차: 릴리스 순간 'PERFECT!' / 'HANGER! 실투 주의' 텍스트 필 제거 — 공이 날아가는 동안 존·공을 가리지 않도록 짧은 링 펄스(색: 골드/레드)만 남긴다
       fxCtx.restore();
     }
   }
@@ -2029,28 +2007,8 @@ function drawFxOverlay(now) {
       fxCtx.shadowBlur = 0;
       fxCtx.fillStyle = rcol; fxCtx.beginPath(); fxCtx.arc(sp.x, sp.y, 2.6, 0, Math.PI * 2); fxCtx.fill();
       fxCtx.restore();
-      // 23차: 조준 중 은은한 안내 힌트 — "화면을 드래그해 코스 조준 · [투구]"(드래그 중엔 더 흐리게 · 사인 일치 시 에메랄드로 교체)
-      if (S.phase === "aim") {
-        const ht = signLive ? "◈ 포수 사인 일치! · [투구]" : "화면을 드래그해 코스 조준 · [투구]";
-        const hf = "800 " + Math.round(clamp(Math.min(W, H) * 0.0135, 9.5, 12)) + "px Pretendard, sans-serif";
-        const R0 = Math.max(10, clamp(Math.min(W, H) * 0.0165, 10, 19));
-        fxCtx.save(); fxCtx.font = hf; const hw = fxCtx.measureText(ht).width + 18; fxCtx.restore();
-        const hx = clamp(sp.x - hw * 0.5, 4, Math.max(4, W - hw - 4));
-        // 기본은 레티클 아래 · 궤적 라벨과 겹치면 레티클 위로 (세로·가로 모두 텍스트가 겹치지 않게)
-        // 가로 폰처럼 높이가 낮은 화면(H<500)은 상단 HUD 아래·존 위의 빈 띄를 고정 위치로 쓴다(사인 마크·미리보기 라벨과 겹침 0)
-        const rectAt = (yc) => ({ x: hx, y: clamp(yc - 10, 2, Math.max(2, H - 22)), w: hw, h: 20 });
-        const hitsLabel = (r) => !!_pvLbl && !(r.x + r.w + 10 < _pvLbl.x || _pvLbl.x + _pvLbl.w + 10 < r.x || r.y + r.h + 10 < _pvLbl.y || _pvLbl.y + _pvLbl.h + 10 < r.y);
-        let pr;
-        if (H < 500) pr = rectAt(clamp(H * 0.24, 70, 100));
-        else {
-          pr = rectAt(sp.y + R0 + 22);
-          if (hitsLabel(pr)) { const up = rectAt(sp.y - R0 - 22); if (!hitsLabel(up)) pr = up; }
-        }
-        fxCtx.save();
-        fxCtx.globalAlpha = (typeof AIM_DRAG !== "undefined" && AIM_DRAG.active) ? 0.34 : 0.84;
-        fxPillText(fxCtx, ht, pr.x + pr.w * 0.5, pr.y + pr.h * 0.5, hf, signLive ? "#c9ffd9" : "#ffe7a8", signLive ? "rgba(6,34,18,0.82)" : "rgba(8,16,26,0.72)", signLive ? "rgba(74,222,128,0.85)" : "rgba(255,209,102,0.36)");
-        fxCtx.restore();
-      }
+      // 66차: 레티클 옆 큰 안내 필("◈ 포수 사인 일치! · [투구]" / "화면을 드래그해 코스 조준 · [투구]") 제거 —
+      //   조준 안내는 하단 도크 힌트 한 줄이 맡고, 사인 일치는 레티클·사인 마크의 에메랄드 색과 펄스로만 알린다.
     }
   }
 }

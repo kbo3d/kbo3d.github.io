@@ -539,7 +539,7 @@ function startMode(m) {
   S.aiApproach = null;
   S.fatigueShown = false;
   S.zoneMark = null; S.pitchMarks = []; S.pitchMarksPrev = []; S.rttsAim = null; S.aimCamK = 0; S.preciseFx = null; S.preciseImpact = null; S.timeScale = 1; S.animLagMs = 0; S.animNow = 0; S.shake = 0; S.hitStop = 0; hitStop = 0;
-  S.catcherSign = null; S.pitchFx = null; S.kFx = null; S.pitchResult = null;
+  S.catcherSign = null; S.pitchFx = null; S.kFx = null; S.pitchResult = null; S.pitchResultPending = null;
   if (typeof hidePitchResult === "function") hidePitchResult();
   S.batSwing = 0; S.batRecover = 0; S.pitchAnim = 0; S.throwAnim = 0; S.batterLeftBox = false;
   S.swingToContact = 0; S.swingRate = 0;
@@ -614,6 +614,8 @@ function beginAtBat(sameAtBat) {
   S.ball.visible = false; S.ball.trail = []; S.ball.vx = S.ball.vy = S.ball.vz = 0;
   S.ball.backSpin = 0; S.ball.sideSpin = 0; S.ball.wx = S.ball.wy = S.ball.wz = 0; S.ball.qSpin = false;
   S.zoneMark = null;
+  // 66차: 투구 결과 칩은 포수가 공을 잡아 'dead'(결과)가 된 순간 표시한다 — 공이 미트로 날아가는 마지막 구간까지는 아무 말풍선도 없다
+  if (S.pitchResultPending) { const _pr = S.pitchResultPending; S.pitchResultPending = null; if (typeof showPitchResult === "function") showPitchResult(_pr.html, _pr.tone, _pr.ms); }
   // 21차: ABS 투구 자국은 beginAtBat(다음 투구·다음 타석)에서 지우지 않는다 —
   //   같은 타석의 다음 투구는 그대로 쌓이고, 타석이 끝나면 afterPlay→retirePitchMarks 가 직전 타석 잔상으로 옮긴다.
   if (!S.pitchMarks) S.pitchMarks = [];
@@ -1521,6 +1523,9 @@ function startBattedBall(params) {
   b.sideSpin = clamp(params.spray * 9, -420, 420) * Math.PI / 30;
   b.wx = b.wy = b.wz = 0; b.qSpin = true;
   S.phase = "play";
+  // 66차: 배트에 맞는 순간(0ms) 투구 결과 칩·투구 힌트를 즉시 숨긴다 — 날아가는 타구를 말풍선이 가리지 않게
+  if (typeof hidePitchResult === "function") hidePitchResult();
+  if (ui.pitchHint && ui.pitchHint.classList) ui.pitchHint.classList.add("hidden");
   const bt = battingTeam();
   const willHR = !params.foulContact && predictHR(b);
   const hitRead = params.foulContact ? null : predictHitRead(b);
@@ -1818,7 +1823,7 @@ function updatePitchFlight(dt) {
         if (info.hanger) tags.push(["HANGER!", "red"]);
         const tone = tags.length ? tags[0][1] : "info";
         const tagsHtml = tags.length ? (" " + tags.map((t) => `<em class="${t[1]}">${t[0]}</em>`).join(" ")) : "";
-        if (typeof showPitchResult === "function") showPitchResult(`<b>${info.kmh}</b>km/h ${info.def.name}${tagsHtml}`, tone, 1450);
+        if (typeof showPitchResult === "function") S.pitchResultPending = { html: `<b>${info.kmh}</b>km/h ${info.def.name}${tagsHtml}`, tone: tone, ms: 1100 };   // 66차: 미트 포구(dead) 순간 표시
       }
       // the pitch keeps flying into the catcher's mitt — the verdict drops as the leather pops
       const mt = S.mitt || mittBegin(b, info, -0.04, 0.84);
@@ -1931,6 +1936,7 @@ function resolveStrike(title, sub) {
   playSound("strike");
   buzz(15);
   updateHUD();
+  if (S.pitchResultPending) { const _pr = S.pitchResultPending; S.pitchResultPending = null; if (typeof showPitchResult === "function") showPitchResult(_pr.html, _pr.tone, _pr.ms); }
   if (S.strikes >= 3) {
     S.outs++; S.balls = 0; S.strikes = 0;
     if (hlBatOn()) hlApplyBatEvent("so", 0);   // 7차: 하이라이트 내 타석 삼진 기록
@@ -1980,6 +1986,7 @@ function resolveBall() {
   logEvent("ball " + S.balls);
   playSound("ball");
   updateHUD();
+  if (S.pitchResultPending) { const _pr = S.pitchResultPending; S.pitchResultPending = null; if (typeof showPitchResult === "function") showPitchResult(_pr.html, _pr.tone, _pr.ms); }
   if (S.balls >= 4) {
     if (isRttsP() && typeof careerXpEvent === "function") careerXpEvent("pitch_walk");   // 20차: 투수 커리어 볼넷 → 제구 소폭↓
     if (S.mode === "pitch") {

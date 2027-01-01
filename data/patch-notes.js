@@ -1,5 +1,5 @@
 /**
- * data/patch-notes.js — 패치노트 히스토리 데이터 (v0.1 ~ v0.62) + 타이틀 패치노트 모달(#pn-list) 렌더
+ * data/patch-notes.js — 패치노트 히스토리 데이터 (v0.1 ~ v0.63) + 타이틀 패치노트 모달(#pn-list) 렌더
  *   · PATCH_NOTES: 최신순 배열. 각 항목 { v, date, latest, newLabel, items[] } — items는 <li> 안에 들어가는 HTML.
  *   · 새 차수 추가: PATCH_NOTES 맨 앞에 항목을 넣고 이전 항목의 latest를 지운다.
  *   · index.html의 #patch-notes-modal > #pn-list 에 로드 직후 innerHTML로 그려진다.
@@ -8,7 +8,21 @@
 "use strict";
 const PATCH_NOTES = [
   {
-    v: "v0.62", date: "2027.01.01", latest: true, newLabel: "최신",
+    v: "v0.63", date: "2027.01.01", latest: true, newLabel: "최신",
+    items: [
+      "<b>🧹 66차(v0.63) — 투구·타구 화면을 가리는 말풍선/팝업 정리: 공·ABS 존·날아가는 타구 시야 우선</b> — 사용자 원문 \"그 투수할때 뜨는 여러 말풍선 같은게 화면을 가려서 공도 안보이고 재미없어\" + \"뒤로 날라간 공도 그런 말풍선에 가려서 안보임\". 변경 파일은 <code>engine/scene-sync.js</code> · <code>engine/gameplay-sim.js</code> · <code>ui/hud-comm.js</code> · <code>engine/rtts-defense.js</code> · <code>assets/styles.css</code> · <code>index.html</code> (연출·HUD 레이어만) — 새 3D 메시·머티리얼·드로우콜 <b>0 추가</b>(<code>new THREE.</code> 0줄), 판정·물리·포즈·타격/수비 조작 UI 무변경.",
+      "<b>① 투구 중 존·공을 가리던 캔버스 글자 말풍선 3종 제거 (<code>drawFxOverlay</code>)</b> — 레티클 옆 <b>\"◈ 포수 사인 일치! · [투구]\"</b> / <b>\"화면을 드래그해 코스 조준 · [투구]\"</b> 필(ABS 존과 390×844 1,584px² · 1280×720 1,632px² 겹침), 코스 위 <b>\"포수 사인\"</b> 라벨(342px²), 릴리스 지점 위 <b>\"슬라이더 · 횡 +24cm · 종 −11cm\"</b> 궤적 라벨(비행 통로 1,942px²)을 모두 없앴습니다. 남긴 것은 <b>사인 다이아·미트 마크(에메랄드 = 사인 일치) · 점선 궤적 곡선 · 레티클 링(골드→에메랄드)</b> 뿐 — 조준·게이지 중 존·공·홈플레이트를 가리는 글자 0개. 릴리스 순간 <b>\"PERFECT!\" / \"HANGER! 실투 주의\"</b> 필(존 1,118 · 통로 850 · 비행 중 공 998px² 겹침)도 제거하고 골드/레드 <b>링 펄스</b>만 남겼습니다(판정 문구는 상단 슬림 콜아웃과 결과 칩이 전달).",
+      "<b>② <code>#pitch-result</code> — 중앙 팝업 → 도크 바로 위 오른쪽 구석 슬림 1줄 칩</b>(10.5px · 최대 1.1초, 구속·구종·PAINT!/보더라인!/포수 사인 일치!/유인구 성공!/HANGER! 내용은 그대로). 가로 폰(844×390)에서는 기존 y≈205 중앙이라 투구 통로 1,932px²·홈플레이트 185px²를 가렸는데 이제 오른쪽 구석(x 607~836)이라 <b>겹침 0</b>. 표시 시점도 <b>공이 플레이트를 통과한 뒤 포수가 공을 잡아 'dead'(결과)가 되는 순간</b>으로 미뤄 비행 중 표시는 0(<code>S.pitchResultPending</code> → <code>resolveStrike</code>/<code>resolveBall</code> 에서 표시). <b>다음 투구 조준·게이지·윈드업·비행·플레이가 시작되면 즉시(0ms) 숨김</b> — <code>updateHUD</code> 의 <code>isPitchCtrl() &amp;&amp; S.phase !== \"dead\"</code> → <code>hidePitchResult()</code>, <code>startBattedBall</code>(배트에 맞는 순간)에서도 같은 호출 안에서 즉시 숨김.",
+      "<b>③ <code>#pitch-hint</code> — 슬림 1줄, 조준/게이지 중에만</b> — aim <b>\"3구째 · 드래그로 코스 조준 → [투구]\"</b> · gauge <b>\"PERFECT 구간에서 탭!\"</b>(체력 저하 시 \"체력 저하! 빠른 미터 · PERFECT 구간에서 탭!\"). 윈드업·비행·포구 결과·플레이 중에는 <code>.hidden</code>(기존 \"피치 클락: 구종·코스·타이밍이…\" 상시 문구 제거), <b>배트에 맞으면 0ms 숨김</b>.",
+      "<b>④ <code>#callout</code>·<code>#banner</code>·<code>#rtts-toast</code> — 초슬림 1줄 + 단일 슬롯</b> — 상단 HUD 바로 밑에서 제목과 부제를 <b>가로 한 줄</b>로 붙여 높이 33px → <b>13~14px</b>(<code>body.pitch-ctrl</code> 투구 조작 중 · <code>body.in-play</code> 타구 비행/추적 중: 폰트 12.5~15px · 불투명도 0.9 · 콜아웃 500~720ms · 배너 최대 900ms). <code>showBanner</code>·<code>showCallout</code>·<code>rttsShowToast</code> 중 하나가 뜨면 나머지 둘을 즉시 내려 <b>2개 이상 동시에 겹쳐 뜨지 않습니다</b>. 세로 폰에서는 오른쪽 FPS 칩과 겹치지 않게 50px 왼쪽으로 비켜 놓고 긴 부제는 말줄임.",
+      "<b>⑤ 타구 스탯 칩(<code>#metrics</code>: km/h · 발사각 · 비거리) — 하늘·뒤로 날아가는 공을 가리던 상단 중앙 3필 → 도크 바로 위 왼쪽 구석 슬림 1줄</b>(<code>--metrics-bottom</code> 을 도크 상단에서 실측 · 9.5px · 불투명도 0.82). 팝업 캡처에서 공을 가리던 면적: 390×844 <b>1,003.6 → 0px²</b> · 844×390 <b>1,765.9 → 0</b> · 1280×720 <b>1,615.2 → 0</b>.",
+      "<b>🔬 검증(<code>tmp/task66/verify66.py</code> · <code>probe66.py</code> · <code>flow66.py</code> · <code>game66.py</code>)</b> — <code>probe66</code> 3해상도×9장면(aim 사인일치/중앙 · gauge · flight · result · 투수 시점 인플레이 깊은 뜬공 / 파울 팝업 / 파울 비행 / 파울 배너) before→after 겹침 면적(ABS 존+투구 통로+홈플레이트, 인플레이는 비행 중 공+트레일): aim 5,761→0 · 3,099→0 · 7,157→0 · gauge 2,607→0 · 3,099→0 · 3,962→0 · flight 1,968→0 · 1,366→0 · 1,194→0 px² · 결과(844×390) 2,118→0 · 인플레이 390 팝업 1,003.6→0 · 844 1,765.9→0 · 1280 1,615.2→0 px². <code>flow66</code>: 실제 tick 4구×2해상도 — 비행/조준 중 결과 칩·힌트 표시 0 · 말풍선 2+ 동시 0 · contact 0ms 숨김(before true/true → after false/false) · 단일 슬롯 4단계 통과. <code>game66</code>: 바로 한 판 11,360틱 · 커리어 SS 2,261틱 · 커리어 P 9,891틱 <b>before==after(최종 기록·releaseThrow·trace)</b> · <code>verify17_fly.py</code> 0 FAIL · esprima 0 · pageerrors 0 · consoleErrors 0 · 실명 0건 · <code>new THREE.</code> 0줄.",
+      "<b>절대 보호 확인</b> — 타격 타이밍 링·게임 스윙/수비 UI · 65차 비포스/포스 판정(<code>isForceOutAt</code> · <code>TAG_OUT_RADIUS = 3.0</code>) · 59~64차 움직임(poses-anim 무변경) · 55차 ABS 원(노랑/초록 · <code>9.4 * ms</code> 동일 반지름 · 번호 표시) · 54차 체력/불펜 교체 모두 무변경.",
+      "<b>백업·릴리스</b> — 기존 <b>v0.62-stable</b>(87687a3) 태그는 그대로 두었고, 작업 후 <b>/workspace/backups/baseball-3d_66th_stable</b> 에 통째로 백업했습니다. 커밋 + 태그 <b>v0.63-stable</b> · 미러 <code>/workspace/tmp/kbo3d_deploy</code> → <code>kbo3d/kbo3d.github.io</code> · 라이브 3곳(kbo3d.github.io · kbo-baseball-3d.vercel.app · ierem123.github.io/baseball-3d) HTTP 200 · 변경 파일 SHA-256 일치."
+    ]
+  },
+  {
+    v: "v0.62", date: "2027.01.01", latest: false, newLabel: "",
     items: [
       "<b>⚾ 65차(v0.62) — 비포스 주자 송구 아웃 버그 수정: 2루 주자가 3루 근처에도 안 왔는데 3루 송구하면 '자동 아웃'</b> — 사용자 원문 \"수비 할때 2루에 있던 아이가 타자가 땅볼로 친거 3루로 던지면 그냥 아웃 되는데 이 버그 없애줘\". 변경 파일은 <code>engine/fielding-play.js</code>·<code>engine/rtts-defense.js</code> 두 곳(판정·콜아웃만), 새 3D 메시·머티리얼·드로우콜 <b>0 추가</b>(<code>new THREE.</code> 0줄).",
       "<b>① 원인 — 송구 도착 판정이 포스와 태그를 구분하지 않았다</b> — <code>resolveThrowArrival</code> 의 주자 목록(<code>r.dest === tb</code>)에서 <b><code>r.cur &lt; tb</code> 이기만 하면 무조건 <code>outRunner</code></b> 로 찍었습니다. 그래서 1루가 비어 있는 2루 주자(비포스·태그 플레이)가 3루로 뛰기만 하면, 아직 2루에 서 있거나 <code>retreat</code> 중이거나 3루에서 10~25m 떨어져 있어도 아웃이었고, 중계도 <code>_forceOut === false</code> 인데 <b>\"태그 아웃! 3루 송구 아웃!\"</b> 로 나갔습니다. 1·2루(포스)면 정상 포스 아웃이었지만, 포스 여부와 상관없이 아웃이 났습니다.",

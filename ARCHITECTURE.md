@@ -2138,3 +2138,20 @@ CSS 2건 (HTML/JS 어디에도 등장하지 않는 셀렉터): `.dock-top`(1줄)
   - 회귀: esprima 0 · `verify17_fly.py` 0 FAIL · pageerrors 0 · consoleErrors 0 · 실명 0건 · `new THREE.` 추가 0 · 전체 경기 스모크(`game65.py` bat · rtts_ss) 오류 0.
 - **남은 것/한계**: 비포스 주자가 베이스에서 3.0m 밖일 때 실제 런다운은 시뮬레이션하지 않고 즉시 귀루·세이프로 정리한다(런다운은 기존 시스템에 없음). 홈 포스 아웃 중계 문구는 기존 그대로 "홈 태그 아웃!".
 - **릴리스**: 커밋 + 태그 `v0.62-stable` · 백업 `/workspace/backups/baseball-3d_65th_stable` · 미러 `/workspace/tmp/kbo3d_deploy` → `kbo3d/kbo3d.github.io` · 라이브 3곳 HTTP 200 · SHA-256 일치.
+
+## 54. 66차 — 투구·타구 화면 가리는 말풍선·팝업 정리 (v0.63)
+
+- **요청**: 사용자 "그 투수할때 뜨는 여러 말풍선 같은게 화면을 가려서 공도 안보이고 재미없어" + 추가 제보 "뒤로 날라간 공도 그런 말풍선에 가려서 안보임".
+- **범위**: `engine/scene-sync.js` (`drawFxOverlay` 투구 캔버스 글자 필 제거), `engine/gameplay-sim.js` (`S.pitchResultPending` 지연 표시 · `startBattedBall` 0ms 숨김), `ui/hud-comm.js` (결과 칩 구석 배치·단일 슬롯·힌트/바디 클래스·metrics 하단 좌표), `engine/rtts-defense.js` (`rttsShowToast` 단일 슬롯), `assets/styles.css` (66차 초슬림 밴드·메트릭스·결과 칩), `index.html` (힌트 문구·버전), `data/patch-notes.js`, `ARCHITECTURE.md`. `new THREE.` 0줄 · 판정·물리·포즈·타격/수비 조작 UI 무변경.
+- **① 캔버스 말풍선 제거 (`drawFxOverlay`)**
+  - 레티클 옆 `◈ 포수 사인 일치! · [투구]` / `화면을 드래그해 코스 조준 · [투구]` 필, `포수 사인` 라벨, `구종 · 횡 +24cm · 종 −11cm` 궤적 라벨, 릴리스 순간 `PERFECT!` / `HANGER! 실투 주의` 필을 그리지 않는다.
+  - 남긴 피드백: 사인 다이아·미트 마크(에메랄드 = 일치, 펄스 링) · 점선 궤적 곡선/화살촉/시작 링 · 레티클 링(골드↔에메랄드) · 릴리스 링 펄스(골드/레드). ABS 원(55차)과 타격 타이밍 링·RTTS 정밀 송구 조준은 그대로.
+- **② `#pitch-result`** — `right: 8px`, 도크 상단 + 6px 위(하단 도크 바로 위 오른쪽 구석) · 10.5px · 최대 1.1초 · `showPitchResult` 가 `el.style.right/left/bottom` 설정. 표시 시점은 플레이트 통과 시 `S.pitchResultPending` 에 담아 두었다가 `resolveStrike`/`resolveBall` 에서 `dead` 진입 후 `showPitchResult`. `updateHUD` 가 `isPitchCtrl() && S.phase !== "dead"` 이면 `hidePitchResult()`, `startBattedBall`(컨택)에서도 `hidePitchResult()` + `pitchHint.hidden`.
+- **③ `#pitch-hint`** — aim `N구째 · 드래그로 코스 조준 → [투구]`, gauge `PERFECT 구간에서 탭!` 9.5px 1줄. 윈드업·비행·결과·플레이에서는 `.hidden`.
+- **④ `#callout`·`#banner`·`#rtts-toast`** — 15차 상단 슬림 밴드 폰트·패딩 축소에 더해, `body.pitch-ctrl`(투구 조작 중)·`body.in-play`(`S.phase === "play"`)에서 `display:flex` 가로 한 줄(높이 ~13~14px), 폰트 12.5~15px·불투명도 0.9·콜아웃 500~720ms·배너 ≤900ms. `showBanner` → 콜아웃·토스트 숨김, `showCallout` → 배너·토스트 숨김, `rttsShowToast` → 콜아웃·배너 숨김(단일 슬롯). 세로 화면에서는 `left: calc(50% - 50px)` 로 비켜 FPS 칩과 겹치지 않게 하고 부제는 말줄임.
+- **⑤ `#metrics`** — 도크 바로 위 왼쪽 구석(`--metrics-bottom`, `updateHUD` 가 도크 상단 실측) · 9.5px · 불투명도 0.82. 하늘로 솟는 팝업 타구를 가리던 상단 중앙 3필 제거.
+- **검증 (`tmp/task66/verify66.py` · `probe66.py` · `flow66.py` · `game66.py`)**
+  - `probe66` 3해상도(390×844 · 844×390 · 1280×720) × 9장면 before/after 스크린샷 `tmp/task66/shots/` + 겹침 면적(px²): aim 5,761→0 / 3,099→0 / 7,157→0 · gauge 2,607→0 / 3,099→0 / 3,962→0 · flight 1,968→0 / 1,366→0 / 1,194→0 · 결과(844×390) 2,118→0 · 인플레이 팝업 1,003.6→0 / 1,765.9→0 / 1,615.2→0. (존+투구 통로+홈플레이트, 인플레이는 공+트레일; ABS 자국 번호는 보호 대상으로 제외.)
+  - `flow66`: 실제 tick 4구×2해상도 — 비행/조준 중 결과 칩·힌트 표시 0 · 말풍선 2+ 동시 0 · 컨택 0ms 숨김(before true/true → after false/false) · 단일 슬롯 4단계(banner→callout→toast→banner) 통과.
+  - `game66`: 바로 한 판 11,360틱 · 커리어 SS 2,261틱 · 커리어 P 9,891틱 before==after(final·releaseThrow·trace)·err 0 · `verify17_fly.py` 0 FAIL(0.287/0.280/0.296/0.277/0.317/0.309/0.311/0.297) · esprima 0 · pageerrors 0 · consoleErrors 0 · 실명 0건.
+- **릴리스**: 커밋 + 태그 `v0.63-stable` · 백업 `/workspace/backups/baseball-3d_66th_stable` · 미러 `/workspace/tmp/kbo3d_deploy` → `kbo3d/kbo3d.github.io` · 라이브 3곳 HTTP 200 · SHA-256 일치.

@@ -2209,10 +2209,10 @@ body.rtts-mode .callout.show,
 body.career-run .callout.show,
 body.career-run.rtts-mode .callout.show { transform: translate(-50%, 0) scale(1); }
 .callout-title {
-  font-size: clamp(17px, 4.6vw, 24px); line-height: 1.02;
-  text-shadow: 0 2px 8px rgba(0,0,0,0.92), 0 0 12px rgba(255,209,102,0.28);
+  font-size: clamp(14px, 3.8vw, 19px); line-height: 1.03;
+  text-shadow: 0 2px 6px rgba(0,0,0,0.92), 0 0 10px rgba(255,209,102,0.22);
 }
-.callout-sub { margin-top: 1px; font-size: 10.5px; font-weight: 800; color: #e7f0f7; text-shadow: 0 1px 6px rgba(0,0,0,0.95); }
+.callout-sub { margin-top: 1px; font-size: 9.5px; font-weight: 800; color: #e7f0f7; text-shadow: 0 1px 5px rgba(0,0,0,0.95); }
 
 .banner,
 body.rtts-mode .banner,
@@ -2228,26 +2228,51 @@ body.career-run .banner,
 body.rtts-mode .banner.show,
 body.career-run .banner.show { transform: translate(-50%, 0) scale(1); }
 .banner-title {
-  font-size: clamp(19px, 5.4vw, 30px); line-height: 1.02;
-  text-shadow: 0 2px 10px rgba(0,0,0,0.92), 0 0 14px rgba(255,209,102,0.30);
+  font-size: clamp(15px, 4.4vw, 22px); line-height: 1.03;
+  text-shadow: 0 2px 7px rgba(0,0,0,0.92), 0 0 10px rgba(255,209,102,0.24);
 }
-.banner.compact .banner-title { font-size: clamp(18px, 5vw, 27px); }
-.banner-sub { margin-top: 3px; padding: 2px 10px; font-size: 10.5px; font-weight: 800; }
+.banner.compact .banner-title { font-size: clamp(14px, 4.2vw, 20px); }
+.banner-sub { margin-top: 2px; padding: 1px 9px; font-size: 9.5px; font-weight: 800; }
 
 .rtts-toast,
 body.rtts-mode .rtts-toast {
   top: var(--rtts-toast-top, calc(env(safe-area-inset-top, 0px) + 158px)) !important;
-  padding: 3px 10px; font-size: 11px; pointer-events: none !important;
+  padding: 2px 9px; font-size: 10.5px; pointer-events: none !important;
 }
 .metrics, body.rtts-mode .metrics { top: var(--metrics-top, 158px) !important; }
 
+/* ══ 66차: 투구 조작 중(pitch-ctrl) · 타구 비행/추적 중(in-play) 초슬림 1줄 말풍선 ══
+   · 콜아웃·배너는 제목+부제를 한 줄(제목 옆에 부제)로 붙여 높이를 14~16px 로 줄인다 → 상단 HUD 바로 밑에만 머물고
+     스트라이크존·날아오는 공·뒤로 솟는 타구(하늘)를 가리지 않는다
+   · 폰트·그림자·불투명도도 낮춰 시야 우선 ══ */
+body.pitch-ctrl .callout, body.pitch-ctrl .banner,
+body.in-play .callout, body.in-play .banner {
+  display: flex; flex-direction: row; flex-wrap: nowrap; align-items: baseline; justify-content: center; gap: 6px;
+  max-width: 96%; width: auto; white-space: nowrap; opacity: 0;
+}
+body.pitch-ctrl .callout.show, body.pitch-ctrl .banner.show,
+body.in-play .callout.show, body.in-play .banner.show { opacity: 0.9; }
+body.pitch-ctrl .callout-title, body.pitch-ctrl .banner-title,
+body.in-play .callout-title, body.in-play .banner-title { font-size: clamp(12.5px, 3.3vw, 15px); line-height: 1.05; text-shadow: 0 1px 4px rgba(0,0,0,0.92); }
+body.pitch-ctrl .banner.compact .banner-title, body.in-play .banner.compact .banner-title { font-size: clamp(12.5px, 3.3vw, 15px); }
+body.pitch-ctrl .callout-sub, body.pitch-ctrl .banner-sub,
+body.in-play .callout-sub, body.in-play .banner-sub {
+  margin-top: 0; padding: 0; font-size: 9px; font-weight: 800; line-height: 1.05;
+  background: none; border: 0; color: #dbe9f6; text-shadow: 0 1px 4px rgba(0,0,0,0.95);
+}
+body.pitch-ctrl .rtts-toast, body.in-play .rtts-toast { font-size: 10px; padding: 1px 8px; }
+
+/* 66차: 투구 힌트는 슬림 1줄 · 도크 안에서만(존·공 시야 밖) */
+body.pitch-ctrl .dock-hint { font-size: 9.5px; line-height: 1.25; opacity: 0.8; }
+
 /* 가로 폰(짧은 화면): 슬림 상단 바(40px) + 얇은 띠(20px) 바로 아래 — 중앙 시야 100% 확보 */
 @media (orientation: landscape) and (max-height: 540px) {
-  .callout-title, body.rtts-mode .callout-title { font-size: 16px; }
-  .callout-sub, body.rtts-mode .callout-sub { font-size: 9.5px; }
-  .banner-title, .banner.compact .banner-title, body.rtts-mode .banner-title { font-size: 19px; }
-  .banner-sub, body.rtts-mode .banner-sub { font-size: 9.5px; margin-top: 1px; padding: 1px 8px; }
-  .rtts-toast, body.rtts-mode .rtts-toast { font-size: 10px; padding: 2px 8px; }
+  .callout-title, body.rtts-mode .callout-title { font-size: 14px; }
+  .callout-sub, body.rtts-mode .callout-sub { font-size: 9px; }
+  .banner-title, .banner.compact .banner-title, body.rtts-mode .banner-title { font-size: 16px; }
+  .banner-sub, body.rtts-mode .banner-sub { font-size: 9px; margin-top: 1px; padding: 0 7px; }
+  .rtts-toast, body.rtts-mode .rtts-toast { font-size: 9.5px; padding: 1px 7px; }
+  body.pitch-ctrl .callout-title, body.pitch-ctrl .banner-title { font-size: 12.5px; }
 }
 
 /* ═════════════════════════════════════════════════════════════
@@ -2703,23 +2728,24 @@ body.rtts-mode .rtts-toast {
 .gauge-labels { font-size: 9.5px; }
 .gauge-labels .gl-mid { color: #ffe066; }
 
-/* 투구 직후 결과 배지 — 구속 + 구종 + 판정 태그(하단 도크 바로 위) */
+/* 투구 직후 결과 배지 — 구속 + 구종 + 판정 태그
+   66차: 중앙 큰 팝업 → 도크 바로 위 오른쪽 구석의 슬림 1줄 칩(최대 1.1초, 다음 투구가 시작되면 0ms 즉시 숨김) */
 .pitch-result {
-  position: absolute; left: 50%; bottom: 178px; z-index: 19; pointer-events: none;
-  transform: translate(-50%, 8px) scale(.94); opacity: 0;
-  padding: 5px 12px; border-radius: 999px; max-width: 94vw;
-  background: rgba(4,12,22,.88); border: 1px solid rgba(255,255,255,.24);
-  box-shadow: 0 6px 18px rgba(0,0,0,.5);
+  position: absolute; right: 8px; left: auto; bottom: var(--pitch-result-bottom, 178px); z-index: 19; pointer-events: none;
+  transform: translate(10px, 4px) scale(.96); opacity: 0;
+  padding: 3px 9px; border-radius: 999px; max-width: 74vw;
+  background: rgba(4,12,22,.84); border: 1px solid rgba(255,255,255,.22);
+  box-shadow: 0 4px 12px rgba(0,0,0,.45);
   font-family: "Pretendard", -apple-system, BlinkMacSystemFont, "Malgun Gothic", sans-serif;
-  font-size: 12.5px; font-weight: 800; color: #eaf4ff; white-space: nowrap;
+  font-size: 10.5px; font-weight: 800; color: #eaf4ff; white-space: nowrap;
   overflow: hidden; text-overflow: ellipsis;
-  transition: opacity .14s ease, transform .14s ease;
+  transition: opacity .12s ease, transform .12s ease;
 }
-.pitch-result.show { opacity: 1; transform: translate(-50%, 0) scale(1); }
-.pitch-result b { font-family: "Barlow Condensed", monospace; font-size: 16px; font-weight: 800; color: #ffe066; margin-right: 1px; }
+.pitch-result.show { opacity: .95; transform: none; }
+.pitch-result b { font-family: "Barlow Condensed", monospace; font-size: 13px; font-weight: 800; color: #ffe066; margin-right: 1px; }
 .pitch-result em {
-  font-style: normal; font-weight: 900; margin-left: 5px; padding: 1px 6px; border-radius: 999px;
-  font-size: 11px; background: rgba(255,255,255,.09); color: #eaf4ff; border: 1px solid rgba(255,255,255,.18);
+  font-style: normal; font-weight: 900; margin-left: 4px; padding: 0 5px; border-radius: 999px;
+  font-size: 9.5px; background: rgba(255,255,255,.09); color: #eaf4ff; border: 1px solid rgba(255,255,255,.18);
 }
 .pitch-result em.gold { background: rgba(255,224,102,.18); color: #ffe680; border-color: rgba(255,224,102,.65); }
 .pitch-result em.emerald { background: rgba(74,222,128,.16); color: #86efac; border-color: rgba(74,222,128,.6); }
@@ -3317,4 +3343,42 @@ body.rtts-mode .rtts-toast {
   #hub-pane-train.active .hbs-precise .hb-special-btn { min-height: 20px; font-size: 8.5px; padding: 0 7px; }
   #hub-pane-train.active .hb-arsenal { padding: 4px 7px 5px; }
   #hub-pane-train.active .hb-arsenal .hub-card-title { margin-bottom: 2px; }
+}
+
+/* ═════════════════════════════════════════════════════════════
+   66차(v0.63): 투구·타구 화면을 가리는 말풍선/팝업 정리
+   · 타구 스탯 칩(km/h·발사각·비거리): 하늘·타구 경로를 가리지 않게 도크 바로 위 왼쪽 구석의 슬림 1줄로 이동
+     (updateHUD 가 --metrics-bottom 을 도크 상단에서 실측해 준다)
+   · 투구 결과 칩: 도크 바로 위 오른쪽 구석 · 슬림 1줄
+   ═════════════════════════════════════════════════════════════ */
+.metrics, body.rtts-mode .metrics, body.rtts-mode .metrics.show {
+  top: auto !important;
+  bottom: var(--metrics-bottom, 150px) !important;
+  left: 8px !important;
+  transform: translate(0, 4px) !important;
+  gap: 3px;
+  z-index: 14;
+}
+.metrics.show, body.rtts-mode .metrics.show { opacity: 0.82; transform: translate(0, 0) !important; }
+.metrics span { padding: 1px 6px; font-size: 9.5px; background: rgba(5, 15, 27, 0.72); border-color: rgba(255,255,255,0.12); box-shadow: 0 2px 6px rgba(0,0,0,0.25); }
+.metrics b { font-size: 11px; }
+
+/* 투구 결과 칩: 위치는 showPitchResult 가 right/bottom 으로 잡는다 — 중앙 정렬 잔여 규칙 방지 */
+.pitch-result { left: auto !important; right: 8px; }
+@media (max-height: 480px) {
+  .metrics span { padding: 1px 5px; font-size: 8.5px; }
+  .metrics b { font-size: 10px; }
+}
+
+/* 66차: 세로 폰에서는 상단 슬림 밴드가 오른쪽 '60 FPS / 보통' 칩과 겹치지 않게 왼쪽으로 살짝 비켜 놓는다 */
+body.pitch-ctrl .callout-title, body.pitch-ctrl .banner-title,
+body.in-play .callout-title, body.in-play .banner-title { flex: 0 0 auto; }
+body.pitch-ctrl .callout-sub, body.pitch-ctrl .banner-sub,
+body.in-play .callout-sub, body.in-play .banner-sub { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (orientation: portrait) {
+  body.pitch-ctrl .callout, body.pitch-ctrl .banner,
+  body.in-play .callout, body.in-play .banner {
+    left: calc(50% - 50px) !important;
+    max-width: calc(100vw - 136px);
+  }
 }
