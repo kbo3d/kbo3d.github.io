@@ -316,6 +316,15 @@ body.title-mode #rtts-card, body.title-mode #career-result, body.title-mode #fx,
             <button class="pos-pick" data-pos="P"><b>P</b><small>투수</small></button>
             <button class="pos-pick" data-pos="C"><b>C</b><small>포수</small></button>
           </div>
+          <!-- 75차: 투수(P) 선택 시 보직 선택 — 선발 SP / 중간 계투 RP / 마무리 CP -->
+          <div class="pos-role hidden" id="setup-prole">
+            <div class="pos-role-k">투수 보직<small id="setup-prole-note">1·3~7회 핵심 타자 4~6명만 직접 투구 · 나머지 빠른 스킵</small></div>
+            <div class="pos-role-grid" id="setup-prole-grid">
+              <button class="prole-pick active" data-prole="SP" type="button" aria-pressed="true"><b>SP 선발</b><small>핵심 타자 4~6명</small></button>
+              <button class="prole-pick" data-prole="RP" type="button" aria-pressed="false"><b>RP 계투</b><small>6~8회 2~4명</small></button>
+              <button class="prole-pick" data-prole="CP" type="button" aria-pressed="false"><b>CP 마무리</b><small>9회 전부 직접</small></button>
+            </div>
+          </div>
           <label class="tp-label" for="setup-club">소속 고교 <span id="setup-club-count">2026 제54회 봉황대기 104개교</span></label>
           <select class="tp-input club-select" id="setup-club" aria-label="소속 고교 선택"></select>
           <button class="primary-btn" id="setup-start-btn">고교야구 입단 ▶</button>
@@ -377,13 +386,13 @@ body.title-mode #rtts-card, body.title-mode #career-result, body.title-mode #fx,
     </div>
 
     <!-- 14차: 타이틀 구석 초소형 패치노트 버튼 (flex 흐름 — 메뉴 아래 오른쪽 구석) -->
-    <button class="title-patch-btn" id="title-patch-btn" type="button" aria-label="패치노트 열기"><span class="tpb-ver">v0.71</span><span class="tpb-dot">·</span>패치노트</button>
+    <button class="title-patch-btn" id="title-patch-btn" type="button" aria-label="패치노트 열기"><span class="tpb-ver">v0.72</span><span class="tpb-dot">·</span>패치노트</button>
 
     <!-- 14차: 전체 개발 히스토리 모달 (최신순 · 다크 글래스) -->
     <div id="patch-notes-modal" role="dialog" aria-modal="true" aria-label="패치노트">
       <div class="pn-card">
         <div class="pn-head">
-          <div class="pn-title">패치노트<small>KBO 야구 3D · 전체 개발 히스토리 v0.1 → v0.71</small></div>
+          <div class="pn-title">패치노트<small>KBO 야구 3D · 전체 개발 히스토리 v0.1 → v0.72</small></div>
           <button class="pn-x" id="pn-close-btn" type="button" aria-label="패치노트 닫기">✕</button>
         </div>
         <div class="pn-list" id="pn-list"></div>

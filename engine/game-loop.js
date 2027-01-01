@@ -26,6 +26,7 @@ function simHalfHits(runs) {
 function finishHalf() {
   if (S.phase === "over") return;
   if (hlOn()) { hlFinishHalf(); return; }   // 7차: 커리어 하이라이트 경기 — 초/말 교대·9이닝 종료
+  if (hlPitchOn() && typeof hlpFinishHalf === "function") { hlpFinishHalf(); return; }   // 75차: 커리어 투수 하이라이트 — 양 팀 공격 교대·9이닝 종료
   const bt = battingTeam();
   S.lineScore[bt][S.inning - 1] = S.runsThisInning[bt];
   S.phase = "break";
@@ -86,6 +87,7 @@ function afterPlay() {
   if (S.phase === "over") return;
   retirePitchMarks();   // 21차: 타석 종료 → 이번 타석 ABS 자국을 직전 타석 잔상으로 보존(다음 타자 첫 투구 전까지)
   if (hlBatOn()) hlExitBatting();   // 7차: 내 타석 종료 → 수비/시뮬 흐름(RTTS)으로 복귀
+  if (hlPitchOn() && typeof hlpRecordDirect === "function") hlpRecordDirect();   // 75차: 직접 투구 타석 결과를 내 투구 기록에 합산
   const bt = battingTeam();
   // 31차: 퇴장 연출용 — 직전 타자 정보 + 이번 플레이에서 아웃이 났는지 기록 (투수 모드)
   // 71차: RTTS 투수(isRttsP)도 같은 투수 시점이라 직전 타자 퇴장 → 새 타자 입장 연출을 위해 함께 기록한다
@@ -126,7 +128,7 @@ function finishGame(result) {
   if (S.st && S.st.maxExitKmh > 0) {
     desc += ` (최고 타구 ${S.st.maxExitKmh}km/h` + (S.st.maxHrDist > 0 ? ` · 최장 홈런 ${S.st.maxHrDist.toFixed(1)}m)` : ")");
   }
-  if (S.mode === "rtts") desc += " · 수비 성적: " + rttsSummaryText();
+  if (S.mode === "rtts") desc += " · " + ((S.hlPitch && S.hlPitch.on && typeof hlpSummaryText === "function") ? hlpSummaryText() : ("수비 성적: " + rttsSummaryText()));   // 75차: 커리어 투수 하이라이트는 투구 요약
   if (ui.modalTitle) ui.modalTitle.textContent = title;
   if (ui.modalDesc) ui.modalDesc.textContent = desc;
   if (ui.boxBody) {
@@ -136,6 +138,7 @@ function finishGame(result) {
   }
   if (ui.modalPoints) ui.modalPoints.textContent = String(S.points);
   if (ui.modalBest) ui.modalBest.textContent = String(best);
+  if (S.careerOn && S.career && S.hlPitch && S.hlPitch.on && typeof hlpFinalize === "function") hlpFinalize(result);   // 75차: 세이브/승리 기록 확정(경기 결과 반영 전)
   if (S.careerOn && S.career && typeof careerApplyGame === "function") {
     // 4차: 커리어 경기 — 일반 종료 모달 대신 커리어 심사(승급/잔류) 결과 카드
     careerApplyGame(result); showCareerResult(); updateCareerHUD();

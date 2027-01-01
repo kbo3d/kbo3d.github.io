@@ -682,3 +682,22 @@ if (window.__BB) {
     window.__BB.career.preciseTrain = function (c) { return careerPreciseTrain(c || career); };
   }
 }
+
+// ── 75차 테스트 훅: 커리어 투수 하이라이트(선발 SP · 중간 계투 RP · 마무리 CP) ──
+if (window.__BB) {
+  window.__BB.hlp = {
+    on: function () { return hlPitchOn(); },
+    state: function () { return S.hlPitch; },
+    role: function () { return (S.hlPitch && S.hlPitch.role) || null; },
+    newState: hlpNewState,
+    atBatPlan: hlpAtBatPlan,
+    shouldDirect: hlpShouldDirectNow,
+    roleLabel: hlpRoleLabel,
+    summary: hlpSummaryText
+  };
+  if (window.__BB.career) {
+    window.__BB.career.setPRole = careerSetPRole;
+    window.__BB.career.pRole = function (c) { return careerPRole(c || career); };
+    window.__BB.career.createP = function (name, pos, club, pRole) { career = newCareer(name, pos, club, pRole); S.career = career; careerResult = null; saveCareer(); return career; };
+  }
+}

@@ -24,6 +24,20 @@ let careerActiveSlot = null;      // 현재 활성 슬롯 ID (1~5 · 커리어�
 let careerNewSlotTarget = null;   // '새 커리어 시작' 모달에서 입단할 빈 슬롯 ID
 const CAREER_POS = ["SS", "2B", "3B", "1B", "LF", "CF", "RF", "P", "C"];
 const CAREER_POS_NAME = { SS: "유격수", "2B": "2루수", "3B": "3루수", "1B": "1루수", LF: "좌익수", CF: "중견수", RF: "우익수", P: "투수", C: "포수" };
+// ── 75차(v0.72): 투수 보직(선발 SP · 중간 계투 RP · 마무리 CP) — 슬롯(career)별 독립 저장 · 옛 세이브는 SP 호환 ──
+const CAREER_PROLES = ["SP", "RP", "CP"];
+const CAREER_PROLE_LABEL = { SP: "SP 선발", RP: "RP 계투", CP: "CP 마무리" };
+const CAREER_PROLE_DESC = { SP: "1·3~7회 핵심 타자 4~6명만 직접 투구 · 나머지 빠른 스킵", RP: "6~8회 접전·홀드 위기 핵심 타자 2~4명만 직접 투구", CP: "9회 등판 · 남은 아웃카운트/이닝 끝까지 전부 직접 투구" };
+function careerPRole(c) { return (c && c.pRole === "RP") ? "RP" : ((c && c.pRole === "CP") ? "CP" : "SP"); }
+function careerSetPRole(role) {
+  const c = (typeof career !== "undefined" && career) ? career : ((typeof S !== "undefined" && S.career) ? S.career : null);
+  if (!c || c.pos !== "P") return null;
+  const r = (CAREER_PROLES.indexOf(role) >= 0) ? role : "SP";
+  c.pRole = r;
+  if (typeof S !== "undefined" && S.career && S.career !== c) S.career.pRole = r;
+  if (typeof saveCareer === "function") saveCareer();
+  return r;
+}
 const CAREER_LEAGUES = {
   // 15차: 리그별 상대 수준 격차 강화 — pitch(구속) · brk(변화구/제구) · contact(상대 타자 컨택) · power(상대 타자 파워) · field(수비) · run(주력)
   hs:  { key: "hs",  name: "고교야구", short: "고교", next: "kbo", games: 3, pitch: 0.91, brk: 0.82, mov: 0.50, contact: 0.85, power: 0.85, field: 0.86, run: 0.86, velMax: 1.007, goal: "KBO 드래프트", promo: "KBO 드래프트 지명", fail: "KBO 드래프트 미지명", stay: "고교야구 잔류" },   // 67차: pitch 0.84 → 0.91(고교 신인 vel 56 ×0.98 포심 135km/h) · velMax 1.007 = 유저 투수 최종 구속 상한(포심 152km/h) — careerStatMul("vel") 최대 1.195 여도 현실 상한. 40차: mov = 고교 투수 변화구 무브먼트 스텟(ax/ay) 0.50(제구 배율 brk 0.82 유지)
@@ -86,15 +100,16 @@ let careerResult = null;  // 마지막 커리어 경기 심사 결과
 let titlePanel = null;    // 열린 타이틀 패널 키
 let titleT = 0;           // 타이틀 카메라 회전 시간
 let setupPos = "SS";
+let setupPRole = "SP";   // 75차: 새 투수 커리어 생성 시 고르는 보직(SP 선발 · RP 중간 계투 · CP 마무리)
 let setupClub = CAREER_DEFAULT_CLUB.hs;   // 5차: 고교 신입 소속 학교
 
 // 7차: 타격 기록(ab·h·b2·b3·hr·rbi·bb·so) 추가 — 옛 세이브는 careerSanitize.fill이 0으로 자동 마이그레이션
-function zeroCareerStats() { return { games: 0, po: 0, a: 0, errors: 0, dp: 0, great: 0, stealsCaught: 0, ofAssist: 0, outs: 0, runs: 0, hits: 0, k: 0, wins: 0, ab: 0, h: 0, b2: 0, b3: 0, hr: 0, rbi: 0, bb: 0, so: 0 }; }
-function newCareer(name, pos, club) {
+function zeroCareerStats() { return { games: 0, po: 0, a: 0, errors: 0, dp: 0, great: 0, stealsCaught: 0, ofAssist: 0, outs: 0, runs: 0, hits: 0, k: 0, wins: 0, sv: 0, hld: 0, ab: 0, h: 0, b2: 0, b3: 0, hr: 0, rbi: 0, bb: 0, so: 0 }; }
+function newCareer(name, pos, club, pRole) {
   const p = (CAREER_POS.indexOf(pos) >= 0 ? pos : "SS");
   const cb = careerClub(club);
   const cid = (cb && cb.league === "hs") ? club : careerDefaultClub("hs");
-  return { v: 2, active: true, name: name || "박선우", pos: p, league: "hs", club: cid, year: 1, ageBase: 16,
+  return { v: 2, active: true, name: name || "박선우", pos: p, pRole: (p === "P") ? ((pRole === "RP" || pRole === "CP") ? pRole : "SP") : null, league: "hs", club: cid, year: 1, ageBase: 16,
     stats: defaultCareerStats(p), history: [], lastGrade: null, lastScore: null, lastYear: null, pending: null,
     games: 0, kboSeasons: 0, season: zeroCareerStats(), total: zeroCareerStats(), badges: [], goals: {}, promos: 0, fails: 0,
     salary: 0, training: null, contract: null, military: { status: "none", seasonsLeft: 0, defer: false, warn: false, forced: false, agTries: 0, agLastYear: 0, log: [] },
@@ -114,6 +129,8 @@ function newCareer(name, pos, club) {
 function careerSanitize(c) {
   if (!c || typeof c !== "object" || !c.active || !CAREER_LEAGUES[c.league]) return null;
   if (CAREER_POS.indexOf(c.pos) < 0) c.pos = "SS";
+  // 75차: 투수 보직 마이그레이션 — 옛 투수 세이브(pRole 없음)는 선발(SP)로 호환, 야수는 null
+  c.pRole = (c.pos === "P") ? ((c.pRole === "RP" || c.pRole === "CP") ? c.pRole : "SP") : null;
   c.name = String(c.name == null ? "박선우" : c.name).replace(/[<>"&]/g, "").trim().slice(0, 8) || "박선우";
   // 33차: 시그니처 폼 선택 마이그레이션 — 옛 세이브는 기본 폼(default = 마크 3 · 704b38e 0.000)
   if (typeof SIG_BATTER_FORMS === "undefined" || !SIG_BATTER_FORMS[c.batForm]) c.batForm = "default";
@@ -442,11 +459,11 @@ function careerSelectSlot(id) {
   return { ok: true, id: sid, empty: false };
 }
 // 지정 슬롯에 새 커리어를 생성해 저장·활성화 (기존 내용은 교체 — UI 는 빈 슬롯에서만 호출)
-function careerCreateInSlot(id, name, pos, club) {
+function careerCreateInSlot(id, name, pos, club, pRole) {
   const sid = careerSlotValidId(id);
   if (!sid) return null;
   if (career && careerSlotValidId(careerActiveSlot)) saveCareer();
-  const c = newCareer(name, pos, club);
+  const c = newCareer(name, pos, club, pRole);
   c.slotId = sid; c.updatedAt = Date.now();
   careerActiveSlot = sid; career = c;
   saveCareer();
@@ -935,11 +952,21 @@ function careerApplyGame(result) {
   const gameNo = c.games || 0;   // 6차: 이번 시즌 몇 번째 경기인지(0-기반) — 순위표/일정 기록용
   const gs = zeroCareerStats(); gs.games = 1;
   if (isP) {
-    const topInn = (S.lineScore && S.lineScore.away && S.lineScore.away.length) || 0;
-    gs.outs = Math.max(0, Math.min(27, topInn * 3));
-    gs.runs = Math.max(0, S.runs.away || 0); gs.hits = Math.max(0, S.hits.away || 0);
-    gs.k = Math.max(0, (S.st && S.st.kPitch) || 0);
-    gs.wins = (result === "win" || result === "walkoff") ? 1 : 0;
+    if (S.hlPitch && S.hlPitch.on) {
+      // 75차: 투수 하이라이트 — 내가 직접 던진 타자 + 스킵 중 내가 마운드에 있던 이닝의 기록만 집계(이닝·실점·피안타·탈삼진·세이브·홀드)
+      const _hp = S.hlPitch, _ps = _hp.stats || {};
+      gs.outs = Math.max(0, _ps.outs || 0);
+      gs.runs = Math.max(0, _ps.runs || 0); gs.hits = Math.max(0, _ps.hits || 0);
+      gs.k = Math.max(0, _ps.k || 0);
+      gs.wins = (_hp.role === "SP") ? ((result === "win" || result === "walkoff") ? 1 : 0) : Math.max(0, _ps.wins || 0);
+      gs.sv = Math.max(0, _ps.saves || 0); gs.hld = Math.max(0, _ps.holds || 0);
+    } else {
+      const topInn = (S.lineScore && S.lineScore.away && S.lineScore.away.length) || 0;
+      gs.outs = Math.max(0, Math.min(27, topInn * 3));
+      gs.runs = Math.max(0, S.runs.away || 0); gs.hits = Math.max(0, S.hits.away || 0);
+      gs.k = Math.max(0, (S.st && S.st.kPitch) || 0);
+      gs.wins = (result === "win" || result === "walkoff") ? 1 : 0;
+    }
   } else {
     const st = S.rttsStats || {};
     gs.po = st.po || 0; gs.a = st.a || 0; gs.errors = st.errors || 0; gs.dp = st.dp || 0; gs.great = st.great || 0; gs.stealsCaught = st.stealsCaught || 0; gs.ofAssist = st.ofAssist || 0;
@@ -953,6 +980,12 @@ function careerApplyGame(result) {
   careerAddStats(c.season, gs); careerAddStats(c.total, gs);
   if (typeof careerRecordSeasonResult === "function") careerRecordSeasonResult(c, result, gameNo);   // 6차: 순위표·일정·연승연패 갱신
   const out = { from: c.league, pos: c.pos, name: c.name, club: c.club, isP: isP, gs: gs, result: result, verdict: "pending", goalsNew: [], seasonEnd: false, chosen: null, trainPts: trainEarn };
+  if (isP && S.hlPitch && S.hlPitch.on) {   // 75차: 투수 하이라이트 경기 요약(보직·등판 이닝·직접 투구 타자·세이브/홀드)
+    const _hp = S.hlPitch, _ps = _hp.stats || {};
+    out.hlPitch = { role: _hp.role, roleLabel: (typeof CAREER_PROLE_LABEL !== "undefined" ? CAREER_PROLE_LABEL[_hp.role] : _hp.role), plan: _hp.plan, done: _hp.done,
+      entryInn: _hp.entryInn || 0, endInn: _hp.endInn || 0, batters: _ps.batters || 0, outs: _ps.outs || 0, k: _ps.k || 0, bb: _ps.bb || 0,
+      hits: _ps.hits || 0, runs: _ps.runs || 0, pitches: _ps.pitches || 0, saves: _ps.saves || 0, holds: _ps.holds || 0 };
+  }
   if (!isP && S.hl && S.hl.bat) {   // 7차: 경기 결과 카드용 내 타격 성적 + 하이라이트 요약
     out.bat = { pa: S.hl.bat.pa || 0, ab: gs.ab, h: gs.h, b2: gs.b2, b3: gs.b3, hr: gs.hr, rbi: gs.rbi, bb: gs.bb, so: gs.so };
     out.hl = { innings: S.hl.innings, batPlan: S.hl.batPlan, batDone: S.hl.batDone, fieldPlan: S.hl.fieldPlan, fieldDone: S.hl.fieldDone };
@@ -1179,11 +1212,20 @@ function careerApplyPostseasonGame(result) {
   const ps = c.postseason, s = ps.series, isP = c.pos === "P";
   const gs = zeroCareerStats(); gs.games = 1;
   if (isP) {
-    const topInn = (S.lineScore && S.lineScore.away && S.lineScore.away.length) || 0;
-    gs.outs = Math.max(0, Math.min(27, topInn * 3));
-    gs.runs = Math.max(0, S.runs.away || 0); gs.hits = Math.max(0, S.hits.away || 0);
-    gs.k = Math.max(0, (S.st && S.st.kPitch) || 0);
-    gs.wins = (result === "win" || result === "walkoff") ? 1 : 0;
+    if (S.hlPitch && S.hlPitch.on) {
+      const _hp = S.hlPitch, _ps = _hp.stats || {};
+      gs.outs = Math.max(0, _ps.outs || 0);
+      gs.runs = Math.max(0, _ps.runs || 0); gs.hits = Math.max(0, _ps.hits || 0);
+      gs.k = Math.max(0, _ps.k || 0);
+      gs.wins = (_hp.role === "SP") ? ((result === "win" || result === "walkoff") ? 1 : 0) : Math.max(0, _ps.wins || 0);
+      gs.sv = Math.max(0, _ps.saves || 0); gs.hld = Math.max(0, _ps.holds || 0);
+    } else {
+      const topInn = (S.lineScore && S.lineScore.away && S.lineScore.away.length) || 0;
+      gs.outs = Math.max(0, Math.min(27, topInn * 3));
+      gs.runs = Math.max(0, S.runs.away || 0); gs.hits = Math.max(0, S.hits.away || 0);
+      gs.k = Math.max(0, (S.st && S.st.kPitch) || 0);
+      gs.wins = (result === "win" || result === "walkoff") ? 1 : 0;
+    }
   } else {
     const st = S.rttsStats || {};
     gs.po = st.po || 0; gs.a = st.a || 0; gs.errors = st.errors || 0; gs.dp = st.dp || 0; gs.great = st.great || 0; gs.stealsCaught = st.stealsCaught || 0; gs.ofAssist = st.ofAssist || 0;
@@ -1478,7 +1520,7 @@ function showCareerResult() {
   if ($cr("cr-game-cap")) $cr("cr-game-cap").textContent = o.isP ? "이번 경기 투구" : (hbR ? "이번 경기 수비 · 타격" : "이번 경기 수비");
   const gsR = o.gs || zeroCareerStats();   // 6차: 저장된 대기 결과에 경기 기록이 없어도 안전하게
   const items = o.isP
-    ? [["이닝", careerIp(gsR)], ["실점", gsR.runs], ["피안타", gsR.hits], ["탈삼진", gsR.k], ["승리", gsR.wins ? "승" : "—"]]
+    ? [["이닝", careerIp(gsR)], ["실점", gsR.runs], ["피안타", gsR.hits], ["탈삼진", gsR.k], ["승리", gsR.wins ? "승" : "—"]].concat(gsR.sv ? [["세이브", "✔"]] : []).concat(gsR.hld ? [["홀드", "✔"]] : [])
     : [["처리", gsR.po + "/" + gsR.a], ["실책", gsR.errors], ["병살", gsR.dp], ["호수비", gsR.great], ["도루저지", gsR.stealsCaught], ["보살", gsR.ofAssist]];
   const gg = $cr("cr-game-grid");
   gg.style.gridTemplateColumns = "repeat(" + items.length + ", minmax(0, 1fr))";
@@ -1596,7 +1638,7 @@ function showPostseasonResultCard(o) {
   if ($cr("cr-game-cap")) $cr("cr-game-cap").textContent = o.isP ? "이번 경기 투구" : (hbR ? "이번 경기 수비 · 타격" : "이번 경기 수비");
   const gsR = o.gs || zeroCareerStats();
   const items = o.isP
-    ? [["이닝", careerIp(gsR)], ["실점", gsR.runs], ["피안타", gsR.hits], ["탈삼진", gsR.k], ["승리", gsR.wins ? "승" : "—"]]
+    ? [["이닝", careerIp(gsR)], ["실점", gsR.runs], ["피안타", gsR.hits], ["탈삼진", gsR.k], ["승리", gsR.wins ? "승" : "—"]].concat(gsR.sv ? [["세이브", "✔"]] : []).concat(gsR.hld ? [["홀드", "✔"]] : [])
     : [["처리", gsR.po + "/" + gsR.a], ["실책", gsR.errors], ["병살", gsR.dp], ["호수비", gsR.great], ["도루저지", gsR.stealsCaught], ["보살", gsR.ofAssist]];
   const gg = $cr("cr-game-grid");
   gg.style.gridTemplateColumns = "repeat(" + items.length + ", minmax(0, 1fr))";
@@ -1691,7 +1733,9 @@ const CAREER_XP_EVENTS = {
   pitch_sign: [["ctl", 5]],                // 22차: 포수 사인 일치 + 코스 완벽 → 제구↑
   pitch_course: [["ctl", 3]],              // 22차: 포수 미트에 코스 완벽 → 제구↑
   pitch_walk: [["ctl", -7]],               // 볼넷 → 제구 소폭↓
-  pitch_homerun: [["ctl", -8]]             // 피홈런 → 제구 소폭↓
+  pitch_homerun: [["ctl", -8]],            // 피홈런 → 제구 소폭↓
+  pitch_save: [["ctl", 9], ["sta", 5]],    // 75차: 세이브 → 제구·체력↑
+  pitch_hold: [["ctl", 6], ["sta", 4]]     // 75차: 홀드 → 제구·체력↑
 };
 let careerXpLog = [];
 function careerXpGauge(c, key) { return clamp(Math.floor(Number(c && c.xp && c.xp[key]) || 0), 0, 99); }
@@ -1764,6 +1808,6 @@ function careerSeasonSummary(c) {
     ab: ab, h: h, hr: s.hr || 0, rbi: s.rbi || 0, bb: bb, so: s.so || 0,
     avg: avg, ops: obp + slg, avgText: ab > 0 ? fmt3(avg) : ".000", opsText: ab > 0 ? fmt3(obp + slg) : ".000",
     g: s.games || 0, outs: outs, ip: ip, ipText: (Math.floor(ip) + "." + (outs % 3)) + "이닝", era: era, eraText: outs > 0 ? fmt2(era) : "—",
-    w: s.wins || 0, l: s.losses || 0, k: s.k || 0, runs: s.runs || 0, hits: s.hits || 0
+    w: s.wins || 0, l: s.losses || 0, k: s.k || 0, runs: s.runs || 0, hits: s.hits || 0, sv: s.sv || 0, hld: s.hld || 0
   };
 }

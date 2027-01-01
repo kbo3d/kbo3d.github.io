@@ -128,6 +128,13 @@ function startCareerGame() {
   if (career.league === "mlb" && career.games === 0) {
     after(S.hl ? 2.5 : 0.65, () => { if (S.careerOn && S.phase !== "over") showBanner("MLB 데뷔!", "도전 목표 · MLB 올스타 / 골드글러브", 2100); });
   }
+  if (S.hlPitch && S.hlPitch.on) {
+    // 75차: 투수 하이라이트 안내 — 보직별 핵심 타자만 직접 투구, 나머지는 빠른 스킵
+    const hp = S.hlPitch;
+    const rl = (typeof CAREER_PROLE_LABEL !== "undefined") ? CAREER_PROLE_LABEL[hp.role] : hp.role;
+    const sub = hp.role === "CP" ? ("9회 등판 · 남은 아웃카운트/이닝 끝까지 전부 직접 투구") : (hp.role === "RP" ? ("6~8회 접전·위기 핵심 타자 " + hp.plan + "명만 직접 투구 · 나머지 빠른 스킵") : ("1·3~7회 핵심 타자 " + hp.plan + "명만 직접 투구 · 나머지 빠른 스킵"));
+    after(0.45, () => { if (S.careerOn && S.hlPitch && S.hlPitch.on && S.phase !== "over") showBanner("⭐ 투수 하이라이트 · " + rl, sub, 2100); });
+  }
 }
 function startQuickGame(mode) {
   if (!titleActive) return;
@@ -146,6 +153,19 @@ function startQuickGame(mode) {
 function syncSetupPosUI() {
   if (typeof document === "undefined" || !document.querySelectorAll) return;
   document.querySelectorAll("#setup-pos-grid .pos-pick").forEach((b) => { if (b && b.classList) b.classList.toggle("active", !!(b.dataset && b.dataset.pos === setupPos)); });
+  // 75차: 포지션이 투수(P)일 때만 보직 선택(SP/RP/CP)을 보여 준다
+  const pr = document.getElementById("setup-prole");
+  if (pr && pr.classList) pr.classList.toggle("hidden", setupPos !== "P");
+  if (setupPos === "P") syncSetupPRoleUI();
+}
+function syncSetupPRoleUI() {
+  if (typeof document === "undefined" || !document.querySelectorAll) return;
+  document.querySelectorAll("#setup-prole-grid .prole-pick").forEach((b) => {
+    if (b && b.classList) b.classList.toggle("active", !!(b.dataset && b.dataset.prole === setupPRole));
+    if (b && b.setAttribute) b.setAttribute("aria-pressed", (b.dataset && b.dataset.prole === setupPRole) ? "true" : "false");
+  });
+  const note = document.getElementById("setup-prole-note");
+  if (note && typeof CAREER_PROLE_DESC !== "undefined") note.textContent = CAREER_PROLE_DESC[setupPRole] || "";
 }
 function syncSettingsUI() {
   if (typeof document === "undefined" || !document.querySelectorAll) return;
@@ -306,6 +326,7 @@ function openTitlePanel(kind) {
   if (kind === "setup") {
     const baseC = (careerNewSlotTarget == null) ? career : null;   // 42차: 빈 슬롯 새 커리어는 기본값으로 시작
     setupPos = (baseC && CAREER_POS.indexOf(baseC.pos) >= 0) ? baseC.pos : (setupPos || "SS");
+    setupPRole = (baseC && baseC.pos === "P" && typeof careerPRole === "function") ? careerPRole(baseC) : setupPRole || "SP";
     const inp = document.getElementById("setup-name"); if (inp) inp.value = (baseC && baseC.name) || "박선우";
     fillSetupClubs();
     setupClub = (baseC && baseC.league === "hs" && careerClub(baseC.club)) ? baseC.club : (setupClub || CAREER_DEFAULT_CLUB.hs);
@@ -468,6 +489,8 @@ function initTitleUI() {
   const pnModal = document.getElementById("patch-notes-modal");
   if (pnModal) pnModal.addEventListener("click", (e) => { if (e && e.target === pnModal) { playSound("ui"); closePatchNotes(); } });
   document.querySelectorAll("#setup-pos-grid .pos-pick").forEach((b) => b.addEventListener("click", (e) => { if (e && e.preventDefault) e.preventDefault(); setupPos = b.dataset.pos; syncSetupPosUI(); playSound("tick"); }));
+  // 75차: 투수 보직 선택 칩(SP 선발 / RP 계투 / CP 마무리)
+  document.querySelectorAll("#setup-prole-grid .prole-pick").forEach((b) => b.addEventListener("click", (e) => { if (e && e.preventDefault) e.preventDefault(); setupPRole = b.dataset.prole; syncSetupPRoleUI(); playSound("tick"); }));
   on("setup-club", () => { const selC = document.getElementById("setup-club"); if (selC && selC.value) setupClub = selC.value; });
   const selC0 = document.getElementById("setup-club"); if (selC0) selC0.addEventListener("change", () => { if (selC0.value) setupClub = selC0.value; });
   on("setup-start-btn", () => {
@@ -482,7 +505,7 @@ function initTitleUI() {
     const nm = (inp && inp.value ? inp.value : "").replace(/[<>"&]/g, "").trim().slice(0, 8) || "박선우";
     const selC = document.getElementById("setup-club");
     const sc = selC && selC.value ? selC.value : setupClub;
-    careerCreateInSlot(target, nm, setupPos, sc);
+    careerCreateInSlot(target, nm, setupPos, sc, setupPos === "P" ? setupPRole : null);
     playSound("nice");
     closeTitlePanel();
     openCareerHub("home");   // 6차: 새 커리어도 바로 경기가 아니라 커리어 허브로 입장

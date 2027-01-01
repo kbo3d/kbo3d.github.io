@@ -68,7 +68,7 @@ function rttsSimOnePA() {
   if (runs > 0) { S.runs[bt] += runs; S.runsThisInning[bt] += runs; }
   // 하이라이트 스킵 시뮬: 결과에 맞는 현실 투구수(볼넷 5~6구 · 삼진 4~5구 · 범타·안타 2~5구)를 합산하고,
   // 그 투구수만큼 실제 투구와 같은 "1구 = HL_STAM_PER_PITCH%" 공식으로 상대 투수(수비 하이라이트면 우리 팀 투수)의 투구수·체력을 함께 소모
-  const _hlSim = hlOn();
+  const _hlSim = hlOn() || hlPitchOn();
   const _simP = _hlSim
     ? (text === "볼넷" ? 5 + Math.floor(Math.random() * 2)
       : (text === "삼진 아웃" ? 4 + Math.floor(Math.random() * 2) : 2 + Math.floor(Math.random() * 4)))
@@ -78,7 +78,7 @@ function rttsSimOnePA() {
   // 54차: 스킵 시뮬 타석 뒤에도 체력이 바닥이면 불펜 교체(같은 타석 연속 시뮬 안에서도 적용 · 중계만 남기고 콜아웃은 생략)
   if (typeof maybeSubPitcher === "function") maybeSubPitcher(ft, { sim: true });
   commSay(runs > 0 ? `(시뮬레이션) ${bn} ${text}! ${runs}점 홈인 · ${TEAMS.home.kor} ${S.runs.home} : ${S.runs.away} ${TEAMS.away.kor}` : `(시뮬레이션) ${bn} ${text}`, tone);
-  return { text: text, runs: runs };
+  return { text: text, runs: runs, hit: hit, bb: text === "볼넷", hr: text === "홈런", k: text === "삼진 아웃" };
 }
 
 // ── 시뮬레이션 진행: 한 타석 반영 → 상태 표시 → (찬스면) beginAtBat 진입 / (아니면) 다음 타석도 시뮬레이션 ──
@@ -238,7 +238,25 @@ function hlCoverHide(force) {
   if (ui.hlCover) { ui.hlCover.classList.remove("show"); ui.hlCover.setAttribute("aria-hidden", "true"); }
 }
 function hlCoverUpdate(line) {
-  const hl = S.hl; if (!hl || typeof document === "undefined") return;
+  if (typeof document === "undefined") return;
+  const hp = S.hlPitch;
+  if (hp && hp.on && S.careerOn && S.career && !(S.hl && S.hl.on)) {
+    // 75차: 투수 하이라이트 스킵 오버레이 — 점수·이닝·직전 스킵 요약·투구 진행률(보직·직접 투구 수·탈삼진·실점)
+    if (line) { hlSkip.lines.push(line); if (hlSkip.lines.length > 3) hlSkip.lines.shift(); }
+    const set = (id, v) => { const el = document.getElementById(id); if (el && el.textContent !== v) el.textContent = v; };
+    set("hsc-home", TEAMS.home.name); set("hsc-away", TEAMS.away.name);
+    set("hsc-home-run", String(S.runs.home)); set("hsc-away-run", String(S.runs.away));
+    set("hsc-inn", `${S.inning}회${S.half === "bottom" ? "말 ▼" : "초 ▲"} · ${S.outs}사`);
+    const st = hp.stats || {};
+    set("hsc-prog", hp.role === "CP" ? ("CP 마무리 · " + hp.done + "명 · " + (st.outs || 0) + "아웃 · " + (st.k || 0) + "K") : (hlpRoleLabel(hp.role) + " " + hp.done + "/" + hp.plan + " · " + (st.k || 0) + "K · " + (st.runs || 0) + "실점"));
+    const logEl = document.getElementById("hsc-log");
+    if (logEl) {
+      const html = hlSkip.lines.length ? hlSkip.lines.map((l) => `<div class="hsc-line">${commEsc(l)}</div>`).join("") : '<div class="hsc-line dim">스킵 구간 진행 중…</div>';
+      if (logEl.innerHTML !== html) logEl.innerHTML = html;
+    }
+    return;
+  }
+  const hl = S.hl; if (!hl) return;
   if (line) { hlSkip.lines.push(line); if (hlSkip.lines.length > 3) hlSkip.lines.shift(); }
   const set = (id, v) => { const el = document.getElementById(id); if (el && el.textContent !== v) el.textContent = v; };
   set("hsc-home", TEAMS.home.name); set("hsc-away", TEAMS.away.name);
@@ -331,6 +349,29 @@ function hlBatLineText(b) {
 function hlBadgeUpdate() {
   if (typeof document === "undefined") return;
   const el = document.getElementById("hl-badge"); if (!el) return;
+  if (S.careerOn && S.career && S.hlPitch && S.hlPitch.on) {
+    // 75차: 투수 하이라이트 배지 — 현재 보직(SP 선발 · RP 계투 · CP 마무리) + 직접 투구 진행률/성적
+    if (el.classList.contains("hidden")) el.classList.remove("hidden");
+    const hp = S.hlPitch; const st = hp.stats || {};
+    const rl = hlpRoleLabel(hp.role);
+    const kindEl = document.getElementById("hl-kind"), cntEl = document.getElementById("hl-count"), lineEl = document.getElementById("hl-line");
+    let cls = "hl-badge", kind = "", cnt = "", line = "";
+    const ph = S.phase;
+    if (ph === "rttsSim" || ph === "break") {
+      cls += " sim"; kind = "⏩ 하이라이트 스킵";
+      cnt = rl + " " + (hp.role === "CP" ? (hp.done + "명") : (hp.done + "/" + hp.plan));
+      line = "투구 " + (st.pitches || 0) + "구 · " + (st.k || 0) + "K · " + (st.runs || 0) + "실점";
+    } else {
+      cls += " pitch"; kind = "하이라이트 · " + rl;
+      cnt = hp.role === "CP" ? ("(" + S.inning + "회 · " + (st.outs || 0) + "아웃)") : ("(" + hp.done + "/" + hp.plan + ")");
+      line = "투구 " + (st.pitches || 0) + "구 · " + (st.k || 0) + "K · " + (st.runs || 0) + "실점" + (st.holds ? " · 홀드" : "") + (st.saves ? " · 세이브" : "");
+    }
+    if (el.className !== cls) el.className = cls;
+    if (kindEl && kindEl.textContent !== kind) kindEl.textContent = kind;
+    if (cntEl && cntEl.textContent !== cnt) cntEl.textContent = cnt;
+    if (lineEl && lineEl.textContent !== line) lineEl.textContent = line;
+    return;
+  }
   const hl = S.hl;
   if (!(S.careerOn && S.career && hl && hl.on)) { if (!el.classList.contains("hidden")) el.classList.add("hidden"); return; }
   if (el.classList.contains("hidden")) el.classList.remove("hidden");
@@ -577,6 +618,334 @@ function hlFinishHalf() {
       if (S.careerOn && S.hl) showCallout(`${S.inning}회초 수비`, TEAMS.away.name + " 타격", "#ffd166", 700);
     });
   }
+}
+
+// ═════════════════════════════════════════════════════════════
+// 75차: 커리어 투수 하이라이트 (선발 SP / 중간 계투 RP / 마무리 CP)
+//   · 사용자: "투수 플레이 할때 이닝 끝나도 그냥 계속 다음 회로 계속 가네? 투수 플레이도 하이라이트 처럼 바꿔줘"
+//     "그리고 그 중간 투수랑 마무리 투수도 추가해주고 ㅇ기 핵심 타자에 던지고 뭐 마무리 투수면 나머지 얼마 안되니까 다 던지게 하고"
+//   · S.hlPitch 는 커리어 투수(S.career.pos === "P") 경기에서만 생성한다 — 기존 야수 S.hl · '바로 한 판' 투수 모드는 0-diff(손대지 않음).
+//   · SP: 1회 첫 타자 + 3~7회 주자/득점권/접전 위기 핵심 타자 4~6명만 직접 투구 → 나머지는 오버레이 스킵 + 불펜 시뮬 → 경기 결산
+//   · RP: 1~5회 스킵 → 6~8회 접전/홀드 위기 핵심 타자 2~4명만 직접 투구 → 나머지 스킵 → 경기 결산
+//   · CP: 1~8회 스킵(8회말까지 접전 범위로 자연스럽게 유지) → 9회초 등판, 남은 아웃카운트/이닝 끝까지 전부 직접 투구
+// ═════════════════════════════════════════════════════════════
+const HLP_SP_PLAN_MIN = 4, HLP_SP_PLAN_MAX = 6;
+const HLP_RP_PLAN_MIN = 2, HLP_RP_PLAN_MAX = 4;
+const HLP_SP_LAST_INN = 7, HLP_RP_FIRST_INN = 6, HLP_RP_LAST_INN = 8, HLP_CP_INN = 9;
+
+function hlPitchOn() { return !!(S.careerOn && S.career && S.hlPitch && S.hlPitch.on); }
+function hlpRoleOf(c) {
+  if (typeof careerPRole === "function") return careerPRole(c);
+  return (c && c.pRole === "RP") ? "RP" : ((c && c.pRole === "CP") ? "CP" : "SP");
+}
+function hlpRoleLabel(role) { return role === "RP" ? "RP 계투" : (role === "CP" ? "CP 마무리" : "SP 선발"); }
+function hlpNewState() {
+  const role = hlpRoleOf(S.career);
+  let plan = 0;
+  if (role === "SP") plan = HLP_SP_PLAN_MIN + Math.floor(Math.random() * (HLP_SP_PLAN_MAX - HLP_SP_PLAN_MIN + 1));
+  else if (role === "RP") plan = HLP_RP_PLAN_MIN + Math.floor(Math.random() * (HLP_RP_PLAN_MAX - HLP_RP_PLAN_MIN + 1));
+  return {
+    on: true, role: role, innings: HL_INNINGS, extraCap: HL_EXTRA_CAP, plan: plan,
+    done: 0, direct: false, entered: false, finished: false, finalized: false, holdAwarded: false, lostLead: false,
+    entryInn: 0, endInn: 0, leadAtEntry: 0, curInn: 0, snap: null, forceInn: 0,
+    stats: { batters: 0, outs: 0, k: 0, bb: 0, hits: 0, hr: 0, runs: 0, er: 0, pitches: 0, saves: 0, holds: 0, wins: 0 },
+    directLog: [], simLog: []
+  };
+}
+// 지금 내가 마운드에 있는가 — 스킵 구간에도 이 동안의 타석만 내 투구 기록으로 집계한다
+function hlpUserOnMound() {
+  const hp = S.hlPitch; if (!hp) return false;
+  if (hp.role === "CP") return !!hp.entered;
+  return !!(hp.entered && !hp.finished);
+}
+// 핵심 타자 판정 — 주자/득점권/접전/중심 타선/후반 승부처
+function hlpIsKeyBatter() {
+  const hp = S.hlPitch; if (!hp) return false;
+  const inn = S.inning;
+  const b0 = !!S.bases[0], b1 = !!S.bases[1], b2 = !!S.bases[2];
+  const on = b0 || b1 || b2, risp = b1 || b2;
+  const diff = Math.abs((S.runs.home || 0) - (S.runs.away || 0));
+  const slot = (((S.orderIdx.away || 0) % 9) + 9) % 9;
+  const heart = slot >= 2 && slot <= 4;   // 3·4·5번 타자
+  if (hp.role === "SP") {
+    if (hp.done === 0 && inn === 1) return true;                                   // 1회 선발 첫 타자
+    if (inn === 2) return risp && diff <= 2;                                       // 2회는 득점권 위기만
+    if (inn >= 3 && inn <= 6) return (risp && diff <= 3) || (on && diff <= 2) || (inn >= 5 && diff <= 1) || (heart && on && diff <= 3);
+    if (inn === 7) return risp && diff <= 2;                                       // 7회 승부처
+    return false;
+  }
+  if (hp.role === "RP") {
+    if (hp.done === 0) return true;                                                // 등판 첫 타자
+    if (inn >= HLP_RP_FIRST_INN && inn <= HLP_RP_LAST_INN) return risp || (on && diff <= 2) || diff <= 1 || (heart && on);
+    return false;
+  }
+  return true;   // CP: 등판 후 모든 타자 직접 투구
+}
+// 지금 이 타자를 직접 투구해야 하는가(아니면 스킵 시뮬)
+function hlpShouldDirectNow() {
+  const hp = S.hlPitch; if (!hp || !hp.on) return false;
+  if (S.phase === "over" || S.gameOver) return false;
+  if (S.half !== "top") return false;
+  if (hp.role === "CP") {
+    if (hp.entered) return true;
+    return S.inning >= hp.innings;   // 기본 9회초 마무리 등판
+  }
+  if (hp.finished) return false;
+  if (!hp.entered) {
+    if (hp.role === "RP") {
+      if (S.inning < HLP_RP_FIRST_INN || S.inning > HLP_RP_LAST_INN) return false;
+      if (S.inning >= HLP_RP_LAST_INN) { hp.forceInn = S.inning; return true; }   // 8회까지 안 나왔으면 8회 등판 기회(그 이닝은 목표 인원까지 연속 직접 투구)
+      return Math.abs((S.runs.home || 0) - (S.runs.away || 0)) <= 3;
+    }
+    return (S.inning === 1 && hp.done === 0 && S.outs === 0);
+  }
+  const lastInn = (hp.role === "SP") ? HLP_SP_LAST_INN : HLP_RP_LAST_INN;
+  if (S.inning > lastInn) return false;
+  if (hp.done >= hp.plan) return false;
+  if (hlpIsKeyBatter()) return true;
+  // 남은 이닝이 부족하면 이번 이닝 첫 타자를 반드시 핵심으로 열고, 그 이닝 동안은 목표 인원까지 연속으로 직접 투구한다(목표 타자 수 보장)
+  const leftInn = Math.max(1, lastInn - S.inning + 1);
+  const firstOfHalf = (S.outs === 0 && !S.bases[0] && !S.bases[1] && !S.bases[2]);
+  if ((hp.plan - hp.done) >= leftInn && (firstOfHalf || hp.forceInn === S.inning)) { hp.forceInn = S.inning; return true; }
+  return false;
+}
+// 직접 투구 시작 — 등판 기록·스냅샷
+function hlpBeginDirect() {
+  const hp = S.hlPitch; if (!hp) return;
+  hp.direct = true; hp.curInn = S.inning;
+  if (!hp.entered) {
+    hp.entered = true; hp.entryInn = S.inning; hp.leadAtEntry = (S.runs.home || 0) - (S.runs.away || 0);
+    if (hp.role === "RP" && S.inning >= HLP_RP_LAST_INN && hp.plan > 3) hp.plan = 3;   // 8회 늦은 등판은 한 이닝 최대 3타자까지
+    if (hp.role === "RP" && S.inning >= HLP_RP_LAST_INN && hp.plan < HLP_RP_PLAN_MIN) hp.plan = HLP_RP_PLAN_MIN;
+    S.staminaByTeam.home = 100;   // 등판 투수는 만충 체력
+    S.pitchCount.home = 0;
+    if (hp.role !== "SP") {
+      const p = pitcherOf("home");
+      const ttl = hp.role === "CP" ? "마무리 등판!" : "중간 계투 등판!";
+      const sub = (p ? ("#" + p.num + " " + p.name) : "") + " · " + S.inning + "회초";
+      if (typeof showCallout === "function") showCallout(ttl, sub, hp.role === "CP" ? "#ffd166" : "#7dd3fc", 820);
+    }
+  }
+  const bat = currentBatter() || {};
+  hp.snap = { k: (S.st && S.st.kPitch) || 0, bb: (S.st && S.st.bbPitch) || 0, hr: (S.st && S.st.hr) || 0,
+    hits: S.hits.away || 0, runs: S.runs.away || 0, outs: S.outs || 0, pc: S.pitchCount.home || 0,
+    batter: bat.name || "", num: bat.num || 0, inn: S.inning };
+  hlBadgeUpdate();
+}
+// 직접 투구한 타석이 끝나면(afterPlay) 그 타석의 삼진·볼넷·피안타·실점·아웃·투구수를 내 기록에 합산
+function hlpRecordDirect() {
+  const hp = S.hlPitch; if (!hp || !hp.direct) return;
+  hp.direct = false;
+  const sn = hp.snap || {}; const st = hp.stats;
+  const k1 = Math.max(0, ((S.st && S.st.kPitch) || 0) - (sn.k || 0));
+  const bb1 = Math.max(0, ((S.st && S.st.bbPitch) || 0) - (sn.bb || 0));
+  const hr1 = Math.max(0, ((S.st && S.st.hr) || 0) - (sn.hr || 0));
+  const h1 = Math.max(0, (S.hits.away || 0) - (sn.hits || 0));
+  const r1 = Math.max(0, (S.runs.away || 0) - (sn.runs || 0));
+  const o1 = Math.max(0, Math.min(3, S.outs || 0) - (sn.outs || 0));
+  const p1 = Math.max(0, (S.pitchCount.home || 0) - (sn.pc || 0));
+  st.batters++; st.outs += o1; st.k += k1; st.bb += bb1; st.hr += hr1; st.hits += h1; st.runs += r1; st.er += r1; st.pitches += p1;
+  hp.done++;
+  if (hp.directLog && hp.directLog.length < 60) hp.directLog.push({ inn: sn.inn, num: sn.num, name: sn.batter, outs: o1, k: k1, bb: bb1, hits: h1, runs: r1, pitches: p1 });
+  if (hp.role !== "CP" && hp.done >= hp.plan) hlpEndOuting();
+  hlBadgeUpdate();
+}
+// 내 투구 종료 — RP 홀드 판정(등판 시 1~3점 리드 → 교체 시 리드 유지 + 아웃 1개 이상)
+function hlpEndOuting() {
+  const hp = S.hlPitch; if (!hp || hp.finished) return;
+  hp.finished = true; hp.endInn = S.inning;
+  if (hp.role === "RP" && hp.entered && !hp.holdAwarded) {
+    const leadNow = (S.runs.home || 0) - (S.runs.away || 0);
+    const leadIn = hp.leadAtEntry || 0;
+    if (leadIn >= 1 && leadIn <= 3 && leadNow > 0 && (hp.stats.outs || 0) > 0) {
+      hp.stats.holds = 1; hp.holdAwarded = true;
+      if (typeof careerXpEvent === "function") careerXpEvent("pitch_hold");
+      if (typeof showCallout === "function") showCallout("홀드!", "위기 탈출 · 홀드 기록", "#7dd3fc", 800);
+    }
+  }
+  hlBadgeUpdate();
+}
+// 경기 종료 — CP 세이브(등판 시 1~3점 리드 · 리드 한 번도 내주지 않고 마감), 동점 등판 승리 시 승리 기록
+function hlpFinalize(result) {
+  const hp = S.hlPitch; if (!hp || hp.finalized) return;
+  hp.finalized = true;
+  const st = hp.stats; const win = (result === "win" || result === "walkoff");
+  if (hp.role === "CP" && hp.entered && win && !hp.lostLead) {
+    if (hp.leadAtEntry >= 1 && hp.leadAtEntry <= 3) {
+      st.saves = 1;
+      if (typeof careerXpEvent === "function") careerXpEvent("pitch_save");
+      if (typeof showCallout === "function") showCallout("세이브!", "마무리 등판 · 경기 마감", "#ffd166", 900);
+    } else if (hp.leadAtEntry <= 0) {
+      st.wins = 1;
+    }
+  }
+  hlBadgeUpdate();
+}
+// 스킵 시뮬 1타석 — rttsSimOnePA 결과를 그대로 쓰고, 내가 마운드에 있던 타석이면 투구 기록을 합산
+function hlpSimOnePA() {
+  const hp = S.hlPitch;
+  const bt = battingTeam();
+  const bat = currentBatter() || {};
+  const outs0 = S.outs;
+  const pc0 = S.pitchCount.home || 0;
+  const res = rttsSimOnePA();
+  if (hp && bt === "away" && hlpUserOnMound()) {
+    const st = hp.stats;
+    st.batters++;
+    const og = Math.max(0, Math.min(3, S.outs) - outs0);
+    st.outs += og;
+    st.pitches += Math.max(0, (S.pitchCount.home || 0) - pc0);   // 스킵으로 시뮬한 타석의 투구 수도 내 투구 수에 합산
+    st.runs += (res.runs || 0); st.er += (res.runs || 0);
+    if (res.hit) st.hits++;
+    if (res.hr) st.hr++;
+    if (res.bb) st.bb++;
+    if (res.k) { st.k++; if (S.st) S.st.kPitch++; }
+    if (hp.simLog && hp.simLog.length < 200) hp.simLog.push({ inn: S.inning, num: bat.num, name: bat.name, text: res.text, runs: res.runs || 0 });
+  }
+  return res;
+}
+// CP 등판 전(1~8회) — 점수가 벌어지면 3점 이내로 줄이고, 8회말까지 홈팀이 지고 있으면 동점으로 맞춘다(자연스러운 접전 복귀)
+function hlpCpTuneScore() {
+  const hp = S.hlPitch; if (!hp) return;
+  const inn = S.inning; if (inn >= hp.innings) return;
+  const diff = (S.runs.home || 0) - (S.runs.away || 0);
+  if (diff < 0 && S.half === "bottom" && inn === hp.innings - 1) {
+    const add = -diff;
+    S.runs.home += add; S.runsThisInning.home += add;
+    S.lineScore.home[inn - 1] = S.runsThisInning.home;
+  } else if (diff > 3) {
+    const cut = diff - 3;
+    S.runs.home -= cut; S.runsThisInning.home = Math.max(0, S.runsThisInning.home - cut);
+    S.lineScore.home[inn - 1] = S.runsThisInning.home;
+  } else if (diff < -3) {
+    const cut = -diff - 3;
+    S.runs.away -= cut; S.runsThisInning.away = Math.max(0, S.runsThisInning.away - cut);
+    S.lineScore.away[inn - 1] = S.runsThisInning.away;
+  }
+}
+function hlpOnTopHalfEnd() {
+  const hp = S.hlPitch; if (!hp) return;
+  if (hp.role === "SP") {
+    if (!hp.finished && hp.entered && S.inning >= HLP_SP_LAST_INN) hlpEndOuting();
+  } else if (hp.role === "RP") {
+    if (!hp.finished && hp.entered && S.inning >= HLP_RP_LAST_INN) hlpEndOuting();
+  } else if (hp.role === "CP" && hp.entered) {
+    if (hp.leadAtEntry > 0 && S.runs.home <= S.runs.away) hp.lostLead = true;
+  }
+}
+// 하프 이닝 종료 → 다음 하프(양 팀 공격 모두 하이라이트 흐름으로 진행) · 경기 종료 판정
+//   · 스킵 중에도 프레임이 흘러 오버레이의 점수·이닝이 눈에 보이도록 하프 전환은 짧은 대기(0.10초) 뒤에 잇는다
+function hlpAdvanceHalf(fromSim) {
+  const hp = S.hlPitch; if (!hp) return;
+  const bt = battingTeam();
+  S.lineScore[bt][S.inning - 1] = S.runsThisInning[bt];
+  if (hp.role === "CP" && !hp.entered) hlpCpTuneScore();
+  if (S.half === "top") hlpOnTopHalfEnd();
+  S.phase = "break";
+  setCameraView(false);
+  S.ball.visible = false; S.ball.trail = [];
+  rttsSimChip(false);
+  rttsShowCard(false);
+  const gen = S.gen;
+  if (S.half === "top") {
+    if (S.inning >= hp.innings && S.runs.home > S.runs.away) { finishGame("win"); return; }
+    S.half = "bottom";
+    commSay(`${S.inning}회말 ${TEAMS.home.kor} 공격 시작!`, "info", { half: "bottom", batter: "" });
+  } else {
+    if (S.inning >= hp.innings) {
+      if (S.runs.home > S.runs.away) { finishGame("walkoff"); return; }
+      if (S.runs.home < S.runs.away) { finishGame("loss"); return; }
+      if (S.inning >= hp.innings + (hp.extraCap || 0)) { finishGame("draw"); return; }
+    }
+    S.inning++;
+    S.half = "top";
+    commSay(`${S.inning}회초 ${TEAMS.away.kor} 공격 시작!`, "info", { half: "top", batter: "" });
+  }
+  S.outs = 0; S.bases = [false, false, false];   // 다음 하프 표시용(오버레이·HUD 에 직전 하프의 3아웃이 남지 않게)
+  updateHUD();
+  hlBadgeUpdate();
+  if (hlSkip.active) hlCoverUpdate(null);   // 스킵 중 다음 하프 시작 — 오버레이 이닝·점수 갱신
+  after(0.10, () => {
+    if (S.gen !== gen || S.gameOver) return;
+    if (S.phase !== "break") return;
+    beginHalf(false);
+  });
+}
+// 직접 투구 중 3아웃으로 하프 종료(finishHalf 훅)
+function hlpFinishHalf() {
+  const hp = S.hlPitch; if (!hp) return;
+  hlpAdvanceHalf(false);
+}
+function hlpFinishHalfInline(gen) {
+  if (S.gen !== gen) return;
+  hlpAdvanceHalf(true);
+}
+// 스킵 루프 — 비-하이라이트 타석(양 팀 공격 · 상대 이닝)을 오버레이와 함께 빠르게 시뮬하고, 다음 직접 투구 타자를 만나면 그때 오버레이를 거두고 투구로 들어간다
+function hlpSimStep() {
+  const hp = S.hlPitch; if (!hp) return;
+  const gen = S.gen;
+  for (let guard = 0; guard < 400; guard++) {
+    if (S.gen !== gen || S.phase === "over" || S.gameOver || !S.hlPitch) return;
+    if (S.half === "top" && hlpShouldDirectNow()) {
+      hlCoverNext(hp.role === "CP" ? "🔥 마무리 등판 준비 중…" : "⭐ 다음 핵심 타자로 이동 중…");
+      beginAtBat();   // hlpAtBatPlan 이 오버레이 최소 표시 시간을 지키며 직접 투구로 잇는다
+      return;
+    }
+    const bt = battingTeam();
+    const bat = currentBatter();
+    S.rttsChance = null; S.rttsChanceUsed = null;
+    const res = hlpSimOnePA();
+    const simLine = `${S.inning}회${S.half === "bottom" ? "말" : "초"} · #${bat.num} ${bat.name} ${res.text}${res.runs > 0 ? ` · ${res.runs}점` : ""}`;
+    S.orderIdx[bt] = (S.orderIdx[bt] + 1) % 9;
+    S.balls = 0; S.strikes = 0;
+    S.phase = "rttsSim";
+    S.play = null; S.mitt = null; S.ball.visible = false; S.ball.trail = [];
+    rttsResetCat();
+    syncRunnersFromBases();
+    rttsSimChip(false);
+    hlCoverShow();
+    updateHUD();
+    hlBadgeUpdate();
+    hlCoverUpdate(simLine);
+    if (S.outs >= 3) { hlpFinishHalfInline(gen); return; }
+  }
+  after(HL_SIM_DELAY, () => { if (S.gen !== gen || S.phase !== "rttsSim") return; beginAtBat(); });   // 안전장치
+}
+// beginAtBat 진입 — 직접 투구(return true) 아니면 스킵 시뮬로 대체(return false)
+function hlpAtBatPlan() {
+  const hp = S.hlPitch; if (!hp) return false;
+  if (S.phase === "over" || S.gameOver) return false;
+  if (S.half === "top" && hlpShouldDirectNow()) {
+    // 스킵 오버레이가 떠 있으면 최소 표시 시간(HL_SKIP_MIN_SHOW)만큼 다음 핵심 타자 안내를 보여 주고 투구로 넘어간다
+    if (hlSkip.active) {
+      const rem = Math.max(0, hlSkip.minUntil - S.t);
+      if (rem > 0.02) {
+        hlCoverNext(hp.role === "CP" ? "🔥 마무리 등판 준비 중…" : "⭐ 다음 핵심 타자로 이동 중…");
+        const gen = S.gen;
+        after(rem, () => {
+          if (S.gen !== gen) return;
+          if (S.phase === "over" || S.gameOver) return;
+          if (S.phase !== "rttsSim" && S.phase !== "break" && S.phase !== "dead") return;
+          beginAtBat();
+        });
+        return false;
+      }
+    }
+    hlpBeginDirect(); return true;
+  }
+  hlpSimStep();
+  return false;
+}
+function hlpSummaryText() {
+  const hp = S.hlPitch; if (!hp) return "";
+  const st = hp.stats || {};
+  const bits = [hlpRoleLabel(hp.role)];
+  if (hp.role === "CP") bits.push("9회 등판");
+  else bits.push("직접 투구 " + hp.done + "/" + hp.plan + "명");
+  bits.push((st.outs || 0) + "아웃", (st.k || 0) + "K", (st.bb || 0) + "BB", (st.hits || 0) + "피안타", (st.runs || 0) + "실점");
+  if (st.saves) bits.push("세이브");
+  if (st.holds) bits.push("홀드");
+  return bits.join(" · ");
 }
 
 // ── 찬스 타구 생성: 실제 타구 물리와 같은 적분으로 '내 구역'에 떨어지는 (exit, launch, spray)를 찾는다 ──

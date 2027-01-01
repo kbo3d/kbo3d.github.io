@@ -376,6 +376,8 @@ function careerNextCardHtml(c) {
   const stadBadge = sti ? `<span class="hbn-stad${haTxt === "원정" ? " away" : ""}" title="${haTxt ? haTxt + " 경기 · " + (sti.home ? "내 구단 홈구장" : "상대 구단 홈구장") + " · " : "구장 · "}${commEsc(sti.name)} · ${commEsc(sti.team || "")} · 펜스 ${sti.fenceH}m">🏟️ <span class="st-full">${haTxt ? haTxt + " · " : ""}${commEsc(sti.name)}</span><span class="st-short">${haTxt ? haTxt + " · " : ""}${commEsc(sti.shortName)}</span></span>` : "";
   const defTier = (typeof rttsDefenseTierText === "function") ? rttsDefenseTierText(c.league) : "";
   const defChip = defTier ? `<span class="hbn-def" id="hbn-def-chip" title="리그가 올라갈수록 포구 반경이 좁아지고 정밀 송구 조준 시간·존이 짧아집니다">🧤 수비 난이도 <b>${commEsc(defTier)}</b></span>` : "";
+  // 75차: 투수 보직 배지 — 다음 경기 카드에 현재 보직(SP 선발 · RP 계투 · CP 마무리) 표시
+  const roleChip = (c.pos === "P") ? `<span class="hbn-role" id="hbn-role-chip" title="커리어 허브 내 스텟 카드에서 언제든 바꿀 수 있음">⚾ <b>${commEsc((typeof CAREER_PROLE_LABEL !== "undefined" ? CAREER_PROLE_LABEL[careerPRole(c)] : careerPRole(c)))}</b></span>` : "";
   const roundTxt = isPost ? ("가을야구 · " + ng.short + " " + ng.gameNo + "차전") : (ng.no + "차전 / " + ng.total);
   return `<div class="hub-card wide hb-next${isPost ? " post" : ""}" id="hub-next-card" style="--club:${color};--opp:${opp}">` +
     `<div class="hbn-row1">` +
@@ -386,7 +388,7 @@ function careerNextCardHtml(c) {
       `</div>` +
       `<div class="hbn-info"><span class="hbn-tag">${isPost ? "🔥 가을야구" : "다음 경기"} · ${commEsc(roundTxt)}</span>${keyBadge}${stadBadge}</div>` +
     `</div>` +
-    `<div class="hbn-row2">${spHtml}${defChip}</div>` +
+    `<div class="hbn-row2">${spHtml}${roleChip}${defChip}</div>` +
   `</div>`;
 }
 
@@ -484,6 +486,18 @@ function careerMilSettleAct(action, ctx) {
   return r;
 }
 
+// 75차: 투수 보직 선택 칩 — 커리어 허브 '내 스텟' 카드에서 언제든 SP/RP/CP 를 바꿀 수 있다(슬롯별 독립 저장)
+function careerPRoleRowHtml(c) {
+  if (!c || c.pos !== "P" || typeof CAREER_PROLES === "undefined") return "";
+  const cur = careerPRole(c);
+  const chips = CAREER_PROLES.map(function (r) {
+    return `<button class="hbp-chip${r === cur ? " on" : ""}" data-prole="${r}" type="button" aria-pressed="${r === cur}">${commEsc(CAREER_PROLE_LABEL[r])}</button>`;
+  }).join("");
+  return `<div class="hb-prole-row" id="hb-prole-row">` +
+    `<span class="hb-prole-k">보직</span><div class="hb-prole-chips">${chips}</div>` +
+    `<span class="hb-prole-note" id="hb-prole-note">${commEsc(CAREER_PROLE_DESC[cur] || "")}</span></div>`;
+}
+
 function careerHubHomeHtml(c) {
   const L = CAREER_LEAGUES[c.league], isP = c.pos === "P";
   let out = "";
@@ -506,12 +520,13 @@ function careerHubHomeHtml(c) {
     return `<div class="hb-stat"><span class="sk">${CAREER_STAT_LABEL[k]}</span><span class="sbar"><i style="width:${pct}%"></i></span><b>${v}</b></div>`; }).join("");
   const t = c.total || zeroCareerStats();
   const totTxt = isP
-    ? `통산 <b>${t.games || 0}</b>경기 · 탈삼진 <b>${t.k || 0}</b> · 승 <b>${t.wins || 0}</b> · 방어율 <b>${(t.outs || 0) > 0 ? careerEra(t).toFixed(2) : "—"}</b>`
+    ? `통산 <b>${t.games || 0}</b>경기 · 탈삼진 <b>${t.k || 0}</b> · 승 <b>${t.wins || 0}</b> · 세이브 <b>${t.sv || 0}</b> · 홀드 <b>${t.hld || 0}</b> · 방어율 <b>${(t.outs || 0) > 0 ? careerEra(t).toFixed(2) : "—"}</b>`
     : `통산 <b>${t.games || 0}</b>경기 · ${(t.ab || 0) > 0 ? ("타율 <b>" + ((t.h || 0) / t.ab).toFixed(3).replace(/^0/, "") + "</b> · <b>" + (t.h || 0) + "</b>안타 · <b>" + (t.hr || 0) + "</b>홈런 · ") : ""}처리 <b>${careerPoA(t)}</b> · 실책 <b>${t.errors || 0}</b> · 수비율 <b>${(careerPoA(t) + (t.errors || 0)) > 0 ? fpctText(careerFpct(t)) : "—"}</b>`;
   out += `<div class="hub-card hb-stats" id="hub-stats-card">` +
     `<div class="hub-card-title"><span>📊 내 스텟</span><small>기준 60 = ×1.00</small></div>` +
     `<div class="hb-bars">${bars}</div>` +
     (!isP ? careerThrowBadgeHtml(c) : "") +
+    (isP ? careerPRoleRowHtml(c) : "") +
     `<div class="hb-lines"><span>${totTxt}</span></div></div>`;
   out += careerTeamStatusHtml(c);
   out += careerFormCardHtml(c);   // 33차: 내 선수 시그니처 타격폼 6종 / 투구폼 5종 셀렉터(컴팩트 · 맨 아래)
@@ -936,6 +951,16 @@ function renderCareerHub() {
     fc.querySelectorAll(".hbf-chip[data-bat-form]").forEach(function (b) { b.addEventListener("click", function (e) { if (e && e.preventDefault) e.preventDefault(); const r = careerSetForm("bat", b.dataset.batForm); if (r && typeof playSound === "function") playSound("ui"); renderCareerHub(); }); });
     fc.querySelectorAll(".hbf-chip[data-pitch-form]").forEach(function (b) { b.addEventListener("click", function (e) { if (e && e.preventDefault) e.preventDefault(); const r = careerSetForm("pitch", b.dataset.pitchForm); if (r && typeof playSound === "function") playSound("ui"); renderCareerHub(); }); });
   }
+  // 75차: 투수 보직 토글(SP/RP/CP) — 누르면 슬롯에 즉시 저장되고 허브를 다시 그린다
+  const pr = document.getElementById("hb-prole-row");
+  if (pr) pr.querySelectorAll(".hbp-chip[data-prole]").forEach(function (b) {
+    b.addEventListener("click", function (e) {
+      if (e && e.preventDefault) e.preventDefault();
+      const r = careerSetPRole(b.dataset.prole);
+      if (r && typeof playSound === "function") playSound("ui");
+      renderCareerHub();
+    });
+  });
 }
 
 

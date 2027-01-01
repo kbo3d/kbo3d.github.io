@@ -199,6 +199,7 @@ const S = {
   preciseImpact: null,      // 21차: 베이스 포구/악송구 임팩트 피드백 { t, dur, grade, x, y, z, base, out }
   shake: 0, hitStop: 0,
   gameOver: false,
+  hlPitch: null,   // 75차: 커리어 투수 하이라이트 상태(선발/계투/마무리) — 야수·바로 한 판은 null
   paused: false,
   rttsPos: "SS", rttsJoy: { x: 0, y: 0 }, rttsKeys: {}, rttsStats: { chances: 0, errors: 0, dp: 0, po: 0, a: 0, great: 0, stealsCaught: 0, ofAssist: 0 },
   rttsPending: 0, rttsPendingUntil: 0, rttsDiveCd: 0,
@@ -511,6 +512,8 @@ function startMode(m) {
   S.rttsChance = null; S.rttsChanceUsed = null; S.rttsSteal = null; S.rttsWasDiving = false;
   // 7차: 커리어 야수 경기 = 하이라이트 경기 상태 초기화 (바로 한 판·커리어 투수는 null)
   S.hl = (S.careerOn && S.career && S.career.pos !== "P") ? hlNewState() : null;
+  // 75차: 커리어 투수 경기 = 투수 하이라이트 상태(보직별 핵심 타자만 직접 투구) · 야수/바로 한 판은 null
+  S.hlPitch = (S.careerOn && S.career && S.career.pos === "P" && typeof hlpNewState === "function") ? hlpNewState() : null;
   hlCoverHide(true);   // 8차 후속: 새 경기/타이틀 복귀 시 스킵 오버레이 상태 초기화
   if (ui.rttsSim && ui.rttsSim.classList) ui.rttsSim.classList.remove("show");
   rttsShowCard(false);
@@ -599,6 +602,8 @@ function beginHalf(firstHalf) {
 
 // sameAtBat = 같은 타석의 다음 투구 준비(볼·스트라이크·파울 뒤) — true 면 타석 등장 연출(walkup)을 다시 켜지 않는다.
 function beginAtBat(sameAtBat) {
+  // 75차: 커리어 투수 하이라이트 — 비-하이라이트 타석·공격 이닝은 빠른 시뮬로 넘기고, 핵심 타자만 직접 투구한다
+  if (!sameAtBat && hlPitchOn() && typeof hlpAtBatPlan === "function") { if (!hlpAtBatPlan()) return; }
   // 54차: 새 타자·새 이닝 진입 시 투수 체력이 바닥(<= 30%)이거나 8~9회 리드 마무리 상황이면 불펜 교체(같은 타석 다음 투구에서는 교체 없음)
   if (!sameAtBat) maybeSubPitcher(fieldingTeam(), {});
   if (S.mode === "rtts" && !isRttsP() && !rttsAtBatPlan()) return;
