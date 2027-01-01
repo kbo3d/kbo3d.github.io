@@ -2329,3 +2329,32 @@ CSS 2건 (HTML/JS 어디에도 등장하지 않는 셀렉터): `.dock-top`(1줄)
 - **검증 (`tmp/task73/verify73.py` · probe73.py · shots73.py)**: esprima 0(27 .js + index 인라인 2블록) · `scope_check` 미정의 참조 0 · pageerrors 0 · consoleErrors 0 · 실명 0건 · `new THREE.` 0줄 · 패치노트 v0.70 · index v0.70 · ARCHITECTURE 61장.
 - **보호**: 72차 `pitchCamGoal` `z0 35.0m` · FOV 9.15°~10.6° 원근감 · 고속 직구 FOV 펀치 · 미트 포구 순간 `ENG.fovKick` + `S.shake 1.8` · 커리어 홈/원정 실제 구장 전환 · 67~71차 전부 무변경.
 - **릴리스**: 커밋 + 태그 `v0.70-stable` · 백업 `/workspace/backups/baseball-3d_73rd_stable` · 미러 `/workspace/tmp/kbo3d_deploy` → `kbo3d/kbo3d.github.io` · 라이브 3곳 HTTP 200 · SHA-256 일치.
+
+## 62. 74차 — 투수 시점 타석 출입(walkup) 화면 밖으로 이동 (v0.71)
+
+- **요청**: 사용자 "그 투수 시점에서 타자가 화면 아에 밖에서 튀어나오게 해줘" · "막 포수 옆에서 생성되어서 나갔다가 들어오는게 마음에 안들러".
+- **범위**: `engine/present.js` · `engine/scene-sync.js` · `data/patch-notes.js` · `index.html` · `ARCHITECTURE.md` — `new THREE.` 0줄(새 메시·머티리얼·드로우콜 0 추가). 물리·판정·확률·카메라(`pitchCamGoal`)·포즈(`poseFielder`) 코드 0줄.
+- **① 원인 — `WALKUP_DUG` 가 투구 텔레포토 화면 안이었다 (`engine/present.js`)**
+  - 31차 좌표 `WALKUP_DUG = { home: { x: 2.7, z: 0.9 }, away: { x: -2.7, z: 0.9 } }` 는 포수 옆 온덱 자리. 72차 투구 카메라(`pitchCamGoal` `z0 35.0m` · FOV 9.15°)가 홈플레이트 평면에서 담는 세계 좌표 폭은 16:9 ≈ ±4.8m · 1024×640 ≈ ±4.4m · 20:9(844×390) ≈ ±5.9m 라서 x=±2.7m 는 **화면 안(NDC 0.42~0.82)** — 직전 타자가 화면 안에서 멈춰 사라지고 다음 타자도 화면 안 같은 자리에서 뿅 생성돼 걸어 들어왔다.
+- **② 수정 — 투수 시점만 화면 밖 좌표 `WALKUP_FAR` (`engine/present.js`)**
+  - `const WALKUP_FAR = { home: { x: 9.2, z: 0.9 }, away: { x: -9.2, z: 0.9 } };` — `walkupSpec(kind, opts)` 에서 `far = opts.mode === "pitch"`(투수 모드 · RTTS 투수)일 때만 이 좌표를 쓴다. 타자 모드(`bat`)는 기존 `WALKUP_DUG ±2.7m · 1.55s` 그대로(0-diff).
+  - `WALKUP_FAR_SPD_IN = 4.4` · `WALKUP_FAR_SPD_OUT = 6.0` (m/s) — `dur = dist / 속도`. 원정 더그아웃 8.484m → **퇴장 1.414s · 입장 1.928s**, 홈 더그아웃 9.961m → **퇴장 1.660s · 입장 2.264s**(기존 0.62s/1.55s).
+  - `walkupFarEase(u)` — 처음·끝 15%만 부드럽게 가감속하고 중간은 일정 속도(가속도 연속 · 최고 속도 = 평균의 1.176배 = 4.4 / 6.0 m/s)인 조깅 페이스. 각 walkup 스펙에 `far` · `dist` · `pe`(직전 eased 위치) · `dur` 를 담는다.
+  - `WALKUP_FAR_PH_PER_M = 2.5` (rad/m) — 보폭 위상 `runPh` 를 시간이 아니라 **실제 이동 거리(Δe × dist)** 에 비례해 진행(발 미끄러짐 0). 조깅 보폭 `stride 0.62`(입장) · `0.56`(퇴장), 퇴장은 기존처럼 고개 숙임(`gazePitch 0.62`) + 배트 숨김.
+- **③ `engine/scene-sync.js` `syncBatter`** — `e = wu.far ? walkupFarEase(u) : u * u * (3 - 2 * u)` · `if (wu.far) { runPh += max(0, e - pe) * wu.dist * WALKUP_FAR_PH_PER_M; pe = e; }` · `stride: wu.far ? (wu.headDown ? 0.56 : 0.62) : (wu.headDown ? 0.36 : 0.42)`. 기존 31·45차 타자 모드 걷기 경로는 무변경.
+- **실측 — `tmp/task74/probe74.py` before(v0.70) → after(v0.71) · 같은 시드(780) 삼진 → 퇴장 → 입장 · 타자 메시(배트·그림자 포함) 바운딩박스 8꼭짓점 NDC (`pitch_k3`, 원정 더그아웃)**:
+
+| 해상도 | 입장 시작(t=0.02) before → after | 퇴장 끝(t=1.40) before → after | 입장 중간(t≈0.5dur) after |
+|---|---|---|---|
+| 1280×720 | 0.46~0.61 → **1.78~1.94** | 0.48~0.70 → **1.81~2.03** | 0.89~1.09 (가장자리 진입) |
+| 1024×640 | 0.42~0.82 → **1.98~2.16** | 0.42~0.82 → **2.01~2.26** | 0.99~1.22 (가장자리 진입) |
+| 844×390 (20:9) | 0.38~0.50 → **1.46~1.60** | 0.40~0.57 → **1.48~1.67** | 0.73~0.90 (화면 안) |
+| 390×844 (세로) | 1.23~2.37 → **5.53~6.69** | 1.23~2.37 → **5.53~6.69** | 2.75~3.78 (아직 밖 · t=1.50s 에 가장자리 진입) |
+
+  - 4개 해상도 모두 입장 시작·퇴장 끝에서 타자 메시 가장 안쪽 모서리까지 **|NDC x| ≥ 1.46** (기준 1.15 이상 · 화면 픽셀 0). RTTS 투수(`rttsP_k3`)도 동일, 안타 뒤 입장(`pitch_hit`)도 시작 1.82~2.42(카메라 이동 중) → 화면 밖 입장.
+- **흐름·상호작용 — `tmp/task74/interact74.py` (1024×640)**: 삼진 뒤 `walkup out 1.414s`(타자 root x -0.74 → -9.20m, 85프레임) → 화면 밖 같은 지점에서 `walkup in 1.928s`(-9.20 → -0.74m, 116프레임) → `aim`. 전환 포함 전 프레임 위치 점프 최대 **0.1176 m/f**(=7.06 m/s, 조깅 최고 속도) · 텔레포트/재등장 0프레임. 같은 타석(스트라이크 뒤) walkup 재실행 **0회** · Space·캔버스 클릭 스킵 즉시 `aim`(입장·퇴장 모두) · 하단 `#walkup-bar` 표시/숨김 정상.
+- **0-diff**: 비-walkup(`pitch·play·dead`) 프레임은 4시나리오에서 타자·공·판정·구속·카메라 완전 일치. 입장이 길어진 만큼 카메라가 더 수렴해 walkup 직후 `aim` 첫 7프레임만 카메라가 미세하게 다르고(예: `pz 34.989` vs 34.913) 곧 일치. `bat` 모드 walkup 93프레임은 위치·yaw·runPh·카메라·자세 0-diff.
+- **스크린샷 — `tmp/task74/shots/`**: `walkup_in_start.png`(입장 t=0.05s · 타자 전혀 없음) · `walkup_in_mid.png`(t=1.20s · 오른쪽 가장자리에서 걸어 들어오는 중) · `walkup_in_edge.png` / `walkup_in_late.png`(t=1.47 / 1.73s · 조깅 보폭) · `walkup_out_mid.png`(퇴장 t=0.47s · 고개 숙이고 오른쪽 밖으로) · `walkup_out_end.png`(t=1.40s · 화면에 타자 없음) + `walkup_844_in_start.png` · `walkup_844_in_mid.png` · `walkup_844_out_end.png` · `walkup_390_out_end.png`.
+- **검증 (`tmp/task74/verify74.py` · probe74.py · interact74.py · shots74.py)**: 4개 해상도 × 4시나리오 NDC 기준 자동 판정 · esprima 0(27 .js + index 인라인 2블록) · `scope_check` 미정의 참조 0 · pageerrors 0 · consoleErrors 0 · 실명 0건 · `new THREE.` 0줄 · 패치노트 v0.71 · index v0.71 · ARCHITECTURE 62장.
+- **보호**: 72차 `pitchCamGoal` `z0 35.0m` · FOV 9.15°~10.6° 원근감 · 고속 직구 FOV 펀치 · 미트 포구 순간 `ENG.fovKick` + `S.shake 1.8` · 73차 투구 중 하얀 줄 제거(`S.phase !== "pitch"` · `b.trail.length > 10`) · 커리어 홈/원정 실제 구장 전환 · 67~73차 전부 무변경.
+- **릴리스**: 커밋 + 태그 `v0.71-stable` · 백업 `/workspace/backups/baseball-3d_74th_stable` · 미러 `/workspace/tmp/kbo3d_deploy` → `kbo3d/kbo3d.github.io` · 라이브 3곳 HTTP 200 · SHA-256 일치.

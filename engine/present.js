@@ -15,7 +15,24 @@
 // ═════════════════════════════════════════════════════════════
 const WALKUP_IN_DUR = 1.55;
 const WALKUP_OUT_DUR = 0.62;
-const WALKUP_DUG = { home: { x: 2.7, z: 0.9 }, away: { x: -2.7, z: 0.9 } };   // 타석 옆 온덱/더그아웃 쪽(카메라에 들어오는 위치)
+const WALKUP_DUG = { home: { x: 2.7, z: 0.9 }, away: { x: -2.7, z: 0.9 } };   // 타석 옆 온덱/더그아웃 쪽(타자 모드 bat 카메라용)
+// 74차: 투수 시점(pitch · RTTS 투수) walkup — 포수 옆(±2.7m)은 텔레포토 투구 화면 안이라 타자가 화면 안에서 뿅 생기고 화면 안에서 멈춰 사라졌다.
+//   시작·종료 지점을 좌우 ±9.2m 로 넓혀 1280×720 · 1024×640 · 844×390(20:9 가로) · 390×844(세로) 어느 화면에서도
+//   타자 메시(배트 포함)가 완전히 화면 밖(|ndc.x| > 1.15 · 노출 0px)에서 출발해 화면 가장자리로 걸어 들어오고,
+//   퇴장은 화면 밖까지 완전히 빠져나간 뒤에 다음 타자가 들어온다.
+const WALKUP_FAR = { home: { x: 9.2, z: 0.9 }, away: { x: -9.2, z: 0.9 } };
+const WALKUP_FAR_SPD_IN = 4.4;    // 입장 중간 구간 조깅 속도(m/s) — 거리(dist)에 따라 dur = dist / 속도
+const WALKUP_FAR_SPD_OUT = 6.0;   // 퇴장 중간 구간 속도(m/s) — 고개 숙인 채 빠르게 더그아웃으로
+const WALKUP_FAR_PH_PER_M = 2.5;  // 보폭 위상(rad/m): 이동 거리에 비례해 runPh 를 진행 — 발이 미끄러지지 않게
+// 투수 시점 이동 이징 — 처음·끝 15%만 부드럽게 가감속하고 중간은 일정 속도(가속도 연속 · 최고속 = 평균의 1.176배)
+function walkupFarEase(u) {
+  const a = 0.15, V = 1 / (1 - a);
+  if (u <= 0) return 0;
+  if (u >= 1) return 1;
+  if (u < a) { const s = u / a; return V * a * (s * s * s - s * s * s * s / 2); }
+  if (u > 1 - a) { const s = (1 - u) / a; return 1 - V * a * (s * s * s - s * s * s * s / 2); }
+  return V * (u - a / 2);
+}
 
 function walkupBarSet(info, mode) {
   const el = (typeof document !== "undefined") ? document.getElementById("walkup-bar") : null;
@@ -37,12 +54,15 @@ function walkupInfoOfBatter(b) {
   return { num: b.num, name: b.name, avg: b.avg || ".000", hr: hr };
 }
 function walkupSpec(kind, opts) {
-  const dug = WALKUP_DUG[opts.teamKey] || WALKUP_DUG.home;
+  const far = opts.mode === "pitch";   // 74차: 투수 시점(투수 모드 · RTTS 투수)만 화면 밖 먼 더그아웃 좌표
+  const dug = far ? (WALKUP_FAR[opts.teamKey] || WALKUP_FAR.home) : (WALKUP_DUG[opts.teamKey] || WALKUP_DUG.home);
   const from = opts.from || (kind === "out" ? { x: BATTER_BOX.x, z: BATTER_BOX.z } : dug);
   const to = opts.to || (kind === "out" ? dug : { x: BATTER_BOX.x, z: BATTER_BOX.z });
   const yaw = Math.atan2(to.x - from.x, to.z - from.z);
+  const dist = Math.hypot(to.x - from.x, to.z - from.z);
+  const dur = far ? dist / (kind === "out" ? WALKUP_FAR_SPD_OUT : WALKUP_FAR_SPD_IN) : (kind === "out" ? WALKUP_OUT_DUR : WALKUP_IN_DUR);
   return { kind: kind, info: opts.info, teamKey: opts.teamKey, from: from, to: to, yaw: yaw, headDown: !!opts.headDown,
-    mode: opts.mode, resume: opts.resume, next: opts.next || null, t: 0, dur: kind === "out" ? WALKUP_OUT_DUR : WALKUP_IN_DUR, runPh: 0, role: "batter" };
+    mode: opts.mode, resume: opts.resume, next: opts.next || null, t: 0, dur: dur, dist: dist, far: far, pe: 0, runPh: 0, role: "batter" };
 }
 function walkupBegin(spec) {
   S.walkup = spec;

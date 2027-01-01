@@ -765,15 +765,24 @@ function syncBatter(now, dt) {
     const info = wu.info || { num: 0, name: "", avg: ".000" };
     if (rig.teamKey !== team.key + ":" + info.num + ":" + info.name) dressRig(rig, team, info.num, info.name);
     const u = clamp(wu.t / wu.dur, 0, 1);
-    const e = u * u * (3 - 2 * u);
+    const e = wu.far ? walkupFarEase(u) : u * u * (3 - 2 * u);
     rig.root.position.set(lerp(wu.from.x, wu.to.x, e), 0, lerp(wu.from.z, wu.to.z, e));
     rig.root.rotation.set(0, wu.yaw, 0);
     rig.root.scale.setScalar(1);
     rig.root.visible = true;
     // 45차: 입장(wu.headDown=false)은 야수 전력질주 대신 느긋한 걷기 리듬 + 배트 캐리 자세(carryBat).
     //   퇴장(wu.headDown=true)은 기존 그대로(고개 숙임 + 배트 숨김 · runPh 7.4 · stride 0.36).
-    wu.runPh = (wu.runPh || 0) + (dt || 0.016) * (wu.headDown ? 7.4 : 6.3);
-    poseFielder(rig, "run", { now: now, seed: 1.3, runPhase: wu.runPh, dt: dt, showGlove: false, stride: wu.headDown ? 0.36 : 0.42, gazePitch: wu.headDown ? 0.62 : null, carryBat: !wu.headDown });
+    // 74차: 투수 시점(wu.far)은 화면 밖 ±9.2m 에서 타석까지 먼 거리를 조깅한다 — 보폭 위상을 시간이 아니라
+    //   실제 이동한 거리(Δe × dist)에 비례해 진행해 몸 속도와 발이 맞고, 작은 걸음 대신 조깅 보폭(stride 0.62/0.56)을 쓴다.
+    if (wu.far) {
+      const de = Math.max(0, e - (wu.pe || 0));
+      wu.pe = e;
+      wu.runPh = (wu.runPh || 0) + de * wu.dist * WALKUP_FAR_PH_PER_M;
+    } else {
+      wu.runPh = (wu.runPh || 0) + (dt || 0.016) * (wu.headDown ? 7.4 : 6.3);
+    }
+    poseFielder(rig, "run", { now: now, seed: 1.3, runPhase: wu.runPh, dt: dt, showGlove: false,
+      stride: wu.far ? (wu.headDown ? 0.56 : 0.62) : (wu.headDown ? 0.36 : 0.42), gazePitch: wu.headDown ? 0.62 : null, carryBat: !wu.headDown });
     if (rig.glove) rig.glove.visible = false;
     if (wu.headDown) hideBat(rig);
     else if (rig.handLocalR) {
