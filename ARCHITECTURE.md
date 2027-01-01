@@ -2194,3 +2194,29 @@ CSS 2건 (HTML/JS 어디에도 등장하지 않는 셀렉터): `.dock-top`(1줄)
   - `verify17_fly.py` 0 FAIL · esprima 0(27 .js + index 블록) · pageerrors 0 · consoleErrors 0 · 실명 0건 · `new THREE.` 0줄.
 - **보호**: 67차 6구종 무브먼트·고교 135km/h·구속 상한(152/160/165) · 66차 말풍선 0px² · 65차 비포스 판정 · 59~64차 움직임 자연화 — `engine/*` 무변경.
 - **릴리스**: 커밋 + 태그 `v0.65-stable` · 백업 `/workspace/backups/baseball-3d_68th_stable` · 미러 `/workspace/tmp/kbo3d_deploy` → `kbo3d/kbo3d.github.io` · 라이브 3곳 HTTP 200 · SHA-256 일치.
+
+## 57. 69차 — 투수(P) 옆 통과 땅볼 '놓침' 실책 제거 + 마운드 정면 억지 타구(pcP) 삭제 (v0.66)
+
+- **요청**: 사용자 "투수가 수비 안하는게 당연한건데 옆으로 굴러가는거 놓지면 에러 뜨는거 안되게 해줘" + "그리고 투수할때 굳이 굳이 투수가 수비할 수 있을만한 타구가 일부러 나오는거 같아 그거 찾아서 없애".
+- **범위**: `engine/rtts-defense.js` (`rttsPlayWatch` · `rttsEndPlayHook`), `engine/gameplay-sim.js` (`aiBattedBall`), `data/patch-notes.js`, `index.html`, `ARCHITECTURE.md` — `git diff` +10/−9줄. `new THREE.` 0줄. 야수(C·1B·2B·3B·SS·LF·CF·RF) 수비 판정·`pComeR`/`pDiveR` 반경 값 무변경.
+- **① 투수 '놓침(rttsNear)' 실책 오판 제거 (`engine/rtts-defense.js`)**
+  - `rttsPlayWatch()` 가 내 선수(entity) 3.2m 안을 지나는 타구에 `play.rttsNear = true` 를 찍던 두 줄(`air` b.y 0.1~2.4 · `ground` b.y ≤ 1.1)에 **`S.rttsPos !== "P"` 가드** 추가.
+  - `rttsEndPlayHook()` 의 `if (play.rttsNear && !play.rttsTouched ...) rttsRegisterError(play);` 앞에도 **`S.rttsPos !== "P"` 안전 가드**. 이제 투수는 옆 3.2m 안으로 지나가는 땅볼(공중 포함)을 그냥 두고 봐도 "에러 (놓침)" 콜아웃·토스트·`errors++`·`careerXpEvent("error_drop")` 페널티가 찍히지 않는다.
+  - 44차에서 투수 컴백 반경을 `pComeR`(고교 0.20 · KBO 0.32 · MLB 0.40m)로 좁혀 "마운드 옆 땅볼은 내야수에게 통과"하게 해 두고도, 3.2m 근접만으로 실책이 찍히던 모순을 없앤 것. `fielding-play.js:609` 의 `beginThrow` 실책 판정도 `play.rttsNear` 전제라 투수에게는 더 이상 걸리지 않는다(코드 무변경).
+  - 투수가 직접 공을 잡아(`rttsTouched`) 던진 뒤의 **악송구**(`play.throwMiss` → "악송구!" · `errors++` · `throw_error`)는 `fielding-play.js` 의 별도 경로 그대로 유지.
+  - 야수 8포지션은 `S.rttsPos !== "P"` 조건만 참이면 종전과 같은 줄이 실행된다 — `rttsNear`·실책 판정 0-diff.
+- **② 마운드 정면 억지 분기 `pcP` 삭제 (`engine/gameplay-sim.js` · `aiBattedBall(q)`)**
+  - 46차가 투수 관여율을 맞추려고 땅볼 아웃(`wGbo`)·약한 땅볼(`else`) 두 줄에 넣었던 `(Math.random() < pcP) ? clamp(gauss() * 2.0, -4, 4) : clamp(±(5 + |gauss()| * 14), -25, 25)` 분기와 `pcP` 상수(고교 0.235 · KBO 0.175 · MLB 0.13)를 삭제.
+  - 두 줄 모두 **자연 정규분포 `clamp(gauss() * 28, -25, 25)`(wGbo) · `clamp(gauss() * 28, -24, 24)`(약한 땅볼)** 로 교체. `gauss()` 는 균등난수 3개 합(sd 0.5)이라 `*28` 이 같은 함수 기본 분산과 같은 **sd 14°**(`*14` 로 쓰면 sd 7° 로 좁아져 오히려 중앙 스파이크가 새로 생긴다).
+  - 투수 쪽으로 타구를 유도하는 코드는 0줄: `rttsBiasHit`(220행)·`rttsTryChance`(112행)의 투수 정면 유도 0%, `fielding-play.js:275/306` 의 "실제로 마운드 근처에 온 공만 투수 배정" 자연 로직 그대로.
+- **실측 (`tmp/task69/dist69.py` · `probe46.py`)**
+  - `aiBattedBall` 2,000타구 × 3리그: 땅볼 아웃 방향 **|spray| ≤ 4° = 22.19 / 19.29 / 22.22%**(고교/KBO/MLB) · **≤ 2° = 10.70 / 11.29 / 11.88%** · RMS 13.0~13.1°(sd 14° 자연 정규분포 기대 ±4° 24.3% · ±2° 11.4% 와 일치, 중앙 스파이크 0). before 는 ±4° 21.83% 안에 ±2° 20.75% 가 몰린 스파이크(고교) · KBO 16.28/14.91% · MLB 13.17/12.18%.
+  - 투수 컴백 반경(마운드 0.32m ≈ |spray| 1.2°) 안 땅볼 비중: **before 16.17 / 12.16 / 10.38% → after 7.57 / 7.06 / 7.66%**(약 절반).
+  - AI 타석 2,000 PA × 3리그(같은 시드 20261231): 타율 **.2642→.2749(고교 +1.07%pt) · .2709→.2687(KBO −0.22%pt) · .2529→.2599(MLB +0.70%pt)**. 땅볼 아웃 313→293 / 342→346 / 340→327, 단타 406→426 / 354→350 / 305→318. 홈런 20/51/64 · 삼진 23.95/19.25/18.55% · 볼넷 6.50/7.70/8.05% 는 before=after 동일(변경은 땅볼 방향에만 닿는다). 800 PA 스모크: .2547→.2642 / .2520→.2520 / .2453→.2480.
+- **검증 (`tmp/task69/verify69.py` · `probe69.py` · `dist69.py`)**
+  - **투수(P)** 마운드 옆 0.5 · 1.5 · 2.5 · 3.1m 를 그대로 통과하는 땅볼 12케이스(3리그): before 전부 `rttsNear=1 · rttsErr=1 · errors=1` + "에러 (놓침)" 콜아웃 1·토스트 1 → **after 전부 `rttsNear=0 · rttsErr=0 · errors=0` · 콜아웃 0 · 토스트 0**.
+  - **유격수(SS)** 옆 2.5m 통과 놓침: before/after 완전 동일(`rttsNear=1 · rttsErr=1 · errors=1` · 358틱 · 콜아웃/토스트 각 1). SS 옆 1.5m · 투수 정면 컴백은 직접 포구(`rttsTouched`)로 실책 0.
+  - **투수 악송구**: `throwMiss` 해석 경로 before/after 동일 — `errors +1` · `rttsThrowErr=true` · "악송구!" 콜아웃/토스트 · `rttsErr=false` · `rttsRegisterError` 호출 0.
+  - `verify17_fly.py` 0 FAIL · esprima 0(27 .js + index 인라인 2블록) · scope_check 0 · pageerrors 0 · consoleErrors 0 · 실명 0건 · `new THREE.` 0줄.
+- **보호**: 68차 벌크업·에이징(`ui/career-core.js` 무변경) · 67차 무브먼트·구속 상한 · 66차 말풍선 · 65차 비포스 · 44차 `pComeR`·`pDiveR` 값 그대로.
+- **릴리스**: 커밋 + 태그 `v0.66-stable` · 백업 `/workspace/backups/baseball-3d_69th_stable` · 미러 `/workspace/tmp/kbo3d_deploy` → `kbo3d/kbo3d.github.io` · 라이브 3곳 HTTP 200 · SHA-256 일치.

@@ -1292,8 +1292,6 @@ function aiBattedBall(q) {
   const hrK = lgk === "hs" ? 0.066 : (lgk === "mlb" ? 0.160 : 0.170);
   const b2K = lgk === "hs" ? 0.270 : (lgk === "mlb" ? 0.210 : 0.250);
   const ldK = lgk === "hs" ? 0.100 : (lgk === "mlb" ? 0.012 : 0.055);
-  // 마운드 정면 땅볼 확률 — RTTS 투수(P) 수비 관여율(44차 2~3%대) 유지를 위해 리그별 보정(고교 0.235 · KBO 0.175 · MLB 0.13)
-  const pcP = lgk === "hs" ? 0.235 : (lgk === "mlb" ? 0.13 : 0.175);
   const wHr = hrK * Math.pow(t, 2.2);
   const w2b = b2K * Math.pow(t, 1.5);
   const wLd = ldK + 0.15 * t;
@@ -1321,13 +1319,13 @@ function aiBattedBall(q) {
   } else if ((r -= wPop) < 0) {
     ex = 30 + Math.random() * 4; la = 40 + Math.random() * 15; sp = clamp(gauss() * 30, -25, 25);
   } else if ((r -= wGbo) < 0) {
-    // 46차: 땅볼 아웃 — 대부분 좌우 내야수 처리권(|spray| 5~25°)으로 벌리고, 마운드 정면(pcP — 리그별 13~24%)만 남긴다
-    //   (정면 느린 굴림이 RTTS 투수(P) 모드에서 pComeR 반경에 걸려 투수 관여율을 만든다 — 실측 tmp/task46/sweep_pchaser.json · 목표 2~3%대)
+    // 69차: 46차의 '마운드 정면(pcP) 억지 분기' 제거 — 투수가 수비할 수 있을 만한 타구를 일부러 만들지 않는다.
+    //   기본 좌우 분산(sd 14° = gauss()*28 · gauss() 는 균등 3개 합이라 sd 0.5)의 자연 정규분포 그대로 ±25° 안에서 뽑는다.
     ex = 34 + Math.random() * 4; la = -6 + Math.random() * 8;
-    sp = (Math.random() < pcP) ? clamp(gauss() * 2.0, -4, 4) : clamp((Math.random() < 0.5 ? -1 : 1) * (5 + Math.abs(gauss()) * 14), -25, 25);
+    sp = clamp(gauss() * 28, -25, 25);
   } else {
     ex = 34 + Math.random() * 2; la = -8 + Math.random() * 10;
-    sp = (Math.random() < pcP) ? clamp(gauss() * 2.0, -4, 4) : clamp((Math.random() < 0.5 ? -1 : 1) * (5 + Math.abs(gauss()) * 12), -24, 24);
+    sp = clamp(gauss() * 28, -24, 24);
   }
   return { exit: ex, launch: la, spray: sp };
 }

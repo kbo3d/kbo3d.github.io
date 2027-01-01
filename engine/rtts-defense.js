@@ -773,15 +773,17 @@ function rttsPlayWatch() {
     play.rttsMine = play.chaserIdx === rttsMyIdx();
   }
   if (play.rttsTouched) return;
+  // 69차: 투수(P)는 옆으로 굴러가는 땅볼을 잡지 않는 게 정상(44차 pComeR 컴백 반경) — '놓침(rttsNear)' 실책 판정에서 제외한다.
+  //   · S.rttsPos !== "P" 가드만 추가: 야수(C·1B·2B·3B·SS·LF·CF·RF)의 rttsNear 판정은 종전과 100% 동일(0-diff)
   const ent = rttsEntity(); if (!ent) return;
   const b = S.ball;
   if (play.stage === "air") {
-    if (b.y <= 2.4 && b.y >= 0.1) {
+    if (S.rttsPos !== "P" && b.y <= 2.4 && b.y >= 0.1) {
       const d = Math.hypot(ent.x - b.x, ent.z - b.z);
       if (d <= 3.2) play.rttsNear = true;
     }
   } else if (play.stage === "ground") {
-    if (b.y <= 1.1) {
+    if (S.rttsPos !== "P" && b.y <= 1.1) {
       const d = Math.hypot(ent.x - b.x, ent.z - b.z);
       if (d <= 3.2) play.rttsNear = true;
     }
@@ -1548,7 +1550,8 @@ function rttsRegisterError(play) {
 }
 function rttsEndPlayHook(play) {
   if (!play || play.kind !== "hit") return;
-  if (play.rttsNear && !play.rttsTouched && !play.rttsErr && !play.rttsPivot && !play.hr && !play.caught && !play.foulFlyOut && !play.foul && !play.foulContact) rttsRegisterError(play);
+  // 69차: 투수(P)에게는 '놓침' 실책을 찍지 않는다(안전 가드 — 투수가 직접 잡아 던진 뒤의 악송구는 fielding-play 의 throwMiss 경로 그대로 유지)
+  if (S.rttsPos !== "P" && play.rttsNear && !play.rttsTouched && !play.rttsErr && !play.rttsPivot && !play.hr && !play.caught && !play.foulFlyOut && !play.foul && !play.foulContact) rttsRegisterError(play);
 }
 function rttsThrowOutcomeFx(play, outRunner, safeRunner) {
   if (!play || !(play.rttsUserThrow || play.rttsTouched)) return;
