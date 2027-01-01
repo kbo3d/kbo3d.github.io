@@ -2220,3 +2220,27 @@ CSS 2건 (HTML/JS 어디에도 등장하지 않는 셀렉터): `.dock-top`(1줄)
   - `verify17_fly.py` 0 FAIL · esprima 0(27 .js + index 인라인 2블록) · scope_check 0 · pageerrors 0 · consoleErrors 0 · 실명 0건 · `new THREE.` 0줄.
 - **보호**: 68차 벌크업·에이징(`ui/career-core.js` 무변경) · 67차 무브먼트·구속 상한 · 66차 말풍선 · 65차 비포스 · 44차 `pComeR`·`pDiveR` 값 그대로.
 - **릴리스**: 커밋 + 태그 `v0.66-stable` · 백업 `/workspace/backups/baseball-3d_69th_stable` · 미러 `/workspace/tmp/kbo3d_deploy` → `kbo3d/kbo3d.github.io` · 라이브 3곳 HTTP 200 · SHA-256 일치.
+
+## 58. 70차 — RTTS 수동 카메라 드래그 회전 피벗을 '내 캐릭터(선수)' 기준으로 변경 (v0.67)
+
+- **요청**: 사용자 "그 화면 돌릴때 내 캐릭터 기준으로 돌아가게 해줄래 좀 불편하네".
+- **범위**: `engine/rtts-defense.js` 의 `rttsCamArc()` 한 함수 · `data/patch-notes.js` · `index.html` · `ARCHITECTURE.md` — `new THREE.` 0줄. 드래그 입력(pointerdown/move/end·감도·방향)·`RTTS_CAM_HOLD = 2.1` · `RTTS_CAM_RETURN = 2.8` · `RTTS_CAM_PITCH_MAX = 0.36` · `rttsCamDragAllowed()` 잠금(`S.rttsAim`·투수 aim/gauge·하이라이트 스킵)·`rttsCamDragTick()` 자동 복귀는 전부 무변경. 판정·물리·포즈·시야(`scene-sync`)·커리어 무변경.
+- **① 원인 — 피벗이 시선 목표(공·홈·먼 외야)였다**
+  - 기존 `rttsCamArc()`: `rx = camGoal.px - camGoal.tx, rz = camGoal.pz - camGoal.tz` 후 카메라만 `(tx, tz)` 둘레로 공전(`nx = rx*cos + rz*sin, nz = -rx*sin + rz*cos`) — 시선 목표는 제자리라 드래그하면 **내 캐릭터가 화면 밖으로 휙휙 돌아 나갔다**(before 실측: yaw ±0.6rad 에서 내 선수 화면 X 가 SS 인플레이 ±916.97px · P 투구 ±3,322.93px · CF 대기 ±693.03px).
+- **② 수정 — 카메라와 시선 목표를 '내 선수' 피벗 주위로 같은 각도 강체 회전 (`rttsCamArc()`)**
+  - 피벗 `(ax, ay, az)`: `rttsEntity()`(RTTS 현재 내 선수 — 투수 `S.pitcher` · 포수 `S.rttsCat` · 야수 `S.fielders[rttsMyIdx()]`)의 `(me.x, 1.15, me.z)`. 엔티티/좌표가 없으면 기존 `(camGoal.tx, camGoal.ty, camGoal.tz)` 폴백(`hasMe` 가드, 폴백 시 종전과 동일 동작).
+  - 좌우 `yaw`: 피벗 기준 오프셋 `rpx = px - ax, rpz = pz - az` · `rtx = tx - ax, rtz = tz - az` 를 둘 다 회전 —
+    `px = ax + rpx*cos + rpz*sin`, `pz = az - rpx*sin + rpz*cos`, `tx = ax + rtx*cos + rtz*sin`, `tz = az - rtx*sin + rtz*cos`.
+    카메라와 시선 목표가 함께 돌아 **내 선수의 상대 위치·시선 방향이 그대로** → 내 선수 화면 투영이 드래그 전후로 동일(제자리 고정), 카메라가 내 선수 주위를 공전한다.
+  - 상하 `pitch`: 피벗→카메라 수평 방향 `h = (rpx, rpz)/R` 와 수직 `y` 가 이루는 평면에서 카메라·시선 목표를 같은 각도 `a = clamp(phi0 - pitch, 0.03, 1.30) - phi0` 만큼 회전(`phi0 = atan2(py - ay, R)`). 카메라↔내 선수 거리(3D) 불변, `camGoal.py = Math.max(0.35, ay + rpy)` 가드. `ty` 는 별도 클램프 없이 강체 회전 그대로(카메라 높이만 따로 자르면 내 선수가 제자리에서 벗어난다). 위로 드래그(`pitch > 0`) → 카메라가 내려앉고 위를 본다(종전 방향 감각과 동일).
+  - `yaw === 0` · `pit === 0` 이면 해당 블록을 건너뛰고, `!active && |yaw| < 0.0005 && |pit| < 0.0005` 조기 반환은 종전 그대로 → **오프셋 0(드래그 안 함)은 before 와 100% 0-diff**(7케이스 기준 카메라 목표 전 필드 일치).
+- **실측 (`tmp/task70/probe70.py` · 1024×640 · before=v0.66 백업 / after=v0.67)**
+  - 케이스: SS 대기 · SS 인플레이(땅볼) · CF 대기 · CF 뜬공 · P 투구 중(pitchCamGoal, 공 z=12) · P 인플레이 · C 대기 = 7케이스 × `yaw` −1.2 · −0.6 · +0.6 · +1.2 rad + `pitch` ±0.30 rad + 조합 2개. 카메라 셰이크·컨택 펀치는 동결 후 0으로 두고 `projectToScreen(me.x, 1.15, me.z)` 로 측정.
+  - **내 선수 화면 X 변화량(최대)**: before SS 대기 576.95px · SS 인플레이 916.97px · CF 대기 693.03px · CF 뜬공 526.25px · P 투구 4,232.01px · P 인플레이 535.56px · C 536.60px → **after 7케이스 전부 0.00px**.
+  - **카메라↔내 선수 수평거리 `hypot(px - me.x, pz - me.z)` 변화량(최대)**: before +2.99 ~ +18.49m → **after 0.0000m**(전 케이스, 오차 < 0.01m). 3D 거리(`cam3Dist`)도 yaw·pitch 전 표본 변화 **0.0000m**(after), before 는 최대 20.02m.
+  - **pitch ±0.30rad**: after `py` 최저 **1.26** (≥ 0.35) · `phi` 0.030 ~ 0.693rad(클램프 0.03~1.30 안) · NaN/Infinity 0건(63표본 전부 유한). before 는 `py` 가 0.35까지 눌리고 `phi` 가 −0.156rad(음수)까지 갔다. C 대기 pitch 의 화면 X 변화 2.81px 는 카메라가 홈플레이트를 비추느라 피벗(포수)이 화면 축에서 3m 앞에 있어 생기는 최대 오차.
+  - 스크린샷 `tmp/task70/shots/before_ss_yaw10.png`(yaw=+1.0rad, 내 선수 화면 x=1286.6 — 화면 밖) → `after_ss_yaw10.png`(x=512.0, y=443.4 — 화면 중앙, 뒤에서 공전한 시점).
+- **검증 (`tmp/task70/verify70.py` · `probe70.py` · `shots70.py`)**
+  - before/after 프로브 수치 자동 판정(화면 X 변화 < 0.5px · 수평거리 변화 < 0.01m · 3D 거리 불변 · py ≥ 0.35 · phi 클램프 · 유한값 · 기준 목표 0-diff) · 실제 마우스 드래그로 yaw·유지·자동 복귀·`rttsAim` 잠금 확인 · `verify17_fly.py` 0 FAIL · esprima 0(27 .js + index 인라인 2블록) · scope_check 0 · pageerrors 0 · consoleErrors 0 · 실명 0건 · `new THREE.` 0줄 · 변경 파일 정확히 4개(`engine/rtts-defense.js` · `data/patch-notes.js` · `index.html` · `ARCHITECTURE.md`).
+- **보호**: 69차 P 놓침 실책 제거·pcP 삭제 · 68차 벌크업·에이징 · 67차 무브먼트·구속 상한 · 66차 말풍선 · 65차 비포스 판정 · 44차 `pComeR`·`pDiveR` — 전부 무변경(`rttsCamArc()` 외 코드 0줄).
+- **릴리스**: 커밋 + 태그 `v0.67-stable` · 백업 `/workspace/backups/baseball-3d_70th_stable` · 미러 `/workspace/tmp/kbo3d_deploy` → `kbo3d/kbo3d.github.io` · 라이브 3곳 HTTP 200 · SHA-256 일치.

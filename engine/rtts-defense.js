@@ -1663,6 +1663,8 @@ function syncRttsWorld(now, dt) {
 //   기본은 기존 자동 추적 카메라(ofFly The Show 스타일 포함) 100% 그대로. 빈 캔버스 영역을 터치(모바일)·마우스(PC)로
 //   드래그하면 자동 카메라 위에 yaw(좌우 무제한)·pitch(상하 소폭 클램프) 오프셋을 공전으로 얹는다.
 //   조이스틱·송구·다이빙 버튼은 각자 다른 요소 + pointerId 분리라 서로 간섭하지 않는다 (캔버스 위에서 시작한 포인터만 추적).
+//   · 70차: 공전 피벗을 시선 목표(공·홈) → '내 선수(캐릭터)' 로 변경(사용자 "그 화면 돌릴때 내 캐릭터 기준으로 돌아가게 해줄래 좀 불편하네").
+//     카메라와 시선 목표를 피벗 (내 선수 x·z, 높이 1.15m) 주위로 같은 각도로 강체 회전 → 내 선수가 화면 제자리에 고정된다.
 const rttsCamDrag = { yaw: 0, pitch: 0, pid: null, lastX: 0, lastY: 0, active: false, holdT: 0, playRef: null };
 const RTTS_CAM_HOLD = 2.1;        // 드래그를 놓은 뒤 수동 시선을 유지하는 시간(초)
 const RTTS_CAM_PITCH_MAX = 0.36;  // 상하 오프셋 클램프(rad ≈ ±20.6°)
@@ -1711,15 +1713,40 @@ function rttsCamDragTick(dt) {
 function rttsCamArc() {
   const yaw = rttsCamDrag.yaw, pit = rttsCamDrag.pitch;
   if (!rttsCamDrag.active && Math.abs(yaw) < 0.0005 && Math.abs(pit) < 0.0005) return;
-  const rx = camGoal.px - camGoal.tx, rz = camGoal.pz - camGoal.tz;
-  const cy = Math.cos(yaw), sy = Math.sin(yaw);
-  const nx = rx * cy + rz * sy, nz = -rx * sy + rz * cy;      // 시선 목표를 피벗으로 좌우 공전
-  if (pit !== 0) {
-    const r = Math.hypot(nx, nz), dy = camGoal.py - camGoal.ty;
-    const phi = clamp(Math.atan2(dy, r) - pit, 0.03, 1.30);  // 위를 보면(pit>0) 카메라가 내려앉는다
-    camGoal.py = Math.max(0.35, camGoal.ty + Math.tan(phi) * r);
+  // 70차: 피벗 = 내 선수(캐릭터). RTTS 현재 내 선수 좌표(투수 S.pitcher · 포수 S.rttsCat · 야수 S.fielders[myIdx]) —
+  //   없으면(비정상 상태) 기존처럼 시선 목표 (camGoal.tx, camGoal.ty, camGoal.tz) 로 폴백.
+  const me = (typeof rttsEntity === "function") ? rttsEntity() : null;
+  const hasMe = !!(me && isFinite(me.x) && isFinite(me.z));
+  const ax = hasMe ? me.x : camGoal.tx, az = hasMe ? me.z : camGoal.tz;
+  const ay = hasMe ? 1.15 : camGoal.ty;                       // 내 선수 가슴/허리 높이(지면 0 + 1.15m)
+  let rpx = camGoal.px - ax, rpy = camGoal.py - ay, rpz = camGoal.pz - az;   // 피벗 → 카메라
+  let rtx = camGoal.tx - ax, rty = camGoal.ty - ay, rtz = camGoal.tz - az;   // 피벗 → 시선 목표
+  if (yaw !== 0) {
+    // (px,pz) 와 (tx,tz) 를 둘 다 내 선수(ax,az) 중심으로 같은 yaw 회전 → 내 선수가 화면에서 제자리 유지!
+    const cy = Math.cos(yaw), sy = Math.sin(yaw);
+    const npx = rpx * cy + rpz * sy, npz = -rpx * sy + rpz * cy;
+    const ntx = rtx * cy + rtz * sy, ntz = -rtx * sy + rtz * cy;
+    rpx = npx; rpz = npz; rtx = ntx; rtz = ntz;
   }
-  camGoal.px = camGoal.tx + nx; camGoal.pz = camGoal.tz + nz;
+  if (pit !== 0) {
+    // 상하 회전도 피벗(내 선수) 중심 강체 회전 — 카메라↔선수 거리 유지, 고도각 phi 를 0.03~1.30rad 로 클램프.
+    //   피벗→카메라 수평 방향 h 와 수직(y) 이 이루는 평면에서 카메라·시선 목표를 같은 각도 a 만큼 돌린다.
+    const R = Math.hypot(rpx, rpz);
+    if (R > 1e-4) {
+      const hx = rpx / R, hz = rpz / R;
+      const kT = rtx * (-hz) + rtz * hx;                     // 시선 목표의 회전축 성분(불변)
+      const sT = rtx * hx + rtz * hz;                        // 시선 목표의 수평 진행 성분
+      const phi0 = Math.atan2(rpy, R);
+      const a = clamp(phi0 - pit, 0.03, 1.30) - phi0;        // 위로 드래그(pit>0) → 카메라가 내려앉고 위를 본다
+      const ca = Math.cos(a), sa = Math.sin(a);
+      const sC = R * ca - rpy * sa, uC = R * sa + rpy * ca;
+      const sT1 = sT * ca - rty * sa, uT1 = sT * sa + rty * ca;
+      rpx = sC * hx; rpz = sC * hz; rpy = uC;
+      rtx = sT1 * hx - kT * hz; rtz = sT1 * hz + kT * hx; rty = uT1;
+    }
+  }
+  camGoal.px = ax + rpx; camGoal.py = Math.max(0.35, ay + rpy); camGoal.pz = az + rpz;
+  camGoal.tx = ax + rtx; camGoal.ty = ay + rty; camGoal.tz = az + rtz;
 }
 
 // 13차: 가로 화면 RTTS 추적 카메라 — 내 선수 발끝·골드 링(발밑 반경 0.5m)이 화면 아래로 잘리지 않게
