@@ -204,7 +204,7 @@ function pitchPreviewParams(key) {
     try { const hf = sigPitcherFormFor(p.name); if (hf && hf.active) { const rp = pitcherReleasePoint(hf); x0 = rp.x; y0 = rp.y; z0 = rp.z; } } catch (e) {}   // 34차: 홈 투수 폼을 바로 넘긴다(순수 계산 — 리그 자세 무변경)
   }
   const T = (z0 - PLATE_Z) / mps;
-  const bk = careerStatMul("brk");
+  const bk = careerStatMul("brk") * ((typeof careerArchBrkMul === "function") ? careerArchBrkMul(key) : 1);   // 83차: breaker 「날카로운 각도」 변화구 무브먼트 +3% — 실제 릴리스와 같은 식 유지
   const ax = def.ax * brk * bk, ay = def.ay * brk * bk;
   const breakX = 0.125 * ax * T * T, breakY = 0.125 * ay * T * T;
   return { def: def, key: def.key, kmh: kmh, T: T, ax: ax, ay: ay, breakX: breakX, breakY: breakY, x0: x0, y0: y0, z0: z0 };
@@ -1010,7 +1010,7 @@ function startGauge() {
   if (S.phase !== "aim" || !isPitchCtrl()) return;
   // 체력이 떨어지면 게이지가 빨라지고(0.84s→0.60s) PERFECT/GREAT/GOOD 구간이 좁아진다(100%→74%)
   const stam01 = clamp(S.staminaByTeam.home / 100, 0, 1);
-  S.gaugeWf = clamp((0.74 + 0.26 * stam01) * careerStatMul("ctl"), 0.55, 1.12);   // 5차: 커리어 제구(판정 창)
+  S.gaugeWf = clamp((0.74 + 0.26 * stam01) * careerStatMul("ctl") * ((typeof careerArchGaugeMul === "function") ? careerArchGaugeMul() : 1), 0.55, 1.12);   // 5차: 커리어 제구(판정 창) · 83차: command 「칼제구」 퍼펙트/코너 판정 허용 폭 +3%
   S.gaugeDur = 0.60 + 0.24 * stam01;
   S.phase = "gauge"; S.gaugeT = 0; S.gaugeGrade = null;
   if (ui.gaugeWrap && ui.gaugeWrap.style && ui.gaugeWrap.style.setProperty) {
@@ -1065,7 +1065,7 @@ function releaseUserPitch() {
   const _vcap = careerPitchKmhCap(def);   // 67차: 커리어 유저 투수 리그별 구속 상한(등급 보정 포함 후 clamp — hs 포심 152 · kbo 160 · mlb 165)
   const kmhC = (_vcap != null && kmh > _vcap) ? _vcap : kmh;
   const mps = kmhC / 3.6;
-  const sc = (gradeScatter + (1 - stam01) * 0.05) / _ctlMul;
+  const sc = (gradeScatter + (1 - stam01) * 0.05) / _ctlMul * ((typeof careerArchScatterMul === "function") ? careerArchScatterMul() : 1);   // 83차: command 「칼제구」 릴리스 산포 −3%
   let tx = S.aim.x + gauss() * sc;
   let ty = S.aim.y + gauss() * sc * 0.8;
   // 22차: 실투(HANGER) — 공이 가운데(존 중앙 높이)로 몰리는 현실적 리스크
@@ -1074,7 +1074,7 @@ function releaseUserPitch() {
     ty = lerp(ty, 0.92 + gauss() * 0.04, 0.42);
   }
   tx = clamp(tx, -0.78, 0.78); ty = clamp(ty, 0.04, 1.92);
-  const brk = gradeBreak * (0.75 + 0.25 * stam01) * _brkMul;
+  const brk = gradeBreak * (0.75 + 0.25 * stam01) * _brkMul * ((typeof careerArchBrkMul === "function") ? careerArchBrkMul(key) : 1);   // 83차: breaker 「날카로운 각도」 변화구 무브먼트 +3%
   const b = S.ball;
   const rp = pitcherReleasePoint();
   b.x = rp.x; b.y = rp.y; b.z = rp.z; b.trail = []; b.visible = true; b.bounces = 0;
@@ -1385,6 +1385,9 @@ function aiBatterDecideCore(info, mind) {
   else if (info.grade === "miss") contactProb *= 1.32;
   const fast = (info.key === "four" || info.key === "two");
   contactProb *= fast ? 1.05 : 0.92;
+  // 83차(v0.80): 커리어 투수 아키타입 기본 패시브 — fireballer 「묵직한 구위」 포심·투심 헛스윙 +2% · breaker 「날카로운 각도」 변화구 헛스윙 +3% ('바로 한 판' 0-diff)
+  if (fast) contactProb *= (typeof careerArchHeatMul === "function") ? careerArchHeatMul() : 1;
+  else contactProb *= (typeof careerArchBreakWhiffMul === "function") ? careerArchBreakWhiffMul() : 1;
   if (inZ) { if (insideEdge < 0.05) contactProb *= 0.88; }
   else contactProb *= borderDist < 0.08 ? 0.70 : 0.50;
   if (S.strikes === 2) contactProb *= 0.95;
@@ -1557,7 +1560,8 @@ function judgeUserSwing() {
     const dyOut = Math.max(ZONE.yB - py, py - ZONE.yT, 0);
     const outDist = Math.hypot(dxOut, dyOut);
     const _zoneEye = hlBatOn() ? hlStatMul("eye") : 1;   // 7차→8차: 커리어 하이라이트 타석 — 선구안 존 경계 보정(커브)
-    if (outDist > 0.10 * _zoneEye) {   // 40차: 보더라인 허용 폭 0.08→0.10 (그보다 먼 볼은 여전히 헛스윙)
+    const _zoneEyeA = _zoneEye * ((typeof careerArchOn === "function" && careerArchOn("tablesetter")) ? 1.02 : 1);   // 83차(v0.80): 아키타입 기본 패시브 — tablesetter 「끈질긴 눈」 존 경계 파울 커트 +2% (커리어 경기 한정)
+    if (outDist > 0.10 * _zoneEyeA) {   // 40차: 보더라인 허용 폭 0.08→0.10 (그보다 먼 볼은 여전히 헛스윙)
       S.whiffPending = true;
       if (typeof careerXpEvent === "function") careerXpEvent("chase_ball");
       showCallout("헛스윙!", "존에서 너무 먼 볼", "#ff6b6b", 800);
@@ -1574,7 +1578,13 @@ function judgeUserSwing() {
   }
   // 7차: 커리어 하이라이트 내 타석 — 컨택(con)이 스위트스팟 여유(q 가산·약타구 파울 확률)에 소폭 반영
   const _conShift = hlConQShift();
-  const q = clamp(quality + (guessHit ? 0.06 : 0) + _conShift, 0, 1.05);
+  // 83차(v0.80): 아키타입 기본 패시브 — cleanup 「클린업의 위압감」 장타 질 q +0.02 · tablesetter 「끈질긴 눈」 존 경계(0.06m) 컨택 q +0.02 (커리어 경기 한정 · '바로 한 판' 0-diff)
+  let _archQ = 0;
+  if (typeof careerArchOn === "function") {
+    if (careerArchOn("cleanup")) _archQ += 0.02;
+    if (careerArchOn("tablesetter") && Math.min(px - ZONE.xL, ZONE.xR - px, py - ZONE.yB, ZONE.yT - py) < 0.06) _archQ += 0.02;
+  }
+  const q = clamp(quality + (guessHit ? 0.06 : 0) + _conShift + _archQ, 0, 1.05);
   let forceFoul = false;
   // 40차: 약타구(q<0.4) 파울 확률 0.42→0.24 — 파울 도배 대신 인플레이 땅볼/뜬공 아웃이 실제로 나오게
   if (q < 0.4 && Math.random() < 0.24 / (1 + _conShift * 2.2)) forceFoul = true;

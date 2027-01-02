@@ -334,6 +334,9 @@ function careerHubTopHtml(c) {
   set("hub-ovr", String(ovr));
   { const tb = $("hub-train-badge"); if (tb) { const tp = (typeof careerTrainPts === "function") ? careerTrainPts(c) : 0; tb.textContent = String(tp); tb.classList.toggle("hidden", tp <= 0); } }   // 25차: 집중 훈련 탭 숫자 뱃지
   const ogEl = $("hub-ovr-grade"); if (ogEl) { ogEl.textContent = og; ogEl.className = "g-" + og.toLowerCase(); }
+  // 83차: 헤더 아키타입 배지(💥 클린업 히터 등) — 기존 세이브는 careerSanitize 기본값
+  { const ac = $("hub-arch-chip"); const aa = (typeof careerArchOf === "function") ? careerArchOf(c) : null;
+    if (ac) { if (aa) { ac.textContent = aa.icon + " " + aa.name; ac.classList.remove("hidden"); } else ac.classList.add("hidden"); } }
   // 30차: 안 읽은 카톡/메시지 뱃지
   { const mb = $("hub-msg-badge"); const un = (typeof careerMsgUnread === "function") ? careerMsgUnread(c) : 0;
     if (mb) { mb.textContent = String(un); mb.classList.toggle("hidden", un <= 0); } }
@@ -498,6 +501,13 @@ function careerPRoleRowHtml(c) {
     `<span class="hb-prole-note" id="hb-prole-note">${commEsc(CAREER_PROLE_DESC[cur] || "")}</span></div>`;
 }
 
+// ── 83차(v0.80): 허브 프로필 아키타입 배지 + 기본 패시브 1줄 ──
+function careerArchBadgeHtml(c) {
+  const a = (typeof careerArchOf === "function") ? careerArchOf(c) : null;
+  if (!a) return "";
+  return `<div class="hb-arch" id="hb-arch-badge"><b>${a.icon} ${commEsc(a.name)}</b><span><em>기본 패시브 「${commEsc(a.passiveName)}」</em> ${commEsc(a.passiveDesc)}</span></div>`;
+}
+
 function careerHubHomeHtml(c) {
   const L = CAREER_LEAGUES[c.league], isP = c.pos === "P";
   let out = "";
@@ -525,6 +535,7 @@ function careerHubHomeHtml(c) {
   out += `<div class="hub-card hb-stats" id="hub-stats-card">` +
     `<div class="hub-card-title"><span>📊 내 스텟</span><small>기준 60 = ×1.00</small></div>` +
     `<div class="hb-bars">${bars}</div>` +
+    careerArchBadgeHtml(c) +
     (!isP ? careerThrowBadgeHtml(c) : "") +
     (isP ? careerPRoleRowHtml(c) : "") +
     `<div class="hb-lines"><span>${totTxt}</span></div></div>`;

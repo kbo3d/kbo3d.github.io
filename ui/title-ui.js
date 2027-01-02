@@ -157,6 +157,28 @@ function syncSetupPosUI() {
   const pr = document.getElementById("setup-prole");
   if (pr && pr.classList) pr.classList.toggle("hidden", setupPos !== "P");
   if (setupPos === "P") syncSetupPRoleUI();
+  syncSetupArchUI();   // 83차: 포지션 그룹(야수↔투수)에 맞는 아키타입 카드 3장
+}
+// ── 83차(v0.80): 신입 아키타입 3장 카드(아이콘 + 이름 + 스텟 ±preview + 기본 패시브 1줄) ──
+function careerArchCardHtml(a, active) {
+  const keys = careerStatKeys(a.group === "P" ? "P" : "SS");
+  const dl = keys.filter(function (k) { return Number(a.deltas[k] || 0) !== 0; }).map(function (k) {
+    const d = Number(a.deltas[k]); const txt = (d > 0 ? "+" : "−") + Math.abs(d);
+    return `<i class="${d > 0 ? "up" : "dn"}">${CAREER_STAT_LABEL[k]} ${txt}</i>`;
+  }).join("");
+  return `<button class="arch-card${active ? " active" : ""}" type="button" role="radio" aria-checked="${active ? "true" : "false"}" data-arch="${a.id}">` +
+    `<span class="arch-top"><span class="arch-ico">${a.icon}</span><b class="arch-name">${a.name}</b></span>` +
+    `<span class="arch-role">${a.role}</span>` +
+    `<span class="arch-deltas">${dl}</span>` +
+    `<span class="arch-passive"><em>「${a.passiveName}」</em> ${a.passiveDesc}</span>` +
+  `</button>`;
+}
+function syncSetupArchUI() {
+  if (typeof document === "undefined") return;
+  const list = careerArchList(setupPos);
+  if (list.length && !list.some(function (a) { return a.id === setupArch; })) setupArch = list[0].id;   // 야수↔투수 전환 시 첫 번째 아키타입 자동 선택
+  const grid = document.getElementById("setup-arch-grid");
+  if (grid) grid.innerHTML = list.map(function (a) { return careerArchCardHtml(a, a.id === setupArch); }).join("");
 }
 function syncSetupPRoleUI() {
   if (typeof document === "undefined" || !document.querySelectorAll) return;
@@ -327,6 +349,7 @@ function openTitlePanel(kind) {
     const baseC = (careerNewSlotTarget == null) ? career : null;   // 42차: 빈 슬롯 새 커리어는 기본값으로 시작
     setupPos = (baseC && CAREER_POS.indexOf(baseC.pos) >= 0) ? baseC.pos : (setupPos || "SS");
     setupPRole = (baseC && baseC.pos === "P" && typeof careerPRole === "function") ? careerPRole(baseC) : setupPRole || "SP";
+    setupArch = careerArchSanitize(setupPos, setupArch);   // 83차: 현재 포지션 그룹에 맞는 아키타입인지 확인(아니면 기본값)
     const inp = document.getElementById("setup-name"); if (inp) inp.value = (baseC && baseC.name) || "박선우";
     fillSetupClubs();
     setupClub = (baseC && baseC.league === "hs" && careerClub(baseC.club)) ? baseC.club : (setupClub || CAREER_DEFAULT_CLUB.hs);
@@ -489,6 +512,14 @@ function initTitleUI() {
   const pnModal = document.getElementById("patch-notes-modal");
   if (pnModal) pnModal.addEventListener("click", (e) => { if (e && e.target === pnModal) { playSound("ui"); closePatchNotes(); } });
   document.querySelectorAll("#setup-pos-grid .pos-pick").forEach((b) => b.addEventListener("click", (e) => { if (e && e.preventDefault) e.preventDefault(); setupPos = b.dataset.pos; syncSetupPosUI(); playSound("tick"); }));
+  // 83차: 아키타입 카드 선택(동적 렌더 — 컨테이너 위임)
+  const archGrid = document.getElementById("setup-arch-grid");
+  if (archGrid) archGrid.addEventListener("click", (e) => {
+    const b = (e && e.target && e.target.closest) ? e.target.closest(".arch-card") : null;
+    if (!b || !b.dataset || !b.dataset.arch) return;
+    if (e.preventDefault) e.preventDefault();
+    setupArch = b.dataset.arch; syncSetupArchUI(); playSound("tick");
+  });
   // 75차: 투수 보직 선택 칩(SP 선발 / RP 계투 / CP 마무리)
   document.querySelectorAll("#setup-prole-grid .prole-pick").forEach((b) => b.addEventListener("click", (e) => { if (e && e.preventDefault) e.preventDefault(); setupPRole = b.dataset.prole; syncSetupPRoleUI(); playSound("tick"); }));
   on("setup-club", () => { const selC = document.getElementById("setup-club"); if (selC && selC.value) setupClub = selC.value; });
@@ -505,7 +536,7 @@ function initTitleUI() {
     const nm = (inp && inp.value ? inp.value : "").replace(/[<>"&]/g, "").trim().slice(0, 8) || "박선우";
     const selC = document.getElementById("setup-club");
     const sc = selC && selC.value ? selC.value : setupClub;
-    careerCreateInSlot(target, nm, setupPos, sc, setupPos === "P" ? setupPRole : null);
+    careerCreateInSlot(target, nm, setupPos, sc, setupPos === "P" ? setupPRole : null, setupArch);
     playSound("nice");
     closeTitlePanel();
     openCareerHub("home");   // 6차: 새 커리어도 바로 경기가 아니라 커리어 허브로 입장

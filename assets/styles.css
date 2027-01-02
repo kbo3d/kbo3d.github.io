@@ -3419,3 +3419,52 @@ body.in-play .callout-sub, body.in-play .banner-sub { flex: 0 1 auto; min-width:
   .prole-pick b { font-size: 11px; }
   .prole-pick small { font-size: 8px; }
 }
+
+/* ══════════════ 83차(v0.80): 신입 아키타입 3종 카드 · 허브 아키타입+패시브 배지 ══════════════ */
+.arch-label-note { font-weight: 700; font-size: 9.5px; color: #8fb0cb; margin-left: 4px; }
+.arch-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-bottom: 4px; }
+.arch-card {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 3px; min-width: 0; min-height: 44px; padding: 7px 7px 7px;
+  border-radius: 12px; border: 1px solid var(--line); background: rgba(255,255,255,.045); color: var(--text);
+  font-family: inherit; text-align: left; cursor: pointer; touch-action: manipulation;
+}
+.arch-card:active { transform: translateY(1px); }
+.arch-card.active { border-color: var(--gold); background: rgba(255,209,102,.16); box-shadow: inset 0 0 0 1px rgba(255,209,102,.5); }
+.arch-top { display: flex; align-items: center; gap: 4px; min-width: 0; width: 100%; }
+.arch-ico { flex: none; font-size: 15px; line-height: 1; }
+.arch-name { font-size: 12.5px; font-weight: 900; color: #fff; line-height: 1.15; word-break: keep-all; min-width: 0; }
+.arch-card.active .arch-name { color: var(--gold); }
+.arch-role { font-size: 9.5px; font-weight: 800; color: #9db3c8; }
+.arch-card.active .arch-role { color: #ffe6a6; }
+.arch-deltas { display: flex; flex-wrap: wrap; gap: 2px 4px; min-width: 0; }
+.arch-deltas i { font-style: normal; font-size: 9.5px; font-weight: 800; white-space: nowrap; line-height: 1.25; }
+.arch-deltas i.up { color: #86efac; }
+.arch-deltas i.dn { color: #fca5a5; }
+.arch-passive { font-size: 9px; font-weight: 700; color: #cfe3f3; line-height: 1.3; word-break: keep-all; }
+.arch-passive em { font-style: normal; font-weight: 900; color: #ffe6a6; }
+
+.hub-chip.hub-arch { color: #ffe6a6; border-color: rgba(255,209,102,.45); background: rgba(255,209,102,.12); }
+.hub-chip.hub-arch.hidden { display: none; }
+.hb-arch { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; margin-top: 5px; padding: 4px 7px; border-radius: 9px; border: 1px solid rgba(255,209,102,.35); background: rgba(255,209,102,.10); font-size: 9.5px; font-weight: 700; color: #cfe3f3; line-height: 1.35; min-width: 0; }
+.hb-arch b { font-size: 10.5px; font-weight: 900; color: #ffe6a6; white-space: nowrap; }
+.hb-arch em { font-style: normal; font-weight: 900; color: #fff; }
+.hb-arch span { min-width: 0; }
+
+@media (max-width: 380px) and (min-height: 481px) {
+  .arch-name { font-size: 11.5px; }
+  .arch-deltas i { font-size: 8.5px; }
+  .arch-passive { font-size: 8.5px; }
+}
+@media (max-height: 480px) {
+  .arch-label-note { display: none; }
+  .arch-grid { gap: 4px; margin-bottom: 4px; }
+  .arch-card { padding: 4px 5px 4px; gap: 1px; border-radius: 9px; }
+  .arch-ico { font-size: 12px; }
+  .arch-name { font-size: 10.5px; }
+  .arch-role { display: none; }
+  .arch-deltas { gap: 1px 3px; }
+  .arch-deltas i { font-size: 8px; }
+  .arch-passive { font-size: 7.5px; line-height: 1.25; }
+  .hb-arch { margin-top: 3px; padding: 2px 5px; font-size: 8px; border-radius: 6px; }
+  .hb-arch b { font-size: 8.5px; }
+}

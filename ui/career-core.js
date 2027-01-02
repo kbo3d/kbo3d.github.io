@@ -62,6 +62,37 @@ const CAREER_START_STATS = {
   C: { con: 54, pow: 54, spd: 48, arm: 58, fld: 58, eye: 53 },
   P: { vel: 56, ctl: 54, brk: 52, sta: 55 }
 };
+// ── 83차(v0.80): 커리어 신입 아키타입 6종(야수 3 · 투수 3) + 기본 패시브 ──
+//   · 초기 스텟 = 포지션 기본값(CAREER_START_STATS) + 델타. 델타 총합은 6종 모두 0 — 포지션 기본 총합과 동일(균형)
+//   · 기존 세이브(archetype 없음)는 careerSanitize 가 기본값만 채우고 스텟은 절대 건드리지 않는다
+//   · 기본 패시브는 커리어 경기(S.careerOn)에서만 미세 보정 — '바로 한 판'은 100% 0-diff
+const CAREER_ARCHETYPES = {
+  cleanup:     { id: "cleanup",     group: "DEF", icon: "💥", name: "클린업 히터",     role: "장타형",     deltas: { pow: 7, arm: 2, con: -3, spd: -4, fld: -2 }, passiveName: "클린업의 위압감", passiveDesc: "장타 배럴·비거리 보정 +2%" },
+  tablesetter: { id: "tablesetter", group: "DEF", icon: "🎯", name: "테이블 세터",     role: "컨택·출루형", deltas: { con: 6, eye: 4, spd: 2, pow: -7, fld: -2, arm: -3 }, passiveName: "끈질긴 눈", passiveDesc: "존 경계 파울 커트·컨택 보정 +2%" },
+  ironglove:   { id: "ironglove",   group: "DEF", icon: "🛡️", name: "아이언 글러브",   role: "수비형",     deltas: { fld: 7, arm: 4, spd: 2, pow: -7, con: -3, eye: -3 }, passiveName: "철벽 반응", passiveDesc: "수비 다이빙·반응 반경·송구 정확 보정 +3%" },
+  fireballer:  { id: "fireballer",  group: "P",   icon: "🔥", name: "파이어볼러",       role: "구속형",     deltas: { vel: 7, sta: 2, ctl: -5, brk: -4 }, passiveName: "묵직한 구위", passiveDesc: "포심·투심 구위·헛스윙 보정 +2%" },
+  breaker:     { id: "breaker",     group: "P",   icon: "🌀", name: "브레이킹 마스터", role: "변화구형",   deltas: { brk: 7, vel: 1, ctl: -4, sta: -4 }, passiveName: "날카로운 각도", passiveDesc: "변화구 무브먼트·헛스윙 보정 +3%" },
+  command:     { id: "command",     group: "P",   icon: "🧭", name: "커맨드 에이스",   role: "제구형",     deltas: { ctl: 7, sta: 3, vel: -6, brk: -4 }, passiveName: "칼제구", passiveDesc: "릴리스 퍼펙트 존·코너 정밀도 보정 +3%" }
+};
+const CAREER_ARCH_ORDER = { DEF: ["cleanup", "tablesetter", "ironglove"], P: ["fireballer", "breaker", "command"] };
+const CAREER_ARCH_DEFAULT = { DEF: "tablesetter", P: "fireballer" };   // 기존 세이브 마이그레이션 기본값
+function careerArchGroup(pos) { return (pos === "P") ? "P" : "DEF"; }
+function careerArchList(pos) { const g = careerArchGroup(pos); return CAREER_ARCH_ORDER[g].map(function (id) { return CAREER_ARCHETYPES[id]; }); }
+function careerArchSanitize(pos, arch) {
+  const g = careerArchGroup(pos);
+  return (typeof arch === "string" && CAREER_ARCHETYPES[arch] && CAREER_ARCHETYPES[arch].group === g) ? arch : CAREER_ARCH_DEFAULT[g];
+}
+function careerArchOf(c) { return (c && CAREER_ARCHETYPES[c.archetype]) ? CAREER_ARCHETYPES[c.archetype] : null; }
+// 기본 패시브 발동 여부 — 커리어 경기(S.careerOn) + 해당 아키타입일 때만 true ('바로 한 판' 0-diff)
+function careerArchOn(id) { return !!(typeof S !== "undefined" && S.careerOn && S.career && S.career.archetype === id && CAREER_ARCHETYPES[id]); }
+// ── 기본 패시브 미세 보정값 (엔진에서 호출 · 커리어 경기 한정) ──
+function careerArchReach() { return careerArchOn("ironglove") ? 1.04 : 1; }                       // 「철벽 반응」 수비 포구·반응 반경 ×1.04
+function careerArchThrowAcc() { return careerArchOn("ironglove") ? 0.97 : 1; }                    // 「철벽 반응」 정밀 송구 정확 보정 +3% (조준 반경 ×0.97)
+function careerArchBrkMul(key) { return (careerArchOn("breaker") && key !== "four" && key !== "two") ? 1.03 : 1; }   // 「날카로운 각도」 변화구 무브먼트 +3%
+function careerArchHeatMul() { return careerArchOn("fireballer") ? 0.98 : 1; }                    // 「묵직한 구위」 포심·투심 헛스윙 +2% (AI contactProb ×0.98)
+function careerArchBreakWhiffMul() { return careerArchOn("breaker") ? 0.97 : 1; }                // 「날카로운 각도」 변화구 헛스윙 +3% (AI contactProb ×0.97)
+function careerArchGaugeMul() { return careerArchOn("command") ? 1.03 : 1; }                     // 「칼제구」 퍼펙트·코너 판정 허용 폭 +3%
+function careerArchScatterMul() { return careerArchOn("command") ? 0.97 : 1; }                   // 「칼제구」 릴리스 산포 −3%
 const CAREER_GRADE_KEYS = ["S", "A", "B", "C", "D", "E", "F"];
 const CAREER_GRADE_GROWTH = { S: 5, A: 4, B: 3, C: 2, D: 1, E: 0, F: 0 };   // 전체 스텟 성장 (S는 핵심 2스텟 추가 +1)
 const CAREER_OVR_REQ = { hs: 60, kbo: 82 };                                   // 15차: 승급/영입 필수 실력(OVR) — 고교 60 · KBO→MLB 포스팅 72→82 대폭 상향
@@ -101,16 +132,18 @@ let titlePanel = null;    // 열린 타이틀 패널 키
 let titleT = 0;           // 타이틀 카메라 회전 시간
 let setupPos = "SS";
 let setupPRole = "SP";   // 75차: 새 투수 커리어 생성 시 고르는 보직(SP 선발 · RP 중간 계투 · CP 마무리)
+let setupArch = "cleanup";   // 83차: 새 커리어 생성 시 고르는 신입 아키타입(현재 setupPos 그룹 안에서만 유효 · 그룹 전환 시 첫 번째 자동 선택)
 let setupClub = CAREER_DEFAULT_CLUB.hs;   // 5차: 고교 신입 소속 학교
 
 // 7차: 타격 기록(ab·h·b2·b3·hr·rbi·bb·so) 추가 — 옛 세이브는 careerSanitize.fill이 0으로 자동 마이그레이션
 function zeroCareerStats() { return { games: 0, po: 0, a: 0, errors: 0, dp: 0, great: 0, stealsCaught: 0, ofAssist: 0, outs: 0, runs: 0, hits: 0, k: 0, wins: 0, sv: 0, hld: 0, ab: 0, h: 0, b2: 0, b3: 0, hr: 0, rbi: 0, bb: 0, so: 0 }; }
-function newCareer(name, pos, club, pRole) {
+function newCareer(name, pos, club, pRole, arch) {
   const p = (CAREER_POS.indexOf(pos) >= 0 ? pos : "SS");
   const cb = careerClub(club);
   const cid = (cb && cb.league === "hs") ? club : careerDefaultClub("hs");
-  return { v: 2, active: true, name: name || "박선우", pos: p, pRole: (p === "P") ? ((pRole === "RP" || pRole === "CP") ? pRole : "SP") : null, league: "hs", club: cid, year: 1, ageBase: 16,
-    stats: defaultCareerStats(p), history: [], lastGrade: null, lastScore: null, lastYear: null, pending: null,
+  const archId = careerArchSanitize(p, arch);   // 83차: 신입 아키타입 — 포지션 그룹(야수/투수)에 맞지 않으면 기본값
+  return { v: 2, active: true, name: name || "박선우", pos: p, pRole: (p === "P") ? ((pRole === "RP" || pRole === "CP") ? pRole : "SP") : null, archetype: archId, league: "hs", club: cid, year: 1, ageBase: 16,
+    stats: defaultCareerStats(p, archId), history: [], lastGrade: null, lastScore: null, lastYear: null, pending: null,
     games: 0, kboSeasons: 0, season: zeroCareerStats(), total: zeroCareerStats(), badges: [], goals: {}, promos: 0, fails: 0,
     salary: 0, training: null, contract: null, military: { status: "none", seasonsLeft: 0, defer: false, warn: false, forced: false, agTries: 0, agLastYear: 0, log: [] },
     kneelThrowUnlocked: false,   // 13차: 향후 커리어 훈련 '앉아서 송구' 해금 훅 (기본 false — 아직 해금 방법 없음, 기상 중 빠른 송구를 무릎 송구로 잇는 자리)
@@ -143,6 +176,8 @@ function careerSanitize(c) {
   c.promos = Math.max(0, Math.floor(Number(c.promos) || 0)); c.fails = Math.max(0, Math.floor(Number(c.fails) || 0));
   // ── 5차 마이그레이션: 스텟 없는 옛 세이브 → 포지션 기본 스텟 자동 초기화 · 연차 · 클럽 · 히스토리 ──
   c.stats = normalizeCareerStats(c.pos, c.stats);
+  // 83차: 아키타입 마이그레이션 — 옛 세이브(archetype 없음)는 기본값(야수 tablesetter · 투수 fireballer)만 채우고 스텟은 절대 변경하지 않는다
+  c.archetype = careerArchSanitize(c.pos, c.archetype);
   c.year = Math.max(1, Math.min(99, Math.floor(Number(c.year) || 1)));
   // 9차: 나이 기준(새 커리어 고교 1학년 17세 = ageBase 16 + 연차) — 기존 프로 세이브는 옛 기준(18 + 연차) 유지
   if (c.ageBase == null || !isFinite(Number(c.ageBase))) c.ageBase = (c.league === "hs") ? 16 : 18;
@@ -459,11 +494,11 @@ function careerSelectSlot(id) {
   return { ok: true, id: sid, empty: false };
 }
 // 지정 슬롯에 새 커리어를 생성해 저장·활성화 (기존 내용은 교체 — UI 는 빈 슬롯에서만 호출)
-function careerCreateInSlot(id, name, pos, club, pRole) {
+function careerCreateInSlot(id, name, pos, club, pRole, arch) {
   const sid = careerSlotValidId(id);
   if (!sid) return null;
   if (career && careerSlotValidId(careerActiveSlot)) saveCareer();
-  const c = newCareer(name, pos, club, pRole);
+  const c = newCareer(name, pos, club, pRole, arch);
   c.slotId = sid; c.updatedAt = Date.now();
   careerActiveSlot = sid; career = c;
   saveCareer();
@@ -528,10 +563,13 @@ function careerDeleteSlot(id) {
 
 // ── 5차: 선수 스텟 · OVR · 플레이 배율 ───────────────────────
 function careerStatKeys(pos) { return pos === "P" ? CAREER_STAT_KEYS.P : CAREER_STAT_KEYS.DEF; }
-function defaultCareerStats(pos) {
+function defaultCareerStats(pos, arch) {
   const src = CAREER_START_STATS[pos] || CAREER_START_STATS.SS;
   const keys = careerStatKeys(pos); const out = {};
   keys.forEach((k) => { out[k] = clamp(Math.floor(Number(src[k]) || 50), CAREER_STAT_MIN, CAREER_STAT_MAX); });
+  // 83차: 아키타입 델타 적용(합계 0 균형) · arch 없으면 기존 포지션 기본값 그대로
+  const a = (typeof arch === "string" && CAREER_ARCHETYPES[arch] && CAREER_ARCHETYPES[arch].group === careerArchGroup(pos)) ? CAREER_ARCHETYPES[arch] : null;
+  if (a) keys.forEach((k) => { const d = Number(a.deltas[k] || 0); if (d) out[k] = clamp(out[k] + d, CAREER_STAT_MIN, CAREER_STAT_MAX); });
   return out;
 }
 function normalizeCareerStats(pos, stats) {

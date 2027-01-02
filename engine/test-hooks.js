@@ -701,3 +701,30 @@ if (window.__BB) {
     window.__BB.career.createP = function (name, pos, club, pRole) { career = newCareer(name, pos, club, pRole); S.career = career; careerResult = null; saveCareer(); return career; };
   }
 }
+
+// ── 83차(v0.80) 테스트 훅: 신입 아키타입 6종(야수 3 · 투수 3) · 기본 패시브 ──
+if (window.__BB) {
+  window.__BB.career83 = {
+    archetypes: function () { return JSON.parse(JSON.stringify(CAREER_ARCHETYPES)); },
+    order: function () { return JSON.parse(JSON.stringify(CAREER_ARCH_ORDER)); },
+    defaultId: function (pos) { return CAREER_ARCH_DEFAULT[careerArchGroup(pos)]; },
+    list: function (pos) { return careerArchList(pos).map(function (a) { return { id: a.id, group: a.group, icon: a.icon, name: a.name, role: a.role, deltas: a.deltas, passiveName: a.passiveName, passiveDesc: a.passiveDesc }; }); },
+    sanitize: function (pos, arch) { return careerArchSanitize(pos, arch); },
+    defaultStats: function (pos, arch) { return defaultCareerStats(pos, arch); },
+    baseStats: function (pos) { return JSON.parse(JSON.stringify(CAREER_START_STATS[pos] || CAREER_START_STATS.SS)); },
+    create: function (name, pos, club, pRole, arch) { career = newCareer(name, pos, club, pRole, arch); S.career = career; careerResult = null; saveCareer(); return career; },
+    archOf: function (c) { return careerArchOf(c === undefined ? career : c); },
+    archOn: function (id) { return careerArchOn(id); },
+    fx: function () { return { reach: careerArchReach(), throwAcc: careerArchThrowAcc(), brkMul: careerArchBrkMul("slider"), brkFour: careerArchBrkMul("four"), heat: careerArchHeatMul(), breakWhiff: careerArchBreakWhiffMul(), gauge: careerArchGaugeMul(), scatter: careerArchScatterMul() }; },
+    setupState: function () { return { pos: setupPos, arch: setupArch, pRole: setupPRole }; },
+    cards: function () {
+      const g = document.getElementById("setup-arch-grid"); if (!g) return [];
+      return Array.prototype.map.call(g.querySelectorAll(".arch-card"), function (b) { return { arch: b.dataset.arch, active: b.classList.contains("active"), text: b.textContent.replace(/\s+/g, " ").trim() }; });
+    },
+    badge: function () { const h = document.getElementById("hub-arch-chip"); const c = document.getElementById("hb-arch-badge"); return { chip: h ? h.textContent : null, chipHidden: !!(h && h.classList.contains("hidden")), card: c ? c.textContent.replace(/\s+/g, " ").trim() : null }; }
+  };
+  if (window.__BB.career) {
+    window.__BB.career.createArch = window.__BB.career83.create;
+    window.__BB.career.archetype = function () { return career ? career.archetype : null; };
+  }
+}

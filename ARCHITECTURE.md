@@ -2596,3 +2596,43 @@ CSS 2건 (HTML/JS 어디에도 등장하지 않는 셀렉터): `.dock-top`(1줄)
 - `probe81.py`·`probe80.py` 재실행(v0.79) before(v0.78)와 완전 동일. `nodiff82.py`: 타자 모드 520 · RTTS 유격수 땅볼 800 · RTTS 중견수 뜬공 800 = 상태·카메라 **0행 차이**; 투수 모드 루킹 620은 카메라 0행 차이(공 궤적만 ① 난수 순서 변화로 릴리스 지터 최대 x 2.3cm). `verify17_fly.py` 8시나리오 **0 FAIL**.
 - 보호: 81차 `S.aiMind` 심리·유인구 추격 · 80차 노림수·터널링 · 79차 `PITCH_CONTACT_HOLD 0.24` · 78차 `hairBack.visible=false` · 77차 `PITCH_Z0 42.0` · 76차 즉시 컷 · 75차 SP/RP/CP 하이라이트 · 74차 walkup 연출 · 72차 FOV 펀치 · 46차 스윙률 · 47차 존 비율 전부 무변경.
 - 릴리스: 커밋 + 태그 `v0.79-stable` → origin 푸시 · 미러 `/workspace/tmp/kbo3d_deploy` → `kbo3d/kbo3d.github.io` · 라이브 3곳 HTTP 200 · `v0.79` · 변경 파일 SHA-256 일치 확인.
+
+## 71. 83차(v0.80) — 커리어 신입 아키타입 6종(야수 3 · 투수 3) + 기본 패시브
+
+> 커밋: 83차(v0.80) · 태그 `v0.80-stable` · 이전 기준선 `v0.79-stable`(b3b7623) · 백업 `/workspace/backups/baseball-3d_83rd_stable`
+> 사용자 요청: "맨 처음에 포지션 고르면 그 능력치 배분 된것 중에 뭐 특출난거 3개중에 하나 고르게 해줘 뭐 장타향, 컨택형, 수비형, 구속형, 변화구형 뭐 그런거 이름들은 좀 다르게 해주고" · 이름 확정 "이 이름으로 83차 진행해줘!"(야수 💥 클린업 히터 · 🎯 테이블 세터 · 🛡️ 아이언 글러브 / 투수 🔥 파이어볼러 · 🌀 브레이킹 마스터 · 🧭 커맨드 에이스) · "그리고 각 포지션마다 패시브 같은거 가지게 해줘"
+> 변경 파일 10개: `ui/career-core.js` · `ui/title-ui.js` · `ui/career-hub.js` · `engine/gameplay-sim.js` · `engine/rtts-defense.js` · `engine/test-hooks.js` · `assets/styles.css` · `index.html` · `data/patch-notes.js` · `ARCHITECTURE.md` — `new THREE.` 0줄.
+
+### ① 아키타입 정의 — `CAREER_ARCHETYPES` (`ui/career-core.js`)
+- 초기 스텟 = 포지션 기본값(`CAREER_START_STATS`) + 델타. **6종 델타 총합 0** — 스텟 총합·OVR 이 기본 배분과 동일(야수 SS 333 · OVR 55 / 투수 P 217 · OVR 54).
+- **야수(DEF)**: `cleanup` 💥 클린업 히터(장타형) `pow +7 · arm +2 · con −3 · spd −4 · fld −2` · `tablesetter` 🎯 테이블 세터(컨택·출루형) `con +6 · eye +4 · spd +2 · pow −7 · fld −2 · arm −3` · `ironglove` 🛡️ 아이언 글러브(수비형) `fld +7 · arm +4 · spd +2 · pow −7 · con −3 · eye −3`.
+- **투수(P)**: `fireballer` 🔥 파이어볼러(구속형) `vel +7 · sta +2 · ctl −5 · brk −4` · `breaker` 🌀 브레이킹 마스터(변화구형) `brk +7 · vel +1 · ctl −4 · sta −4` · `command` 🧭 커맨드 에이스(제구형) `ctl +7 · sta +3 · vel −6 · brk −4`.
+- `CAREER_ARCH_ORDER`(그룹별 카드 순서) · `CAREER_ARCH_DEFAULT`(야수 `tablesetter` · 투수 `fireballer`) · `careerArchSanitize(pos, arch)` · `careerArchList(pos)` · `careerArchOf(c)` · `careerArchOn(id)`.
+- `newCareer(name, pos, club, pRole, arch)` · `careerCreateInSlot(id, name, pos, club, pRole, arch)` 에 `c.archetype` 저장 · `defaultCareerStats(pos, arch)` 가 델타 적용(30~99 클램프).
+- **기존 세이브 마이그레이션**: `careerSanitize(c)` 에서 `c.archetype = careerArchSanitize(c.pos, c.archetype)` — 없거나 그룹 불일치면 `pos === "P" ? "fireballer" : "tablesetter"` 기본값만 채우고 **기존 `stats` 는 변경하지 않는다**(`normalizeCareerStats` 결과 그대로, 비트 동일 · 멱등).
+
+### ② 커리어 생성 UI (`ui/title-ui.js` · `index.html` · `assets/styles.css`)
+- 포지션 그리드 바로 아래 '신입 아키타입' `#setup-arch-grid` 카드 3장: 아이콘 + 이름 + 역할 + 스텟 ±preview(+ 초록 / − 빨강) + 기본 패시브 「이름」 설명 1줄. 카드 클릭은 컨테이너 위임(`.arch-card[data-arch]`) → `setupArch`.
+- `syncSetupPosUI()` 가 `syncSetupArchUI()` 호출 — 포지션을 야수↔투수로 바꾸면 카드 3장 즉시 전환, 현재 `setupArch` 가 새 그룹에 없으면 **첫 번째 아키타입 자동 선택**(야수 `cleanup` · 투수 `fireballer`). `setup-start-btn` → `careerCreateInSlot(..., setupArch)`.
+- 반응형: 가로(높이 ≤480px)는 카드 3장 1줄 컴팩트(역할 숨김 · 7.5~10.5px), 세로 좁은 폰(≤380px)은 이름·델타·패시브 소폭 축소.
+
+### ③ 커리어 허브 아키타입+패시브 배지 (`ui/career-hub.js` · `index.html`)
+- 헤더 `.hub-chips` 에 `#hub-arch-chip`(예: 💥 클린업 히터) — `careerHubTopHtml` 에서 설정.
+- '📊 내 스텟' 카드에 `careerArchBadgeHtml(c)` → `#hb-arch-badge` — `아이콘 이름` + `기본 패시브 「패시브명」 설명` 1줄.
+
+### ④ 기본 패시브 실제 플레이 연동 (커리어 경기 `S.careerOn` 한정 — '바로 한 판' 0-diff)
+- 헬퍼: `careerArchReach()` · `careerArchThrowAcc()` · `careerArchBrkMul(key)` · `careerArchHeatMul()` · `careerArchBreakWhiffMul()` · `careerArchGaugeMul()` · `careerArchScatterMul()` — 모두 `careerArchOn(id)` 가드, 비커리어는 1.
+- 💥 **cleanup** 「클린업의 위압감」: `judgeUserSwing` 타구 질 `q +0.02` (`_archQ`).
+- 🎯 **tablesetter** 「끈질긴 눈」: `judgeUserSwing` 존 경계(0.06m 안쪽) 컨택 `q +0.02` + 보더라인 파울 커트 허용 폭 `_zoneEye × 1.02`.
+- 🛡️ **ironglove** 「철벽 반응」: `rttsTryField` 공중·땅볼 `rad0 × careerArchReach()` (×1.04) + `rttsAimGradeOf`·`rttsAimAccuracy` 조준 반경 ×0.97(+3% 정확).
+- 🔥 **fireballer** 「묵직한 구위」: `aiBatterDecideCore` 포심·투심 `contactProb × 0.98`.
+- 🌀 **breaker** 「날카로운 각도」: `aiBatterDecideCore` 변화구 `contactProb × 0.97` + `releaseUserPitch`·`pitchPreviewParams` 변화구 무브먼트 `× 1.03`(같은 식 유지).
+- 🧭 **command** 「칼제구」: `startGauge` `gaugeWf × 1.03`(퍼펙트/코너 판정 허용 폭) + `releaseUserPitch` 릴리스 산포 `× 0.97`.
+
+### 검증·실측 (`tmp/task83/probe83.py` · `probe83_ui.py` · `shots83.py` · `nodiff83.py`)
+- 6종 생성: 델타·총합·OVR 기본과 동일(SS 333/OVR 55 · P 217/OVR 54). 기본값·그룹 불일치 보정. 마이그레이션: 옛 야수 → tablesetter · 옛 투수 → fireballer · stats 비트 동일 · 올바른 아키타입 유지 · 멱등.
+- UI: SS 카드 cleanup 활성 → P 클릭 시 fireballer·breaker·command 전환 + 첫 번째 자동 선택 → command 선택 → CF 복귀 cleanup 자동 선택 → ironglove 입단 시 archetype·stats 일치, 허브 칩·배지 표시. 1024×640 · 844×390 · 390×844 에서 겹침 0 · 잘림 0 · 텍스트 넘침 0.
+- 패시브(같은 커리어에서 archetype 만 토글): cleanup q 0.812→0.832 · tablesetter 경계 0.854→0.874·보더라인 헛스윙→파울 커트 · fireballer 포심 cpMean 0.8041→0.7877(×0.980)·투심 ×0.980 · breaker 슬라이더 0.7340→0.7113(×0.969)·커브 ×0.970·미리보기 ax ×1.030 · command gaugeWf 1.005→1.035·경계 great→perfect·산포 sd 0.05549→0.05383(×0.970) · ironglove 조준 0.3838 good→perfect·acc 0.8310→0.8435·반경 계수 1.04. 바로 한 판(careerOn=false)은 q·AI·미리보기·송구 등급 모두 동일(same true).
+- 0-diff 회귀: `nodiff83.py` 4케이스(620/520/800/800프레임) 상태·카메라 완전 동일. `probe81.py` · `probe80.py` · `probe82_sign.py` · `probe82_walkup.py` · `verify17_fly.py`(0 FAIL) · `probe75.py --only reg`(careerSS 900 · quickPitch 700) 결과 before(v0.79)와 동일. 커리어 게임 프로브(`probe82_hlp.py` games · `probe75.py --only career` SP/RP)는 새 커리어 기본 아키타입(투수 fireballer)의 스텟 델타+패시브만큼 달라지며, `probe82_hlp` unit·record 매트릭스는 동일.
+- 스크린샷 `tmp/task83/shots/`: `setup_def_arch.png` · `setup_p_arch.png` · `hub_arch_badge.png` (+ 844·390 확인용 5장).
+- `tmp/task83/verify83.py` — esprima 0(전 .js 27개 + index 인라인 2블록) · `scope_check` 0 · pageerrors/consoleErrors 0 · 실명 0건 · `new THREE.` 0줄 · 변경 파일 10개 · 패치노트 v0.80 · index v0.80 · ARCHITECTURE 71장.
