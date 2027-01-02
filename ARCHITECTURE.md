@@ -3056,3 +3056,75 @@ CSS 2건 (HTML/JS 어디에도 등장하지 않는 셀렉터): `.dock-top`(1줄)
 - **검증** (`verify92.py`): esprima 0(전 .js + index 인라인 2블록) · `scope_check` 0 · `verify17_fly.py` 8시나리오 **0 FAIL** · pageerrors 0 · consoleErrors 0 · 실명 0건 · 변경 파일 6개 · 패치노트 v0.89 · index v0.89 · ARCHITECTURE 80장(80장 = 이 장).
 - **보호(91차 그대로)**: 국제대회 4종·국가대표 스타 로스터·병역 특례·포스팅 가산점·트로피 진열장 · 시즌 어워드 21종 · 스킬 트리 4보드 76노드 · 스위퍼 · 77차 투수 전신 프레이밍 · 79차 투구 임팩트 홀드 · 타격폼 시그니처 · 실명 0건.
 - **릴리스**: 기존 `v0.88-stable`(1f570d4) 태그는 그대로 · `/workspace/backups/baseball-3d_92nd_stable` 백업 · 커밋 + 태그 **`v0.89-stable`** · origin 푸시 · 미러 `kbo3d/kbo3d.github.io` 배포 · 라이브 3곳 HTTP 200 · v0.89 · SHA-256 일치. 되돌리기는 `v0.88-stable`(1f570d4) 또는 위 백업 폴더.
+
+## 81. 93차(v0.90) — 3D 선수 캐릭터 퀄리티 & KBO 10구단 · 🇰🇷 국가대표 실제 유니폼 (KBO 10구단 홈/원정 + 국가대표 = 22세트 절차적 고해상도 캔버스 텍스처 · 얼굴/모자/장비 디테일 · 60fps 유지)
+
+> 사용자 요청: “그리고 그 캐릭터 퀄리티 좀 올려주고” · “유니폼 퀄리티도 올려줘” · “유니폼 사진 서칭해서 실제처럼”
+> `engine/rigs.js` 중심 + `engine/objects-camera.js` · `engine/scene-sync.js` · `engine/career-sim.js` 최소 diff · 이미지 파일 0장(전부 Canvas 절차 텍스처, 키트당 1회 캐시) · 60fps 유지(빠른 한 판 calls 216 → 207 · KBO 커리어 경기 calls 165 → 158) · `batterPoseAt`·`posePitcher`·`releaseThrow` 0-diff · 변경 파일 7개(`engine/rigs.js` · `engine/objects-camera.js` · `engine/scene-sync.js` · `engine/career-sim.js` · `data/patch-notes.js` · `index.html` · `ARCHITECTURE.md`) · ARCHITECTURE 81장(81장 = 이 장).
+
+### ① 유니폼 레퍼런스 → 키트 스펙 (`engine/rigs.js` · `KIT_UNIFORMS`)
+
+- 조사 산출물 `/workspace/tmp/uniform-ref/kbo-uniforms.json`(KBO 10구단 홈/원정 + 2026 프로스펙스 국가대표, 실제 착용 사진·공식 상품 이미지로 검증한 HEX·패턴·워드마크·모자 배색)을 **게임 파일 밖 참고 데이터로만** 사용했다. 저장소에 복사한 이미지 0장.
+- `KIT_UNIFORMS[키]`(`kbo-kia` · `kbo-samsung` · `kbo-lg` · `kbo-doosan` · `kbo-kt` · `kbo-ssg` · `kbo-lotte` · `kbo-hanwha` · `kbo-nc` · `kbo-kiwoom` · `kor`) = `{ home, away }`, 각 키트는 데이터만으로 정의:
+  - 바탕 `base` · 패턴 `vblock`(KIA 빨간 V 컬러블록: 옆구리→밑단 그라데이션) · `pin`(LG 홈·한화 원정 핀스트라이프) · `side3`(두산 아디다스 삼선) · `sidePanel`(NC·국대 옆 패널+파이핑) · `shoulderPanel`(국대 홈 어깨 네이비 삼각형+빨간 파이핑+세살문 격자) · `backV`(KIA 등 V라인)
+  - 워드마크 `wm { text, style: arch|script|block|gothic, fill, outline, outline2, shear, swoosh, star }` — TIGERS · Lions · TWINS · Bears · kt wiz(+빨간 별) · Landers(+스우시+별) · Giants · Eagles/EAGLES · Dinos · KIWOOM · Korea
+  - `crest`(구단 이니셜·SAMSUNG·태극기 `flag`) · `frontNum`(KIA·한화 가슴 좌하단 번호) · `trim { base, lines[] }`(목·소매 끝·허리 파이핑 밴드, 키움 버건디+핑크 2줄 등) · `btn/btn1`(단추·키움 첫 단추 버건디) · `pants { base, pin, side, side3 }` · `back { num, numOut, name, nameOut }` · `sock` · `belt` · `cap { crown, brim, logo, logoColor, logoStar }` · `sleeve`(LG 어깨줄 2개 · 롯데 왼소매 사선 · 국대 어깨 패널/흰 소매)
+- 조회: `uniformSpecOf(team)` · `uniformKeyOf(team)` → `"kbo-kia|home"` · `teamDressKey(team)`(비키트 팀은 기존 `team.key` 그대로) · `uniformKitTeam(key, uni)`(검증·미리보기용 팀 오브젝트). 스펙 없는 팀(고교·MLB·심판·기본 LIONS/EAGLES)은 **기존 단색 경로 100% 보존**.
+- 색 정합: `kitColor(hex) = new T3.Color(hex).convertSRGBToLinear()` — three r128 은 텍스처를 sRGB 로 디코드하지만 평면 `color` 는 선형 취급이라 같은 HEX 도 모자만 분홍빛으로 떴다. KBO 키트의 평면 머티리얼(모자·챙·양말·양말밴드·벨트·헬멧·소매·catchTrim)에 적용해 텍스처와 일치. 얼굴 텍스처는 반대로 `kitSrgbHex()` 로 기존 평면 피부(목·팔·코)와 같은 밝기가 되게 맞췄다.
+
+### ② 절차적 고해상도 텍스처 (키트당 1회 캐시 · `KIT_TEX[kitKey]`)
+
+| 텍스처 | 크기 | 페인터 | 내용 |
+|---|---|---|---|
+| 몸판 | 512×256 | `paintKitBody` | 니트 골·원단 노이즈 · 핀스트라이프 · V 블록 그라데이션 · 옆 패널/삼선 · 국대 어깨 패널+세살문 격자+빨간 파이핑 · 등 V라인 · 겨드랑이/밑단 음영 |
+| 앞판 | 384×432 (투명) | `paintKitFront` | 플라켓+스티치 · 단추 5개 · 구단 워드마크(아치/필기체/블록/고딕+스우시·별) · 크레스트(태극기) · 전면 번호(KIA·한화) |
+| 뒷판 | 256×320 (투명) | `paintKitBack` | 이름(외곽선) · 그라데이션+외곽선 등번호 · 어깨 엠블럼 배지 |
+| 바지 | 256×256 | `paintKitPants` | 핀스트라이프 · 옆줄 · 삼선 |
+| 트리밍 | 64×32 | `paintKitTrim` | 목·소매 끝·허리 파이핑 1~2줄 밴드 |
+| 소매 | 128×128 | `paintKitSleeve` | LG 어깨줄 2줄 · 롯데 왼소매 사선 · 국대 어깨 패널+격자+파이핑 / 흰 소매+네이비 커프링 |
+| 모자 엠블럼 | 128×128 (투명) | `paintKitCapLogo` | KIA·SL·LG·D·W(+빨간 별)·SSG·G·E·NC·K |
+| 얼굴 | 512×256 × 5톤 | `paintFaceTexture` | 피부 그라데이션·볼 혈색·눈(흰자/홍채/동공/하이라이트/눈꺼풀)·입술 |
+| 가죽/바닥창 | 128×128 | `paintLeatherTexture` · `paintSoleTexture` | 글러브 그레인+스티치 2줄 · 클리트 스터드 |
+
+- 텍스처 유틸 `kitToTex(canvas)`(sRGB·anisotropy ≤8) · `kitFlipX(t)`(월드 미러 `worldGroup.scale.x=-1` 보정: 앞/뒤/엠블럼 텍스트) · `kitText`/`kitArcText`/`kitStar`/`kitSwoosh`/`kitFlag`. 페인터는 `hexColorOf`·`hexShade`·`mkCanvas`·`mulberry32`(core-scene) 재사용.
+- 생성 비용 실측(`probe93_uni.py`): 키트당 **0.8~4.7ms(평균 1.42ms)** · 22세트 모두 **서로 다른 앞판 22종** · 지오메트리 추가는 `SHG.capPatch = CircleGeometry(0.026, 20)` **1개뿐** · `new THREE.`/`new T3.` 지오메트리 추가 0(`paint*` 는 CanvasTexture 만 생성, `new T3.` 는 머티리얼·텍스처뿐).
+- `initSharedMats()` 가 `setupScene()` 마다 `KIT_TEX · KIT_MATS · FACE_TEX` 를 초기화하고 `LEATHER_TEX · SOLE_TEX` 를 만든다. `getFrontTex(team, num)`/`getBackTex(team, name, num)` 는 키트면 `kitKey`(전면 번호 팀은 `kitKey|번호`) 기준으로 캐시한다.
+
+### ③ 홈/원정 키트 적용 — `career-sim.js` · `objects-camera.js` · `scene-sync.js`
+
+- `careerTeamObject` KBO 분기에 `uni: isHome ? "home" : "away"` 를 싣고, `careerApplyTeamsForMatch` 가 **`careerMatchHomeAway(c)`(72차 실제 홈/원정 구장)** 를 읽어 홈 경기면 `TEAMS.home.uni="home"`(내 구단 홈 키트) · `TEAMS.away.uni="away"`, 원정 경기면 반대로 지정한다(점수판·물리는 그대로, 유니폼만 실제 홈/원정).
+- `getTeamMatSet(team)` 캐시 키 = `uniformKeyOf(team) || team.key` — 키트 머티리얼 세트: `jerseyBody`(몸판 map) · `jersey`(소매·어깨 plain) · `sleeveL/sleeveR` · `trim` · `pants` · `sock` · `sockBand` · `cap` · `capBrim` · `capLogo` · `helmet` · `belt` · `catchTrim`.
+- `dressRig` 은 `teamDressKey(team)` 로 팀·키트를 비교(같은 구단이라도 홈↔원정이 다르면 다시 갈아입음), 키트일 때 `capPatch/helmetLogo`(모자·헬멧 엠블럼) 표시 + `capLogo` 사각 박스 숨김. `scene-sync.js` 6곳의 `rig.teamKey` 비교를 `teamDressKey(...)` 로 교체. `matRoles` 에 `jerseyBody · sleeveL · sleeveR · sockBand · capBrim · belt` 역할 추가, `makeDressedRig` 는 `teamMatKey=""` 로 첫 `dressRig` 에서 키트·패치가 확실히 적용되게 했다.
+- 실측(`probe93_flow.py` · KIA 5년차 18경기): **홈 9 · 원정 9 전부 `me.uni/opp.uni` 일치(mismatch 0)** · 실제 경기 시작 후 7야수 전원 `jerseyBody.map` · `capPatch` 표시 · 포수 키트 적용 · pageerrors 0.
+
+### ④ 캐릭터 디테일 — 얼굴 · 모자/헬멧 · 장비 (`engine/rigs.js`)
+
+- **얼굴**: 두상(`skull`)을 피부톤별 얼굴 텍스처 `skinFaceMat` 으로 — 이마 밝음→턱 어두움 그라데이션 · 볼 혈색 · 관자 음영 · 눈(아몬드 흰자·갈색 홍채 그라데이션·동공·하이라이트·윗눈꺼풀 그림자/라인·아랫눈꺼풀) · 입술(윗/아랫입술·입 선·입꼬리·하이라이트). 3D 눈썹 2개(`browL/browR`, `SHG.sphereLo`+`hairMat`, scale 0.021×0.0042×0.009 · ±0.030, 0.0325, 0.0835 · z회전 ∓0.11). 기존 `socketL/R`·`mouth`·`browRidge` 메시 4개 제거.
+- **모자 이마 관통 수정**: 기존 돔(scale z 0.098 · center z −0.010) 앞면이 z=0.0871 로 이마(0.0883)보다 1.2mm 안쪽 → **이마 피부가 모자 앞면을 뚫고 나오던 결함**. 돔 `scale(0.094, 0.076, 0.106) · position(0, 0.050, −0.006)` 으로 이마 여유 **+10.8mm**(기존 −1.2mm), 뒤통수 여유 **6 → 10mm**. 머리카락 `hair.scale(0.090,0.082,0.078)·pos(0,0.034,−0.024)` 와 `hairBack.visible=false` 는 그대로.
+- **엠블럼 패치**: `SHG.capPatch`(CircleGeometry r 0.026) + 키트 `capLogo` 텍스처 — 모자 `(0,0.070,0.0975) rot.x −0.38`, 헬멧 `(0,0.076,0.1017) rot.x −0.45 scale 0.88`(브림 위로 보이도록 위치 조정). 키트 팀만 표시, 레거시 팀은 기존 사각 트림 박스.
+- **장비**: 글러브 `leatherMat/leatherDark` 에 그레인+스티치 map · 클리트 토캡 `toeMat #2b3342` 투톤 · 바닥창 `soleMat` + `SOLE_TEX`(스터드) · 발목 `sockBand`(양말 −30% 명도)로 양말↔클리트 경계 정리 · 벨트 `belt` 역할(키트 색).
+
+### ⑤ 60fps · 성능 실측 (`probe93_uni.py` · `perf93_kbo.py` · `probe93_base_info.py`)
+
+| 시나리오 | calls | triangles | textures | geometries | pools |
+|---|---|---|---|---|---|
+| 빠른 한 판(v0.89) | 216 | 137,282 | 37 | 158 | – |
+| 빠른 한 판(v0.90) | **207 (−9)** | 135,610 (−1,672) | 44 (+7: 얼굴 5·가죽·바닥창 2) | 158 (0) | – |
+| KBO 커리어 경기(v0.89) | 165 | 124,092 | 37 | 119 | 108 |
+| KBO 커리어 경기(v0.90) | **158 (−7)** | 122,664 (−1,428) | 54 (+17, 2키트) | 120 (+1) | 102 (−6) |
+
+- **22세트 2회 순환**(`probe93_uni.py`): 1회차 textures 44 → 54 → 64 → … → **240**(키트당 1회만 증가, `KIT_TEX 22` · `frontTex 52` · `backTex 202`), 2회차 22세트 전부 **textures 240 · geometries 159 · calls 196~197 · triangles 고정 = 누수 0**. 1회차/2회차 키트별 calls·geometries·triangles 동일(`callsSame true` · `c2TexFlat true` · `c2GeoFlat true` · `c1TexturesMonotonic true`). `kbo-kia|home` 204 calls(전면 번호 텍스처가 플레이어별인 유일 케이스) · 나머지 196~197.
+- `dressRig` 동일 키트 재적용 1.4 → 1.6µs/call · KBO 2팀 경기 텍스처 +17장(키트 세트 8 + 앞판 7 + 얼굴 5 + 가죽/바닥창 2 − 기타) · **마주치는 팀만 지연 생성**.
+
+### ⑥ 0-diff · 회귀 · 캡처 (`tmp/task93/`)
+
+- **0-diff (`nodiff93.py` → `nodiff_before.json` / `nodiff_after.json`, `nodiff90_before/after.json`)**: `batterPoseAt` 222점 · `posePitcher` 851점(0~0.85) · `poseFielder` 10자세 · `pitcherReleaseHand` 1점 = **1,084 레퍼런스 전부 0-diff** · 실플레이 4시나리오(pitch_take 620 · bat_mode 520 · rtts_ss_ground 320 · rtts_cf_fly 800프레임 = `releaseThrow` 포함) **완전 SAME**.
+- **hair/cap (`geom77.py` → `geom_before/after.json`)**: 전 리그 15기(투수·포수·심판·타자·야수7·주자4) **pokeVerts 0** · maxOut −3.71 → **−3.78mm** · gapBack 6 → **10mm** · below(모자 아래 머리 정점) 102 동일 · hairScale/Pos 동일 · `hairBackVisible false`(전 15기). `verify17_fly.py` 8시나리오 **0 FAIL**(정지자세+이동 0 · wait_catch+이동 0 · 다리정지+이동 0) · pageerrors 0 · consoleErrors 0. `probe93_uni.py` 14기(심판 제외: 투수·포수·타자·야수7·주자4)도 동일(pokeVerts 0 · hairBackVisible false).
+- **정적**: esprima 0(전 .js 28개 + index 인라인 2블록) · `scope_check` 0 · 실명 0건 · `new THREE.`/`new T3.` 지오메트리 추가는 `SHG.capPatch` 1개뿐.
+- **캡처 (`shots93.py` → `shots/`)**: `uni93_kia_vs_lg.png`(LG 홈 핀스트라이프·검정 모자/빨간 챙 vs KIA 홈 화이트·빨간 V·빨간 헬멧) · `uni93_kiwoom_hanwha.png`(한화 원정 연회색 핀스트라이프·오렌지 별·전면 번호 vs 키움 원정 버건디) · `uni93_pitcher_rear_v90.png`(KIA 홈 투수 후면 a=0.74 — **네일 #40** 외곽선 등번호·등 V라인·빨간 V 블록, 92차 분리각 −0.1105 rad·벨트 −0.5501 유지) · `uni93_pitcher_rear_a080.png` · `uni93_batter_close.png`(얼굴·KIA 헬멧 엠블럼·가슴 TIGERS·전면 27) · `uni93_face_close.png` · `uni93_fielder_face.png`(삼성 홈 Lions·SAMSUNG·SL 모자 엠블럼·눈/눈썹/입술) · `uni93_kor_home_away.png`(국가대표 홈 vs 원정) · `uni93_kt_ssg_away.png` · `uni93_kits_sheet.png` + `uni93_kits_zoom1/2.png`(22세트 카드 시트). 모든 캡처 pageerrors 0.
+- **검증 (`verify93.py`)**: 패치노트 v0.90 · index v0.90 · ARCHITECTURE 81장 · 변경 파일 7개 · 실명 0건.
+
+### ⑦ 보호 · 백업 · 릴리스
+
+- **보호(92차 그대로)**: 투수 엉덩이↔상체 소프트 상한(`pitchSepSoft` 0.42 rad · 벨트 35% 블렌드) · 동작 크로스페이드 · 관성 기울기 · 대기 생동감 · 투수 시점 뜬공 카메라 상한 · 77~78차 머리 관통 제거 · 국제대회 4종·국가대표 로스터·병역 특례 · 시즌 어워드 21종 · 스킬 트리 76노드 · 3D 프로야구 밸런스/물리 0-diff · 실명 0건.
+- **릴리스**: 기존 `v0.89-stable`(3831ddf) 태그는 그대로 · `/workspace/backups/baseball-3d_92nd_stable` 보존 + **`/workspace/backups/baseball-3d_93rd_stable`** 백업 · 커밋 + 태그 **`v0.90-stable`** · origin 푸시 · 미러 `kbo3d/kbo3d.github.io` 배포 · 라이브 3곳 HTTP 200 · v0.90 · SHA-256 일치. 되돌리기는 `v0.89-stable`(3831ddf) 또는 위 백업 폴더.

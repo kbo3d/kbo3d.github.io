@@ -1,7 +1,7 @@
 /**
  * engine/objects-camera.js — 엔진 오브젝트(공·궤적 리본·존 오버레이·조준선·링), 방송 카메라 리그와 감쇠 추적, RIGS 풀·팀 유니폼 입히기
  *   · 주요 진입점: buildBallAndFx/buildZoneGroup · computeCameraGoal/updateCamera/applyCameraNow/debugCam ·
- *     projectToScreen/setAimFromScreen · RIGS/getTeamMatSet 사용처·dressRig/makeDressedRig/createRigs
+ *     projectToScreen/setAimFromScreen · RIGS/getTeamMatSet 사용처·dressRig/makeDressedRig/createRigs (93차: teamDressKey 홈/원정 키트·엠블럼 패치)
  * · 의존성: engine/core-scene.js, engine/rigs.js, engine/poses-anim.js, engine/app-shell.js.
  */
 "use strict";
@@ -739,29 +739,36 @@ function setAimByDrag(dxPx, dyPx) {
 const RIGS = { fielders: [], pitcher: null, catcher: null, ump: null, batter: null, runners: [], numTex: {}, backTex: {}, frontTex: {} };
 function dressRig(rig, team, num, name) {
   // 팀이 바뀌면 공유 머티리얼 세트로 파츠 머티리얼을 스왑(색 재지정 대신 → 리그 간 머티리얼 공유 유지, 베이크가 새 풀로 자동 배정)
-  if (rig.teamMatKey !== team.key) {
+  // 93차: 팀 동일 키트(홈/원정)까지 구분하는 teamDressKey — 같은 구단이라도 홈·원정 유니폼이 다르면 다시 입힌다
+  const dk = teamDressKey(team);
+  if (rig.teamMatKey !== dk) {
     const tm = getTeamMatSet(team), roles = rig.matRoles;
     for (const role in tm) {
       const list = roles && roles[role];
       if (!list || !list.length) continue;
       for (let i = 0; i < list.length; i++) list[i].material = tm[role];
     }
+    const kitOn = !!(tm.capLogo && uniformSpecOf(team));
+    if (rig.capPatch) {
+      rig.capPatch.visible = kitOn; rig.helmetLogo.visible = kitOn; rig.capLogo.visible = !kitOn;
+      if (kitOn) { rig.capPatch.material = tm.capLogo; rig.helmetLogo.material = tm.capLogo; }
+    }
     rig.mats = tm;
-    rig.teamMatKey = team.key;
+    rig.teamMatKey = dk;
   }
   if (rig.numPlate && num != null) {
-    rig.numPlate.material.map = getBackTex(name || "", num);
+    rig.numPlate.material.map = getBackTex(team, name || "", num);
     rig.numPlate.material.needsUpdate = true;
   }
-  if (rig.frontMat) { rig.frontMat.map = getFrontTex(team); rig.frontMat.needsUpdate = true; }
-  rig.teamKey = team.key + ":" + (num || "") + ":" + (name || "");
+  if (rig.frontMat) { rig.frontMat.map = getFrontTex(team, num); rig.frontMat.needsUpdate = true; }
+  rig.teamKey = dk + ":" + (num || "") + ":" + (name || "");
 }
 function makeDressedRig(team, opts) {
   opts = opts || {};
   if (!opts.mask && opts.catcher) opts.mask = true;
   const rig = makeRig(team, opts);
   rig.mats = getTeamMatSet(team);
-  rig.teamMatKey = team.key;
+  rig.teamMatKey = "";   // 93차: 첫 dressRig 에서 키트(홈/원정)·엠블럼 패치까지 확실히 적용되도록 1회 강제
   rig.seed = opts.seed || 0;
   return rig;
 }

@@ -69,7 +69,7 @@ function syncFielders(now, dt) {
   for (let i = 0; i < 7; i++) {
     const f = S.fielders[i], rig = RIGS.fielders[i];
     const ent = lineupEntry(fieldT, FIELDER_POS_NAMES[i]);
-    if (rig.teamKey !== fieldT.key + ":" + ent.num + ":" + ent.name) dressRig(rig, fieldT, ent.num, ent.name);
+    if (rig.teamKey !== teamDressKey(fieldT) + ":" + ent.num + ":" + ent.name) dressRig(rig, fieldT, ent.num, ent.name);
     const dtm = Math.max(syncAnimDtFloor, dt || 0.016);
     const moveSpd = (f._px != null) ? Math.hypot(f.x - f._px, f.z - f._pz) / dtm : 0;
     f._px = f.x; f._pz = f.z;
@@ -521,7 +521,7 @@ function syncPitcher(now, dt) {
   const p = S.pitcher, rig = RIGS.pitcher;
   const fieldT = TEAMS[fieldingTeam()];
   const pe = pitcherOf(fieldingTeam());
-  if (rig.teamKey !== fieldT.key + "~" + pe.num + ":" + pe.name) dressRig(rig, fieldT, pe.num, pe.name);
+  if (rig.teamKey !== teamDressKey(fieldT) + "~" + pe.num + ":" + pe.name) dressRig(rig, fieldT, pe.num, pe.name);
   const moving = Math.hypot(p.tx - p.x, p.tz - p.z) > 0.5 || Math.hypot(p.vx || 0, p.vz || 0) > 0.10;
   const onMound = Math.hypot(p.x, p.z - MOUND_Z) < 2.6;
   const gy = onMound ? 0.265 : 0;
@@ -647,7 +647,7 @@ function syncCatcherAndUmp(now, dt) {    const pl = S.play;
     const fieldT = TEAMS[fieldingTeam()];
     const cnum = fieldT.lineup[8].num;
     const cname = fieldT.lineup[8].name;
-    if (cat.teamKey !== fieldT.key + ":" + cnum + ":" + cname) dressRig(cat, fieldT, cnum, cname);
+    if (cat.teamKey !== teamDressKey(fieldT) + ":" + cnum + ":" + cname) dressRig(cat, fieldT, cnum, cname);
     if (S.mode === "rtts" && S.rttsPos === "C" && S.phase === "play" && pl && pl.kind === "hit" && !pl.ended && !homePlay) {
       syncRttsCatcherActive(now, dtc);
     } else if (homePlay) {
@@ -765,7 +765,7 @@ function syncBatter(now, dt) {
     // ── 31차: 타석 등장·퇴장 연출 — 더그아웃↔타석을 걸어 들어오고(배트 들고) / 고개 숙이고 걸어 나간다 ──
     const team = TEAMS[wu.teamKey] || TEAMS[battingTeam()];
     const info = wu.info || { num: 0, name: "", avg: ".000" };
-    if (rig.teamKey !== team.key + ":" + info.num + ":" + info.name) dressRig(rig, team, info.num, info.name);
+    if (rig.teamKey !== teamDressKey(team) + ":" + info.num + ":" + info.name) dressRig(rig, team, info.num, info.name);
     const u = clamp(wu.t / wu.dur, 0, 1);
     const e = wu.far ? walkupFarEase(u) : u * u * (3 - 2 * u);
     rig.root.position.set(lerp(wu.from.x, wu.to.x, e), 0, lerp(wu.from.z, wu.to.z, e));
@@ -805,7 +805,7 @@ function syncBatter(now, dt) {
   if (!show) { hideBat(rig); return; }
   const bt = TEAMS[battingTeam()];
   const bat = currentBatter();
-  if (rig.teamKey !== bt.key + ":" + bat.num + ":" + bat.name) dressRig(rig, bt, bat.num, bat.name);
+  if (rig.teamKey !== teamDressKey(bt) + ":" + bat.num + ":" + bat.name) dressRig(rig, bt, bat.num, bat.name);
   const walk = (S.play && S.play.batFlip) ? batterWalk(S.play.batFlipT) : null;
   const wx = BATTER_BOX.x + (walk ? walk.x : 0), wz = BATTER_BOX.z + (walk ? walk.z : 0), wyaw = walk ? walk.yaw : 0;
   rig.root.position.set(wx, 0, wz);
@@ -851,7 +851,7 @@ function syncRunners(now, dt) {
     const rig = RIGS.runners[slot];
     const team = TEAMS[r.team];
     const ent = team.lineup[(r.isBatter ? S.orderIdx[r.team] : (r.orig * 3)) % 9];
-    if (rig.teamKey !== team.key + ":" + ent.num + ":" + ent.name) { dressRig(rig, team, ent.num, ent.name); r._cfSnap = null; r._cfT = null; r._cfTo = null; }
+    if (rig.teamKey !== teamDressKey(team) + ":" + ent.num + ":" + ent.name) { dressRig(rig, team, ent.num, ent.name); r._cfSnap = null; r._cfT = null; r._cfTo = null; }
     let pose = "idle", yaw = Math.PI, runPhase = null, slideVal = null, slideRise = 0, sprintVal = 0, slideEntry = 1, slideRun = null;
     let drawX = r.x, drawZ = r.z;
     if (r.state === "run") {

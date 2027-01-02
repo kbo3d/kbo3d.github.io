@@ -145,7 +145,7 @@ function careerTeamObject(clubId, isHome, c) {
     const rot = sps.length ? ((gNo + careerHash(clubId + ":" + ((c && c.year) || 1))) % sps.length) : -1;
     const ordered = sps.length ? [sps[rot]].concat(pAll.filter(function (p) { return p !== sps[rot]; })) : pAll;
     const bull = careerKboBullpenExtra(clubId, pAll);
-    const team = { key: clubId, name: club.short, kor: club.short, main: k.main, dark: k.main, light: k.trim, pants: k.pants, cap: k.cap, trim: k.trim, sb: k.sb,
+    const team = { key: clubId, name: club.short, kor: club.short, main: k.main, dark: k.main, light: k.trim, pants: k.pants, cap: k.cap, trim: k.trim, sb: k.sb, uni: isHome ? "home" : "away",
       lineup: r.lineupObj.map(function (p) { return { num: p.num, name: p.name, pos: p.pos, avg: p.avg, tat: p.tat, ovr: (p.finalOvr != null ? p.finalOvr : null), fill: !!p.fill }; }),
       pitchers: ordered.concat(bull),
       fullRoster: (typeof KBO_FULL_ROSTER !== "undefined" && KBO_FULL_ROSTER[clubId]) ? KBO_FULL_ROSTER[clubId] : null };
@@ -185,6 +185,13 @@ function careerApplyTeamsForMatch(advanceQuick) {
     else { const gi = Math.min(c.games || 0, Math.max(0, st.schedule.length - 1)); const g = st.schedule[gi]; oppId = g ? g.oppId : null; }
     TEAMS.home = careerTeamObject(c.club, true, c);
     TEAMS.away = careerTeamObject(oppId, false, c);
+    // 93차(v0.90): 실제 홈/원정 구장(careerMatchHomeAway)에 맞춰 KBO 유니폼 키트를 고른다 — 홈 경기 내 구단 홈 키트 · 원정 경기 원정 키트
+    if (c.league === "kbo") {
+      const va = (typeof careerMatchHomeAway === "function") ? careerMatchHomeAway(c) : null;
+      const myHome = !va || va.home !== false;
+      TEAMS.home.uni = myHome ? "home" : "away";
+      TEAMS.away.uni = myHome ? "away" : "home";
+    }
     careerApplyPitcherNames(c, c.club, oppId);
   } else {
     TEAMS.home = TEAMS_BASE.home; TEAMS.away = TEAMS_BASE.away;
