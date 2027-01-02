@@ -1,8 +1,9 @@
 /**
- * ui/career-hub.js — 커리어 허브(#career-hub) 4탭(홈·집중 훈련·순위/일정·커뮤니티): 병역·훈련 규칙과 허브 렌더링
+ * ui/career-hub.js — 커리어 허브(#career-hub) 4탭(홈·스킬 트리·순위/일정·커뮤니티): 병역·스킬 트리와 허브 렌더링
+ *   · 85차(v0.82): 집중 훈련 탭 → 🌳 스킬 트리(FC 25 스타일 멀티 마인드맵 · SVG 연결선 · 노드 해금/초기화)
  *   · 30차: 홈 대청소(헤더 심플 · 매치업 2줄 · 내 스텟/팀 현황 2열) · 병역 탭 삭제→시즌 결산 병역 선택 ·
  *     야갤/엠팍 게시판+본문/댓글 모달 · 카톡/메시지 이벤트 모달 · 연승/연패 분위기 뱃지(팀 OVR 숫자 숨김)
- *   · 주요 진입점: openCareerHub/closeCareerHub/careerHubSetTab/renderCareerHub/careerSetTraining ·
+ *   · 주요 진입점: openCareerHub/closeCareerHub/careerHubSetTab/renderCareerHub/careerHubTreeHtml ·
  *     careerMilSettleHtml/careerMilSettleAct/commModalOpen/commPostLike/msgModalOpen/renderMsgModal · careerMilAct/careerMilSeasonCheck · careerClubPickFromHub
  * · 의존성: ui/career-core.js, engine/career-sim.js, engine/app-shell.js (ui, $).
  */
@@ -17,7 +18,7 @@
 const CAREER_MIL = { MAX_AGE: 27, SANGMU_OVR: 64, AG_YEAR: 3, AG_OVR: 70, AG_CYCLE: 4, AG_BASE_YEAR: 2026 };   // 아시안게임: 2026·2030·2034… 4년 주기 고정 개최 해에만 열림
 const CAREER_MIL_LABEL = { none: "미필", sangmu: "상무 복무", active: "현역 복무", done: "군필", exempt: "면제" };
 
-// ── 집중 훈련: 시즌 결산 성장에 추가 보너스(특화 핵심 스텟 +2~+3) — 26차: 균형 성장(bal) 제거로 야수·투수 각 4개(2×2) ──
+// ── 집중 훈련 옵션 데이터 — 85차(v0.82)부터 UI 폐지(스킬 트리로 교체). 시즌 성장 함수 호환용으로만 유지(항상 미선택) ──
 const CAREER_TRAINING = {
   DEF: [
     { key: "hit", name: "타격", sub: "컨택 · 파워", bonus: { con: 2, pow: 2 }, desc: "컨택 +2 · 파워 +2" },
@@ -48,49 +49,95 @@ function careerTrainingBonus(pos, key) {
   return out;
 }
 
-// ── 25차: 집중 훈련 직접 실행(훈련 포인트 1 소모 → 스텟 XP 즉시 지급 · 100 도달 시 스텟 +1 영구 상승) ──
-//   특화 훈련: 주 스텟 +60 · 부 스텟 +35 (26차: 균형 성장 제거)
-function careerTrainXpGain(pos, key) {
-  const o = careerTrainingOption(pos, key), out = {};
-  if (!o || o.key === "none") return out;
-  const bk = Object.keys(o.bonus || {});
-  bk.forEach(function (k, i) { out[k] = (i === 0) ? CAREER_TRAIN_XP_MAIN : CAREER_TRAIN_XP_SUB; });
-  return out;
+// ═════════════════════════════════════════════════════════════
+// 85차(v0.82): 🌳 스킬 트리 — FC 25 스타일 멀티 마인드맵 (집중 훈련 탭 통째 교체)
+//   · 포지션 그룹(P·DEF)당 3개 보드 · 상단 서브 탭 + SVG 연결선 · 노드 탭 → 하단 상세 바 → [해금하기]
+//   · 노드 상태: 잠김(회색) / 해금 가능(파랑) / 해금됨(골드) / 기본 보유(에메랄드) / 골든 패시브(왕관)
+//   · 초기화 2종: [이 트리 초기화] · [전체 초기화] — 사용 SP 100% 환불
+// ═════════════════════════════════════════════════════════════
+let skillSelNode = null;   // 하단 상세 바에 표시할 선택 노드 ID (세션 메모리)
+function careerSkillStateLabel(st) { return st === "default" ? "기본 보유" : st === "unlocked" ? "해금됨" : st === "available" ? "해금 가능" : "잠김"; }
+function careerSkillNodeIcon(node) {
+  if (node.gold) return "👑";
+  if (node.pitch) return (typeof PITCH_MOVE_ICON !== "undefined" && PITCH_MOVE_ICON[node.pitch]) ? PITCH_MOVE_ICON[node.pitch] : "⚾";
+  if (node.special === "precise") return "🎯";
+  if (node.special === "kneel") return "⚡";
+  return "✦";
 }
-let careerTrainLast = null;   // 마지막 직접 훈련 결과(인라인 결과 배너용 — 세션 메모리)
-function careerTrainExecute(key) {
-  const c = (typeof career !== "undefined" && career) || (typeof S !== "undefined" && S.career) || null;
-  if (!c) return { ok: false, reason: "커리어가 없습니다", pts: 0 };
-  const opt = careerTrainingOption(c.pos, key);
-  if (!opt || opt.key === "none") return { ok: false, reason: "훈련 항목을 골라 주세요", pts: careerTrainPts(c) };
-  const pts = careerTrainPts(c);
-  if (pts < 1) return { ok: false, reason: "훈련 기회가 없어요 — 다음 핵심 경기를 뛰면 +1 충전돼요", pts: 0 };
-  c.trainPts = pts - 1;
-  c.training = opt.key;   // 직접 실행한 훈련이 이번 시즌 집중 훈련으로도 선택됨
-  const gain = careerTrainXpGain(c.pos, opt.key);
-  const ovrBefore = careerOvr(c);
-  const items = [];
-  for (const k in gain) {
-    if (c.stats[k] == null) continue;
-    const it = careerXpGrant(c, k, gain[k]);
-    if (it) { it.label = CAREER_STAT_LABEL[k] || it.label; items.push(it); }
+// SVG 연결선 — 4열 × 3행 셀 중심(50·150·250·350 × 50·150·250) 좌표, viewBox 0 0 400 300 · non-scaling-stroke
+function careerTreeLinesSvg(c, board) {
+  const lines = [];
+  board.nodes.forEach(function (n) {
+    const links = (Array.isArray(n.links) && n.links.length) ? n.links : ((n.req || []).concat(n.reqAny || []));
+    links.forEach(function (pid) {
+      const p = CAREER_SKILL_NODE[pid]; if (!p) return;
+      const x1 = (p.col - 0.5) * 100, y1 = (p.row - 0.5) * 100, x2 = (n.col - 0.5) * 100, y2 = (n.row - 0.5) * 100;
+      const lit = careerSkillNodeOwned(c, n.id) && careerSkillNodeOwned(c, pid);
+      lines.push(`<line class="hb-tline${lit ? " lit" : ""}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" vector-effect="non-scaling-stroke"></line>`);
+    });
+  });
+  return `<svg class="hb-tree-lines" viewBox="0 0 400 300" preserveAspectRatio="none" aria-hidden="true">${lines.join("")}</svg>`;
+}
+function careerTreeNodeHtml(c, n) {
+  const st = careerSkillNodeState(c, n);
+  const sel = (skillSelNode === n.id) ? " sel" : "";
+  const cls = `hb-tnode s-${st}${n.gold ? " gold" : ""}${n.pitch ? " pitch" : ""}${n.special ? " spec" : ""}${sel}`;
+  const tag = st === "default" ? "기본 보유" : st === "unlocked" ? "해금됨" : st === "available" ? (n.cost + " SP") : "잠김";
+  return `<button class="${cls}" data-skill-node="${n.id}" type="button" style="grid-column:${n.col};grid-row:${n.row}" aria-pressed="${skillSelNode === n.id ? "true" : "false"}">` +
+    (n.gold ? `<i class="tn-crown" aria-hidden="true">👑</i>` : "") +
+    `<span class="tn-ico" aria-hidden="true">${careerSkillNodeIcon(n)}</span>` +
+    `<b class="tn-name">${commEsc(n.name)}</b>` +
+    `<small class="tn-fx">${commEsc(n.fx)}</small>` +
+    `<em class="tn-cost">${commEsc(tag)}</em>` +
+  `</button>`;
+}
+function careerTreeDetailHtml(c) {
+  const n = (skillSelNode && CAREER_SKILL_NODE[skillSelNode]) ? CAREER_SKILL_NODE[skillSelNode] : null;
+  if (!n || n.group !== careerSkillGroup(c)) {
+    return `<div class="hb-tdetail" id="hb-tree-detail"><div class="td-main">` +
+      `<b class="td-name">노드를 선택하세요</b>` +
+      `<span class="td-fx">노드를 누르면 효과·필요 SP·해금 버튼이 여기에 표시됩니다.</span>` +
+      `<small class="td-req">SP 획득: 경기 종료 +1 · 시즌 결산 S+4 / A+3 / B+2 / C+2 / D+1 · 승급 +3</small>` +
+      `</div><button class="td-btn" type="button" disabled>해금하기</button></div>`;
   }
-  const res = { ok: true, key: opt.key, name: opt.name, items: items, pts: c.trainPts, max: CAREER_TRAIN_MAX, ovrBefore: ovrBefore, ovrAfter: careerOvr(c), t: Date.now() };
-  careerTrainLast = res;
-  if (typeof saveCareer === "function") saveCareer();
-  return res;
+  const st = careerSkillNodeState(c, n);
+  const isDef = careerSkillDefaultPitch(n);
+  const lock = (st === "locked") ? careerSkillLockReason(c, n) : "";
+  let btnLabel = st === "default" ? "기본 보유" : st === "unlocked" ? "해금 완료" : st === "available" ? ("해금하기 (−" + n.cost + " SP)") : "🔒 잠김";
+  const btn = `<button class="td-btn${st === "available" ? " on" : ""}" data-skill-unlock="${n.id}" type="button"${st === "available" ? "" : " disabled"}>${commEsc(btnLabel)}</button>`;
+  const note = st === "default" ? "기본 보유 구종 — 비용 없이 연결이 통과됩니다" : (st === "unlocked" ? ("해금됨 · 초기화하면 " + n.cost + " SP 환불") : (st === "available" ? ("필요 SP " + n.cost) : lock));
+  return `<div class="hb-tdetail" id="hb-tree-detail"><div class="td-main">` +
+    `<b class="td-name">${n.gold ? "👑 " : ""}${commEsc(n.name)} <em class="td-state s-${st}">${careerSkillStateLabel(st)}</em></b>` +
+    `<span class="td-fx">${commEsc(n.fx)}${n.desc ? " — " + commEsc(n.desc) : ""}</span>` +
+    `<small class="td-req">${commEsc(careerSkillReqText(n))} · ${commEsc(note)}</small>` +
+    `</div>${btn}</div>`;
 }
-function careerTrainResultHtml(res) {
-  if (!res || !res.ok) return "";
-  const parts = res.items.map(function (it) {
-    const lv = it.leveled ? ` <em class="htr-lv">${commEsc(it.label)} ${it.statBefore} → ${it.stat}!</em>` : "";
-    return `<span class="htr-it">${commEsc(it.label)} <b>XP +${it.delta}</b>${lv}</span>`;
+function careerHubTreeHtml(c) {
+  const trees = careerSkillTrees(c);
+  const board = careerSkillBoardById(c, careerSkillBoardTab(c)) || trees[0];
+  if (skillSelNode) { const sn = CAREER_SKILL_NODE[skillSelNode]; if (!sn || sn.board !== board.id) skillSelNode = null; }
+  const sp = Math.max(0, Math.floor(Number(c.sp) || 0));
+  const subs = trees.map(function (bd) {
+    const on = bd.id === board.id;
+    let avail = 0; bd.nodes.forEach(function (n) { if (careerSkillNodeState(c, n) === "available") avail++; });
+    return `<button class="hb-tsub${on ? " on" : ""}" data-skill-board="${bd.id}" type="button" aria-pressed="${on}"><i>${bd.icon}</i>${commEsc(bd.name)}${avail > 0 ? `<em>${avail}</em>` : ""}</button>`;
   }).join("");
-  const ovr = (res.ovrAfter > res.ovrBefore) ? (" · OVR " + res.ovrBefore + " → " + res.ovrAfter) : "";
-  return `<div class="hb-train-result" id="hb-train-result" role="status">` +
-    `<b class="htr-head">🏋️ ${commEsc(res.name)} 집중 훈련 완료!</b>` +
-    `<span class="htr-items">${parts}</span>` +
-    `<span class="htr-pts">훈련 기회 ${res.pts} / ${res.max}${ovr}</span></div>`;
+  const nodes = board.nodes.map(function (n) { return careerTreeNodeHtml(c, n); }).join("");
+  const ownedCount = board.nodes.filter(function (n) { return careerSkillNodeOwned(c, n.id); }).length;
+  return `<div class="hub-card wide hb-tree" id="hb-tree-card">` +
+    `<div class="hb-tree-head">` +
+      `<div class="hb-tree-title"><b>🌳 스킬 트리</b><small>${board.icon} ${commEsc(board.name)} · ${commEsc(board.sub)} · ${ownedCount}/${board.nodes.length} 해금</small></div>` +
+      `<div class="hb-sp" id="hb-tree-sp" title="경기 종료 +1 · 시즌 결산 등급 S+4/A+3/B+2/C+2/D+1 · 승급 +3">🌳 스킬 포인트 <b>${sp}</b><small>SP</small></div>` +
+    `</div>` +
+    `<div class="hb-tsubs" id="hb-tree-subs">${subs}</div>` +
+    `<div class="hb-tboard" id="hb-tree-board">${careerTreeLinesSvg(c, board)}${nodes}</div>` +
+    careerTreeDetailHtml(c) +
+    `<div class="hb-tfoot">` +
+      `<button class="hb-treset" data-skill-reset="board" type="button" title="현재 보드에서 해금한 노드만 해제 — 사용 SP 100% 환불">↺ 이 트리 초기화</button>` +
+      `<button class="hb-treset all" data-skill-reset="all" type="button" title="3개 보드 전부 해제 — 사용 SP 100% 환불">⟳ 전체 초기화</button>` +
+      `<span class="hb-tnote">초기화는 사용한 <b>SP 100% 환불</b> · 스텟·비기본 구종·특수기 원복 · 기본 3구종 유지</span>` +
+    `</div>` +
+  `</div>`;
 }
 
 // ── 나이(19세 시작 · 연차마다 +1세) · 연봉 표기 ────────────────
@@ -296,7 +343,7 @@ function careerMilSeasonCheck(c) {
 // ── 허브 렌더링 ──────────────────────────────────────────────
 let hubTab = "home";
 let hubOpenFlag = false;
-const HUB_TABS = ["home", "train", "stand", "comm"];   // 30차: 병역 탭 삭제 → 4탭(홈·집중 훈련·순위/일정·커뮤니티)
+const HUB_TABS = ["home", "tree", "stand", "comm"];   // 85차: 집중 훈련 → 🌳 스킬 트리 탭 교체 · 4탭(홈·스킬 트리·순위/일정·커뮤니티)
 function openCareerHub(tab) {
   if (!career) return false;
   hubOpenFlag = true;
@@ -308,7 +355,6 @@ function openCareerHub(tab) {
   }
   if (career.pending && (!careerResult || !careerResult.seasonEnd)) careerResult = career.pending;   // 6차: 새로고침 뒤에도 계약서 카드 복원
   careerCommEnsure(career);
-  if (typeof careerPitchUnlockLast !== "undefined") careerPitchUnlockLast = null;   // 29차: 허브를 다시 열면 지난 구종 습득 배너는 지운다
   renderCareerHub();
   if (typeof playSound === "function") playSound("ui");
   return true;
@@ -332,7 +378,7 @@ function careerHubTopHtml(c) {
   const hsDisp = (c.league === "hs") ? (c.pending && c.pending.from === "hs" ? { year: c.pending.year, league: "hs" } : c) : null;
   set("hub-meta", c.pos + " · " + careerAge(c) + "세 · " + (hsDisp ? careerHsLabel(hsDisp) : careerStageText(c)));
   set("hub-ovr", String(ovr));
-  { const tb = $("hub-train-badge"); if (tb) { const tp = (typeof careerTrainPts === "function") ? careerTrainPts(c) : 0; tb.textContent = String(tp); tb.classList.toggle("hidden", tp <= 0); } }   // 25차: 집중 훈련 탭 숫자 뱃지
+  { const tb = $("hub-tree-badge"); if (tb) { const spn = (typeof careerSkillOn === "function") ? Math.max(0, Math.floor(Number(c.sp) || 0)) : 0; tb.textContent = String(spn); tb.classList.toggle("hidden", spn <= 0); } }   // 85차: 스킬 트리 탭 숫자 뱃지(미사용 SP)
   const ogEl = $("hub-ovr-grade"); if (ogEl) { ogEl.textContent = og; ogEl.className = "g-" + og.toLowerCase(); }
   // 83차: 헤더 아키타입 배지(💥 클린업 히터 등) — 기존 세이브는 careerSanitize 기본값
   { const ac = $("hub-arch-chip"); const aa = (typeof careerArchOf === "function") ? careerArchOf(c) : null;
@@ -569,56 +615,16 @@ function careerSetForm(kind, id) {
   return (kind === "bat") ? c.batForm : c.pitchForm;
 }
 
-// ── 29차: 커리어 투수 구종 한정·해금 카드 — 보유 구종 + 미보유 구종(투심·커브·포크) 습득 버튼 ──
-const CAREER_PITCH_DESC = {
-  four: "약간 라이징하는 정통 파워 피처",
-  two: "싱킹·암사이드로 흐르는 투심",
-  slider: "채찍처럼 횡+종으로 꺾이는 슬라이더",
-  curve: "위에서 뚝 떨어지는 폭포수 커브",
-  change: "타자 손앞에서 가라앉는 체인지업",
-  fork: "직구 궤도로 오다 수직 급낙하하는 포크"
-};
-function careerPitchUnlockHtml(c) {
-  if (!c || c.pos !== "P") return "";
-  const ar = (typeof careerPitchArsenal === "function") ? careerPitchArsenal(c) : (c.arsenal || []);
-  const order = (typeof CAREER_PITCH_ORDER !== "undefined") ? CAREER_PITCH_ORDER : ["four", "two", "slider", "curve", "change", "fork"];
-  const cost = (typeof CAREER_PITCH_UNLOCK_COST !== "undefined") ? CAREER_PITCH_UNLOCK_COST : 2;
-  const maxPts = (typeof CAREER_TRAIN_MAX !== "undefined") ? CAREER_TRAIN_MAX : 5;
-  const pts = careerTrainPts(c);
-  const ico = (typeof PITCH_MOVE_ICON !== "undefined") ? PITCH_MOVE_ICON : {};
-  const fx = (typeof PITCH_FX_COL !== "undefined") ? PITCH_FX_COL : {};
-  const bk = (typeof PITCH_BOOK !== "undefined") ? PITCH_BOOK : {};
-  const nmOf = function (k) { const d = bk[k]; return (d && d.name) || CAREER_PITCH_NAME[k] || k; };
-  const colOf = function (k) { const d = bk[k]; return fx[k] || (d && d.col) || "#94a3b8"; };
-  const owned = order.filter(function (k) { return ar.indexOf(k) >= 0; }).map(function (k) {
-    const d = bk[k] || {};
-    return `<span class="hba-own" style="--pc:${colOf(k)}"><b>${commEsc(nmOf(k))}</b><i>${ico[k] || ""}</i><small>${d.kmh ? d.kmh + "km/h" : ""}</small></span>`;
-  }).join("");
-  const can = pts >= cost;
-  const cards = order.filter(function (k) { return ar.indexOf(k) < 0; }).map(function (k) {
-    const d = bk[k] || {};
-    return `<div class="hba-card${can ? "" : " off"}" data-pitch="${k}" style="--pc:${colOf(k)}">` +
-      `<div class="hba-head"><span class="hba-ico">${ico[k] || ""}</span><b>${commEsc(nmOf(k))}</b><small>${d.kmh ? d.kmh + "km/h" : ""}</small></div>` +
-      `<span class="hba-desc">${commEsc(CAREER_PITCH_DESC[k] || "")}</span>` +
-      `<button class="hba-btn" data-unlock="${k}" type="button"${can ? "" : " disabled"} title="${can ? ("훈련 기회 " + cost + "회를 써서 영구 습득합니다") : ("훈련 기회가 부족해요 — " + cost + "회 필요")}">${can ? ("🎯 습득 (-" + cost + "회)") : ("훈련 기회 " + cost + "회 필요")}</button></div>`;
-  }).join("");
-  const last = (typeof careerPitchUnlockLast !== "undefined") ? careerPitchUnlockLast : null;
-  const banner = (last && last.ok) ? `<div class="hb-unlock-result" id="hb-unlock-result" role="status"><b>🎯 ${commEsc(last.name)} 습득!</b><span>이제 경기에서 던질 수 있어요</span><em class="hur-pts">훈련 기회 ${last.pts} / ${maxPts}</em></div>` : "";
-  return `<div class="hub-card wide hb-arsenal" id="hb-arsenal-card">` +
-    `<div class="hub-card-title"><span>🎯 새 구종 습득 — 내 구종 <b class="hba-count">${ar.length}</b> / ${order.length}종</span><small>커리어 투수는 3구종으로 시작 · 훈련 기회 -${cost}회로 영구 습득</small></div>` +
-    banner +
-    `<div class="hba-owned">${owned}</div>` +
-    (cards ? `<div class="hba-grid">${cards}</div>` : `<div class="hba-done">🏆 6구종 마스터! 모든 구종을 던질 수 있습니다</div>`) +
-    `<div class="cs-note">신인 투수는 <b>포심 · 슬라이더 · 체인지업</b> 3구종으로 시작합니다. 남은 <b>투심 · 커브 · 포크</b>는 훈련 기회 <b>${cost}회</b>를 써서 영구 습득하고, 습득한 구종은 <b>다음 경기의 투구 버튼·포수 사인</b>에 바로 나옵니다. 훈련 기회는 직접 뛴 핵심 경기 1판마다 <b>+1</b> 충전(최대 ${maxPts}). <b>'바로 한 판'</b>은 기존처럼 6구종 모두 자유 사용입니다.</div></div>`;
-}
 // ── 50차: 수비(fld) 스텟 해금형 특수 송구 — 점프 스로우 · 앉아서(무릎) 송구 공용 배지 ──
 //   fld < 75 잠김(🔒 점프·무릎 송구 (수비 75+)) · 75~84 해금 Lv.1(✨ 점프·무릎 송구 해금) · 85~99 마스터 Lv.2(🔥 점프·무릎 송구 마스터)
 const CAREER_THROW_TIER_NAME = ["잠김", "해금 Lv.1", "마스터 Lv.2"];
 function careerThrowFldInfo(c) {
   const raw = (c && c.stats) ? Number(c.stats.fld) : NaN;
   const fld = isFinite(raw) ? raw : 60;
-  const tier = (typeof specialThrowFldTier === "function") ? specialThrowFldTier(fld) : 0;
-  const badge = (typeof specialThrowFldBadge === "function") ? specialThrowFldBadge(fld) : "🔒 점프·무릎 송구 (수비 75+)";
+  const fldTier = (typeof specialThrowFldTier === "function") ? specialThrowFldTier(fld) : 0;
+  const skillKneel = !!(c && (c.kneelThrowUnlocked || (c.skills && c.skills.kneelThrowUnlocked)));   // 85차: 스킬 트리 「앉아서 송구」 해금
+  const tier = Math.max(fldTier, skillKneel ? 1 : 0);
+  const badge = tier === 0 ? ((typeof specialThrowFldBadge === "function") ? specialThrowFldBadge(fld) : "🔒 점프·무릎 송구 (수비 75+)") : (tier === 1 ? "✨ 점프·무릎 송구 해금" : "🔥 점프·무릎 송구 마스터");
   const jumpChance = (typeof jumpThrowFldChance === "function") ? jumpThrowFldChance(fld) : 0;
   const jumpDist = (typeof jumpThrowFldDist === "function") ? jumpThrowFldDist(fld) : 22;
   const tune = (typeof kneelThrowFldTune === "function") ? kneelThrowFldTune(fld) : null;
@@ -632,75 +638,6 @@ function careerThrowBadgeSub(c) {
 function careerThrowBadgeHtml(c) {
   const t = careerThrowFldInfo(c);
   return `<div class="hb-throw t${t.tier}" id="hb-throw-badge"><b id="hb-throw-badge-text">${t.badge}</b><small id="hb-throw-badge-sub">${careerThrowBadgeSub(c)}</small></div>`;
-}
-// ── 50차: 특수 기술 카드 — 앉아서 송구 훈련 카드 → 수비(fld) 스텟 해금형 점프·무릎 송구 안내 카드로 교체 ──
-function careerSpecialTrainHtml(c) {
-  const t = careerThrowFldInfo(c);
-  let desc;
-  if (t.tier === 0) desc = `수비 <b>75</b> 이상이 되면 <b>점프 스로우</b>(역동작 깊은 타구에서 공중 릴리스)와 <b>앉아서 송구</b>(다이빙·기상 직후 무릎에서 바로 송구)가 해금됩니다. 그전까지는 일어서서 던지는 기본기 송구만 나갑니다.`;
-  else if (t.tier === 1) desc = `<b>점프 스로우 ${t.jumpPct}%</b> — 역동작·백핸드 ${t.jumpDist}m+ 송구에서 공중 릴리스. <b>앉아서 송구</b> — 다이빙·기상 중 빠른 송구 버튼으로 무릎에서 바로 레이저 송구.`;
-  else desc = `<b>점프 스로우 ${t.jumpPct}%</b>(${t.jumpDist}m+ 역동작) · <b>앉아서 송구 마스터</b> — 윈드업 ×${t.tune.windupMul.toFixed(2)} · 송구 계수 ×${(1.06 * t.tune.factorMul).toFixed(3)} 의 강한 무릎 릴리스.`;
-  return `<div class="hub-card wide hb-special${t.tier > 0 ? " done" : ""}" id="hb-special-card">` +
-    `<div class="hub-card-title"><span>⚡ 특수 기술 — 점프·무릎 송구</span><small>${t.badge}</small></div>` +
-    `<div class="hbs-desc">${desc}</div>` +
-    `<div class="hbs-row"><span class="hbs-state s${t.tier}" id="hb-throw-state">수비 ${t.fld} · ${t.name}</span><span class="hbs-slots">수비 <b>75</b>+ 해금 · <b>85</b>+ 마스터</span></div>` +
-    careerPreciseTrainHtml(c) + `</div>`;   // 51차: 같은 특수 기술 카드 안에 정밀(레이저) 송구 항목 추가
-}
-// ── 51차: 정밀(레이저) 송구 항목 — 고교/KBO 잠김 · MLB 미해금 훈련(0/3~2/3 · -1pt) · MLB 해금 완료 배지 ──
-function careerPreciseTrainHtml(c) {
-  const p = (typeof careerPreciseState === "function") ? careerPreciseState(c) : null;
-  if (!p) return "";
-  const cls = p.unlocked ? "unlocked" : (p.canTrain ? "train" : "locked");
-  let st, btn;
-  if (p.unlocked) {
-    st = `<span class="hbs-prec-state ${cls}" id="hb-precise-state">🔥 정밀(레이저) 송구 해금 완료</span>`;
-    btn = `<span class="hbs-prec-done" id="hb-precise-done">해금 완료</span>`;
-  } else if (p.canTrain) {
-    const pts = careerTrainPts(c), can = pts >= CAREER_PRECISE_TRAIN_COST;
-    st = `<span class="hbs-prec-state ${cls}" id="hb-precise-state">정밀(레이저) 송구 훈련 <b id="hb-precise-train">${p.train}/${p.need}</b></span>`;
-    btn = `<button class="hb-special-btn" id="hb-precise-train-btn" data-precise-train="1" type="button"${can ? "" : " disabled"} title="${can ? "훈련 기회 1회를 써서 정밀 송구 해금 훈련을 진행합니다" : "훈련 기회가 없어요 — 핵심 경기를 뛰면 +1 충전돼요"}">${can ? "🎯 훈련하기 (-1pt)" : "훈련 기회 부족"}</button>`;
-  } else {
-    st = `<span class="hbs-prec-state ${cls}" id="hb-precise-state">🔒 정밀(레이저) 송구 · MLB 승격 후 훈련 가능</span>`;
-    btn = `<button class="hb-special-btn off" id="hb-precise-train-btn" type="button" disabled>🔒 잠김</button>`;
-  }
-  const pips = Array.from({ length: p.need }, function (_, i) { return `<i class="${i < p.train ? "on" : ""}"></i>`; }).join("");
-  return `<div class="hbs-precise ${cls}" id="hb-precise-row">` +
-    `<div class="hbs-prec-head"><span class="hbs-prec-title">🎯 정밀(레이저) 송구</span>${st}<span class="hbs-prec-pips" id="hb-precise-pips" aria-hidden="true">${pips}</span></div>` +
-    `<div class="hbs-prec-desc">정밀 조준(슬로우 모션 ×0.16)으로 베이스를 겨냥해 완벽 조준 시 레이저 송구. 고교·KBO에서는 잠겨 있고, <b>MLB에서 훈련 기회 -1pt × ${p.need}회</b>로 해금합니다. 해금 전에는 일반 송구만 나갑니다.</div>` +
-    `<div class="hbs-prec-act">${btn}</div></div>`;
-}
-function careerPreciseCardHtml(c) {
-  return `<div class="hub-card wide hb-special hb-special-precise" id="hb-precise-card">` +
-    `<div class="hub-card-title"><span>⚡ 특수 기술 — 정밀(레이저) 송구</span><small>MLB 훈련으로 해금</small></div>` +
-    careerPreciseTrainHtml(c) + `</div>`;
-}
-function careerHubTrainHtml(c) {
-  const list = careerTrainingList(c.pos); const cur = careerTrainingKey(c);
-  const pts = careerTrainPts(c), canTrain = pts > 0;
-  const opts = list.map((o) => `<div class="hb-train-cell${o.key === cur ? " on" : ""}">` +
-    `<button class="hb-train-opt${o.key === cur ? " on" : ""}" data-train="${o.key}" type="button"><b>${commEsc(o.name)}</b><small>${commEsc(o.desc)}</small></button>` +
-    `<button class="hb-train-run" data-run="${o.key}" type="button"${canTrain ? "" : " disabled"} title="${canTrain ? "훈련 기회 1회를 써서 스텟 XP를 바로 올립니다" : "다음 핵심 경기를 뛰면 +1 충전돼요"}">🏋️ 훈련 실행 (-1회)</button></div>`).join("");
-  const pips = Array.from({ length: CAREER_TRAIN_MAX }, function (_, i) { return `<i class="${i < pts ? "on" : ""}"></i>`; }).join("");
-  const ptsBar = `<div class="hb-train-pts" id="hb-train-pts-row">` +
-    `<span class="htp-badge">🏋️ 남은 훈련 기회: <b id="hb-train-pts">${pts}</b> / ${CAREER_TRAIN_MAX}</span>` +
-    `<span class="htp-pips" aria-hidden="true">${pips}</span>` +
-    `<span class="htp-note${canTrain ? "" : " empty"}" id="hb-train-pts-note">${careerTrainPtsNote(pts).replace("+1", "<b class=\"htp-plus\">+1</b>")}</span></div>`;
-  const curLine = cur === "none" ? `<div class="hb-train-cur"><b>미선택</b><span>위에서 집중 훈련을 하나 골라 주세요 — 고른 항목에 시즌 결산 보너스가 붙습니다</span><em>보너스 없음</em></div>` : "";
-  const co = careerTrainingOption(c.pos, cur);
-  const keys = careerStatKeys(c.pos); const bonus = careerTrainingBonus(c.pos, cur);
-  const bonusText = keys.filter((k) => bonus[k]).map((k) => CAREER_STAT_LABEL[k] + " +" + bonus[k]).join(" · ");
-  const preview = keys.map((k) => { const xg = careerXpGauge(c, k); return `<span><b>${CAREER_STAT_LABEL[k]}</b> ${c.stats[k]}${bonus[k] ? `<em>+${bonus[k]}</em>` : ""}<i class="htp-xpbar" title="스텟 XP 게이지 ${xg} / 100 — 100에서 스텟 +1"><i style="width:${xg}%"></i></i></span>`; }).join("");
-  return `<div class="hub-card hb-train">` +
-    `<div class="hub-card-title"><span>🎯 집중 훈련 — 무엇을 집중할까?</span><small>시즌 결산 때 추가 성장</small></div>` +
-    ptsBar + careerTrainResultHtml(careerTrainLast) +
-    `<div class="hb-train-grid">${opts}</div></div>` +
-    `<div class="hub-card hb-train-plan">` +
-    `<div class="hub-card-title"><span>이번 시즌 훈련 계획</span><small>${cur === "none" ? "아직 미선택" : (commEsc(co.name) + " · " + commEsc(co.sub || ""))}</small></div>` +
-    (curLine || `<div class="hb-train-cur"><b>${commEsc(co.name)}</b><span>${commEsc(co.desc)}</span><em>${commEsc(bonusText)}</em></div>`) +
-    `<div class="hb-train-preview">${preview}</div>` +
-    `<div class="hb-train-note">시즌 결산 등급 성장(S +5 ~ D +1 · F 핵심 −1)에 <b>훈련 보너스</b>가 더해져 실제 스텟에 반영됩니다. <b>특화 훈련</b>은 핵심 스텟 +2~+3. 선택은 자동 저장.<span class="htn-direct"><br><b>🏋️ 훈련 실행</b>은 훈련 기회 1회를 써서 <b>스텟 XP를 바로</b> 지급합니다(특화 주 +60 · 부 +35 · XP 100에서 스텟 +1, 상한 99/하한 30). 기회는 직접 뛴 핵심 경기 1판마다 <b class="htp-plus">+1</b> 충전(최대 5).</span></div>` +
-    `<div class="hub-card-sub">등급별 기본 성장</div><div class="hb-grade-row"><span>S <b>+5</b></span><span>A <b>+4</b></span><span>B <b>+3</b></span><span>C <b>+2</b></span><span>D <b>+1</b></span><span>E <b>±0</b></span><span>F <b>−1</b></span></div>` +
-    `</div>` + (c.pos !== "P" ? careerSpecialTrainHtml(c) : "") + ((c.pos === "P") ? (careerPitchUnlockHtml(c) + careerPreciseCardHtml(c)) : "");   // 29차: 투수는 새 구종 습득 카드 추가 · 50차: 야수는 점프·무릎 송구 해금 카드(fld 스텟 안내) · 51차: 정밀(레이저) 송구 훈련 항목
 }
 // ── 18차: 가을야구 브래킷 카드 (WC → 준PO → PO → KS) ──
 function careerPostseasonCardHtml(c) {
@@ -840,7 +777,7 @@ function careerMsgFxText(fx) {
   const bits = [];
   if (fx.pop) bits.push("🔥 인기 " + (fx.pop > 0 ? "+" : "") + fx.pop);
   if (fx.chem) bits.push("🤝 팀 케미 " + (fx.chem > 0 ? "+" : "") + fx.chem);
-  if (fx.trainPts) bits.push("🏋️ 훈련 기회 +" + fx.trainPts + (fx.trainPtsAfter != null ? " (" + fx.trainPtsAfter + "/" + CAREER_TRAIN_MAX + ")" : ""));
+  if (fx.trainPts) bits.push("🌳 스킬 포인트 +" + fx.trainPts + (fx.trainPtsAfter != null ? " (보유 " + fx.trainPtsAfter + ")" : ""));
   if (fx.xp && fx.xp.length) fx.xp.forEach(function (it) { bits.push((it.label || it.key) + " XP " + (it.delta > 0 ? "+" : "") + it.delta + (it.leveled ? " (" + it.label + " " + it.statBefore + " → " + it.stat + "!)" : "")); });
   if (fx.comm) bits.push("💬 커뮤니티 새 글");
   return bits.join(" · ");
@@ -932,18 +869,21 @@ function renderCareerHub() {
   careerHubTopHtml(c);
   const tabs = document.querySelectorAll("#hub-tabs .hub-tab");
   for (let i = 0; i < tabs.length; i++) { const on = tabs[i].dataset.tab === hubTab; tabs[i].classList.toggle("active", on); if (tabs[i].setAttribute) tabs[i].setAttribute("aria-selected", on ? "true" : "false"); }
-  const panes = { home: careerHubHomeHtml, train: careerHubTrainHtml, stand: careerHubStandHtml, comm: careerHubCommHtml };
+  const panes = { home: careerHubHomeHtml, tree: careerHubTreeHtml, stand: careerHubStandHtml, comm: careerHubCommHtml };
   HUB_TABS.forEach(function (t) {
     const el = document.getElementById("hub-pane-" + t); if (!el) return;
     el.classList.toggle("active", t === hubTab);
     el.innerHTML = panes[t](c);
   });
   // 이벤트 연결
-  const tr = document.getElementById("hub-pane-train");
-  if (tr) tr.querySelectorAll(".hb-train-opt").forEach(function (b) { b.addEventListener("click", function (e) { if (e && e.preventDefault) e.preventDefault(); careerSetTraining(b.dataset.train); }); });
-  if (tr) tr.querySelectorAll(".hb-train-run").forEach(function (b) { b.addEventListener("click", function (e) { if (e && e.preventDefault) e.preventDefault(); if (b.disabled) return; const r = careerTrainExecute(b.dataset.run); if (r && r.ok && typeof playSound === "function") playSound("nice"); renderCareerHub(); }); });   // 25차: 집중 훈련 직접 실행 버튼
-  if (tr) tr.querySelectorAll("[data-precise-train]").forEach(function (b) { b.addEventListener("click", function (e) { if (e && e.preventDefault) e.preventDefault(); if (b.disabled) return; const r = careerPreciseTrain(career); if (r && r.ok && typeof playSound === "function") playSound(r.unlocked ? "nice" : "tick"); renderCareerHub(); }); });   // 51차: 정밀(레이저) 송구 해금 훈련 버튼(-1pt)
-  if (tr) tr.querySelectorAll(".hba-btn").forEach(function (b) { b.addEventListener("click", function (e) { if (e && e.preventDefault) e.preventDefault(); if (b.disabled) return; const r = careerPitchUnlock(career, b.dataset.unlock); if (r && r.ok && typeof playSound === "function") playSound("nice"); renderCareerHub(); }); });   // 29차: 새 구종 습득 버튼
+  // 85차(v0.82): 🌳 스킬 트리 — 서브 탭 · 노드 선택 · 해금하기 · 초기화(이 트리/전체)
+  const tp = document.getElementById("hub-pane-tree");
+  if (tp) {
+    tp.querySelectorAll(".hb-tsub[data-skill-board]").forEach(function (b) { b.addEventListener("click", function (e) { if (e && e.preventDefault) e.preventDefault(); c.skillTab = b.dataset.skillBoard; skillSelNode = null; if (typeof saveCareer === "function") saveCareer(); if (typeof playSound === "function") playSound("ui"); renderCareerHub(); }); });
+    tp.querySelectorAll(".hb-tnode[data-skill-node]").forEach(function (b) { b.addEventListener("click", function (e) { if (e && e.preventDefault) e.preventDefault(); skillSelNode = b.dataset.skillNode; if (typeof playSound === "function") playSound("tick"); renderCareerHub(); }); });
+    tp.querySelectorAll("[data-skill-unlock]").forEach(function (b) { b.addEventListener("click", function (e) { if (e && e.preventDefault) e.preventDefault(); if (b.disabled) return; const r = careerSkillUnlock(career, b.dataset.skillUnlock); if (r && r.ok) { if (typeof playSound === "function") playSound("nice"); } else if (r && r.reason && typeof console !== "undefined") console.warn("skill:", r.reason); renderCareerHub(); }); });
+    tp.querySelectorAll("[data-skill-reset]").forEach(function (b) { b.addEventListener("click", function (e) { if (e && e.preventDefault) e.preventDefault(); const r = careerSkillReset(career, b.dataset.skillReset, careerSkillBoardTab(career)); if (r && r.ok && r.refunded > 0 && typeof playSound === "function") playSound("tick"); else if (typeof playSound === "function") playSound("ui"); renderCareerHub(); }); });
+  }
   const hp = document.getElementById("hub-club-list");
   if (hp) hp.querySelectorAll(".club-opt").forEach(function (b) { b.addEventListener("click", function (e) { if (e && e.preventDefault) e.preventDefault(); careerClubPickFromHub(b.dataset.club); }); });
   // 30차: 시즌 결산 병역 이행 선택지
@@ -954,8 +894,6 @@ function renderCareerHub() {
   if (cb) cb.querySelectorAll(".comm-row").forEach(function (b) { b.addEventListener("click", function (e) { if (e && e.preventDefault) e.preventDefault(); commModalOpen(b.dataset.postId); }); });
   const cr = document.getElementById("hub-comm-refresh");
   if (cr) cr.addEventListener("click", function (e) { if (e && e.preventDefault) e.preventDefault(); careerCommMore(career); renderCareerHub(); });
-  const kt = document.getElementById("hb-kneel-train");
-  if (kt) kt.addEventListener("click", function (e) { if (e && e.preventDefault) e.preventDefault(); if (kt.disabled) return; const r = careerKneelTrain(career); if (r && r.ok) { if (typeof playSound === "function") playSound(r.unlocked ? "nice" : "tick"); } renderCareerHub(); });
   // 33차: 내 선수 시그니처 폼 칩(타격폼 6종 · 투구폼 5종) → 저장 후 허브 다시 그리기
   const fc = document.getElementById("hub-form-card");
   if (fc) {
@@ -1245,15 +1183,7 @@ function careerPostseasonSettle() {
   showCareerResult();
   return out;
 }
-function careerSetTraining(key) {
-  if (!career) return null;
-  const opt = careerTrainingOption(career.pos, key);
-  career.training = opt.key === "none" ? null : opt.key;
-  saveCareer();
-  if (typeof playSound === "function") playSound("tick");
-  renderCareerHub();
-  return career.training;
-}
+function careerSetTraining() { return null; }   // 85차(v0.82): 집중 훈련 폐지 — 스킬 트리로 교체(호환용 스텁)
 function careerMilHubAction(action) {
   const c = career; if (!c) return null;
   const r = careerMilAct(c, action);

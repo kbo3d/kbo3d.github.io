@@ -93,6 +93,228 @@ function careerArchHeatMul() { return careerArchOn("fireballer") ? 0.98 : 1; }  
 function careerArchBreakWhiffMul() { return careerArchOn("breaker") ? 0.97 : 1; }                // 「날카로운 각도」 변화구 헛스윙 +3% (AI contactProb ×0.97)
 function careerArchGaugeMul() { return careerArchOn("command") ? 1.03 : 1; }                     // 「칼제구」 퍼펙트·코너 판정 허용 폭 +3%
 function careerArchScatterMul() { return careerArchOn("command") ? 0.97 : 1; }                   // 「칼제구」 릴리스 산포 −3%
+// ═════════════════════════════════════════════════════════════
+// 85차(v0.82): FC 25 스타일 멀티 마인드맵 스킬 트리 — 집중 훈련(trainPts) 전면 교체
+//   · 허브 탭 '집중 훈련' → '🌳 스킬 트리' (포지션 그룹당 3개 보드 · 상단 서브 탭 + SVG 연결선)
+//   · SP: 새 커리어 4 · 경기 종료 +1 · 시즌 결산 등급(S +4 · A +3 · B +2 · C +2 · D +1) · 승급 +3
+//   · 노드 상태: 잠김 / 해금 가능 / 해금됨 / 기본 보유(기본 3구종) / 골든 패시브(왕관)
+//   · 초기화 2종(이 트리 · 전체) — 사용 SP 100% 환불 + 스텟·비기본 구종·특수기 원복 (기본 3구종 유지)
+//   · 패시브는 전부 careerSkillOn() 가드 — 커리어 경기(S.careerOn && S.career.skillNodes) 한정, '바로 한 판' 0-diff
+// ═════════════════════════════════════════════════════════════
+const CAREER_SP_START = 4;
+const CAREER_SP_GAME_GAIN = 1;
+const CAREER_SP_PROMOTE_GAIN = 3;
+const CAREER_SP_GRADE_GAIN = { S: 4, A: 3, B: 2, C: 2, D: 1 };
+const CAREER_SKILL_TREES = {
+  P: [
+    { id: "p_vel", group: "P", name: "구위", icon: "🔥", sub: "구속 · 체력", nodes: [
+      { id: "p_vel_1", name: "구속의 시작", cost: 1, col: 1, row: 2, stats: { vel: 2 }, fx: "구속 +2", desc: "직구 회전을 끌어올려 구속을 +2 올린다." },
+      { id: "p_sta_1", name: "체력 단련", cost: 1, col: 2, row: 1, req: ["p_vel_1"], stats: { sta: 3 }, fx: "체력 +3", desc: "체력을 +3 올려 긴 이닝을 버틴다." },
+      { id: "p_sta_2", name: "이닝 소화", cost: 2, col: 3, row: 1, req: ["p_sta_1"], stats: { sta: 4 }, fx: "체력 +4", desc: "체력을 +4 더 올려 선발 이닝 소화력을 높인다." },
+      { id: "p_vel_2", name: "구속 강화", cost: 2, col: 2, row: 3, req: ["p_vel_1"], stats: { vel: 3 }, fx: "구속 +3", desc: "구속을 +3 올린다." },
+      { id: "p_vel_3", name: "구속 극한", cost: 2, col: 3, row: 3, req: ["p_vel_2"], stats: { vel: 3 }, fx: "구속 +3", desc: "구속을 +3 더 올려 리그 상한까지 밀어붙인다." },
+      { id: "p_vel_gold", name: "하이 라이저", cost: 3, col: 4, row: 2, req: ["p_vel_3"], gold: true, fx: "포심·투심 타구 질 −0.02 · 헛스윙 소폭↑", desc: "높은 릴리스에서 내리꽂는 포심·투심 — 타구 질 −0.02, 헛스윙 소폭 증가." }
+    ] },
+    { id: "p_brk", group: "P", name: "변화구 & 구종", icon: "🌀", sub: "변화구 · 구종 해금", nodes: [
+      { id: "p_brk_1", name: "변화구 감각", cost: 1, col: 1, row: 2, stats: { brk: 2 }, fx: "변화구 +2", desc: "변화구 스텟을 +2 올린다." },
+      { id: "p_pitch_two", name: "투심", cost: 1, col: 2, row: 1, req: ["p_brk_1"], pitch: "two", fx: "구종 해금 — 투심", desc: "새 구종 투심을 습득해 경기에서 던질 수 있다." },
+      { id: "p_pitch_curve", name: "커브", cost: 2, col: 3, row: 1, req: ["p_pitch_two"], pitch: "curve", fx: "구종 해금 — 커브", desc: "새 구종 커브를 습득해 경기에서 던질 수 있다." },
+      { id: "p_pitch_slider", name: "슬라이더", cost: 1, col: 2, row: 2, req: ["p_brk_1"], pitch: "slider", fx: "구종 해금 — 슬라이더", desc: "신인 기본 보유 구종 — 비용 없이 연결이 통과된다." },
+      { id: "p_pitch_change", name: "체인지업", cost: 2, col: 3, row: 2, req: ["p_pitch_slider"], pitch: "change", fx: "구종 해금 — 체인지업", desc: "신인 기본 보유 구종 — 비용 없이 연결이 통과된다." },
+      { id: "p_brk_2", name: "변화구 강화", cost: 2, col: 2, row: 3, req: ["p_brk_1"], stats: { brk: 3 }, fx: "변화구 +3", desc: "변화구 스텟을 +3 올린다." },
+      { id: "p_pitch_fork", name: "포크", cost: 2, col: 3, row: 3, req: ["p_brk_2"], pitch: "fork", fx: "구종 해금 — 포크", desc: "새 구종 포크를 습득해 경기에서 던질 수 있다." },
+      { id: "p_brk_gold", name: "마구의 각도", cost: 3, col: 4, row: 2, reqAny: ["p_brk_2", "p_pitch_curve", "p_pitch_fork"], links: ["p_brk_2", "p_pitch_curve", "p_pitch_change", "p_pitch_fork"], gold: true, fx: "변화구 무브먼트 ×1.04 · 유인구 추격 소폭↑", desc: "변화구의 각을 세운다 — 변화구 무브먼트 ×1.04, 상대 유인구 추격 소폭↑. 선행: 변화구 강화 또는 추가 구종 2개 이상." }
+    ] },
+    { id: "p_ctl", group: "P", name: "제구 & 멘탈", icon: "🧭", sub: "제구 · 위기 관리", nodes: [
+      { id: "p_ctl_1", name: "제구 기본", cost: 1, col: 1, row: 2, stats: { ctl: 2 }, fx: "제구 +2", desc: "제구 스텟을 +2 올린다." },
+      { id: "p_ctl_2", name: "제구 강화", cost: 2, col: 2, row: 1, req: ["p_ctl_1"], stats: { ctl: 3 }, fx: "제구 +3", desc: "제구 스텟을 +3 올린다." },
+      { id: "p_ctl_paint", name: "보더라인 마스터", cost: 2, col: 3, row: 1, req: ["p_ctl_2"], fx: "제구 게이지 판정 폭 ×1.03", desc: "스트라이크 존 가장자리를 찌르는 제구 — 제구 게이지 판정 폭 ×1.03." },
+      { id: "p_mnd_1", name: "멘탈 관리", cost: 2, col: 2, row: 3, req: ["p_ctl_1"], stats: { sta: 3, ctl: 1 }, fx: "체력 +3 · 제구 +1", desc: "체력 +3, 제구 +1." },
+      { id: "p_mnd_clutch", name: "위기 탈출", cost: 2, col: 3, row: 3, req: ["p_mnd_1"], fx: "득점권 산포 ×0.94", desc: "주자가 득점권에 있을 때 릴리스 산포 ×0.94." },
+      { id: "p_ctl_gold", name: "강심장 에이스", cost: 3, col: 4, row: 2, reqAny: ["p_ctl_paint", "p_mnd_clutch"], gold: true, fx: "PERFECT+ 구간 폭 ×1.15", desc: "큰 경기일수록 칼같은 릴리스 — PERFECT+ 구간 폭 ×1.15." }
+    ] }
+  ],
+  DEF: [
+    { id: "d_pow", group: "DEF", name: "장타", icon: "💥", sub: "파워 · 어깨", nodes: [
+      { id: "d_pow_1", name: "장타의 기초", cost: 1, col: 1, row: 2, stats: { pow: 2 }, fx: "파워 +2", desc: "파워 스텟을 +2 올린다." },
+      { id: "d_pow_2", name: "파워 강화", cost: 2, col: 2, row: 1, req: ["d_pow_1"], stats: { pow: 3 }, fx: "파워 +3", desc: "파워 스텟을 +3 올린다." },
+      { id: "d_pow_oppo", name: "밀어치기 장인", cost: 2, col: 3, row: 1, req: ["d_pow_2"], fx: "반대 방향 타구 질 +0.02", desc: "늦게 걸려 오른쪽으로 밀어치는 타구의 질 +0.02." },
+      { id: "d_arm_p1", name: "어깨 단련", cost: 1, col: 2, row: 3, req: ["d_pow_1"], stats: { arm: 3 }, fx: "어깨 +3", desc: "어깨 스텟을 +3 올린다." },
+      { id: "d_pow_3", name: "파워 극한", cost: 2, col: 3, row: 3, req: ["d_arm_p1"], stats: { pow: 3 }, fx: "파워 +3", desc: "파워 스텟을 +3 더 올린다." },
+      { id: "d_pow_gold", name: "클러치 거포", cost: 3, col: 4, row: 2, reqAny: ["d_pow_oppo", "d_pow_3"], gold: true, fx: "득점권 장타 q +0.03", desc: "주자가 득점권에 있을 때 GOOD 이상 타구의 질 q +0.03." }
+    ] },
+    { id: "d_con", group: "DEF", name: "타격 & 선구", icon: "🎯", sub: "컨택 · 선구안 · 주력", nodes: [
+      { id: "d_con_1", name: "컨택 기본", cost: 1, col: 1, row: 2, stats: { con: 2 }, fx: "컨택 +2", desc: "컨택 스텟을 +2 올린다." },
+      { id: "d_eye_1", name: "선구안 훈련", cost: 1, col: 2, row: 1, req: ["d_con_1"], stats: { eye: 3 }, fx: "선구안 +3", desc: "선구안 스텟을 +3 올린다." },
+      { id: "d_eye_2", name: "풀카운트 장인", cost: 2, col: 3, row: 1, req: ["d_eye_1"], fx: "2S·3-2 타이밍 창 +4%", desc: "2스트라이크·풀카운트에서 스윙 타이밍 창 +4%." },
+      { id: "d_con_2", name: "컨택 강화", cost: 2, col: 2, row: 3, req: ["d_con_1"], stats: { con: 3 }, fx: "컨택 +3", desc: "컨택 스텟을 +3 올린다." },
+      { id: "d_spd_1", name: "주력 강화", cost: 2, col: 3, row: 3, req: ["d_con_2"], stats: { spd: 3 }, fx: "주력 +3", desc: "주력 스텟을 +3 올린다." },
+      { id: "d_con_gold", name: "안타 제조기", cost: 3, col: 4, row: 2, reqAny: ["d_eye_2", "d_spd_1"], gold: true, fx: "존 경계 파울 커트·컨택 보정 +3%", desc: "존 경계의 공을 끌어당긴다 — 보더라인 파울 커트 허용 폭 ×1.03, 존 경계 컨택 q +0.03." }
+    ] },
+    { id: "d_fld", group: "DEF", name: "수비 & 기동", icon: "🛡️", sub: "수비 · 송구 · 특수기", nodes: [
+      { id: "d_fld_1", name: "수비 기본", cost: 1, col: 1, row: 2, stats: { fld: 2 }, fx: "수비 +2", desc: "수비 스텟을 +2 올린다." },
+      { id: "d_arm_1", name: "어깨 강화", cost: 1, col: 2, row: 1, req: ["d_fld_1"], stats: { arm: 3 }, fx: "어깨 +3", desc: "어깨 스텟을 +3 올린다." },
+      { id: "d_laser", name: "정밀 레이저 송구", cost: 2, col: 3, row: 1, req: ["d_arm_1"], special: "precise", fx: "특수기 해금 — 정밀 레이저 송구", desc: "정밀 조준(슬로우 모션)으로 베이스를 겨냥해 완벽 조준 시 레이저 송구를 던진다." },
+      { id: "d_spd_d1", name: "기동력", cost: 1, col: 2, row: 3, req: ["d_fld_1"], stats: { spd: 3 }, fx: "주력 +3", desc: "주력 스텟을 +3 올린다." },
+      { id: "d_kneel", name: "앉아서 송구", cost: 2, col: 3, row: 3, req: ["d_spd_d1"], special: "kneel", fx: "특수기 해금 — 앉아서 송구", desc: "다이빙·기상 중 무릎 자세에서 바로 송구한다." },
+      { id: "d_fld_gold", name: "철벽 레이저", cost: 3, col: 4, row: 2, reqAny: ["d_laser", "d_kneel"], gold: true, fx: "포구 반경 ×1.04 · 송구 속도·정확 +4%", desc: "철벽 수비 — 포구 반경 ×1.04, 송구 속도 +4%, 송구 정확 +4%." }
+    ] }
+  ]
+};
+const CAREER_SKILL_NODE = {};
+const CAREER_SKILL_BOARD = {};
+(function () {
+  for (const g in CAREER_SKILL_TREES) {
+    CAREER_SKILL_TREES[g].forEach(function (bd) {
+      bd.nodes.forEach(function (n) { n.group = g; n.board = bd.id; CAREER_SKILL_NODE[n.id] = n; CAREER_SKILL_BOARD[n.id] = bd; });
+    });
+  }
+})();
+function careerSkillGroup(c) { return (c && c.pos === "P") ? "P" : "DEF"; }
+function careerSkillTrees(c) { return CAREER_SKILL_TREES[careerSkillGroup(c)]; }
+function careerSkillBoardById(c, boardId) { const ts = careerSkillTrees(c); for (let i = 0; i < ts.length; i++) if (ts[i].id === boardId) return ts[i]; return null; }
+function careerSkillBoardTab(c) { const ts = careerSkillTrees(c); if (c && typeof c.skillTab === "string") for (let i = 0; i < ts.length; i++) if (ts[i].id === c.skillTab) return ts[i].id; return ts[0].id; }
+function careerSkillDefaultPitch(node) { return !!(node && node.pitch && CAREER_PITCH_START_ARSENAL.indexOf(node.pitch) >= 0); }
+function careerSkillNodePurchased(c, id) { return !!(c && c.skillNodes && c.skillNodes[id] === true); }
+function careerSkillNodeOwned(c, id) { const nd = CAREER_SKILL_NODE[id]; if (!nd) return false; return careerSkillNodePurchased(c, id) || careerSkillDefaultPitch(nd); }
+function careerSkillReqMet(c, node) {
+  if (!node) return false;
+  if (Array.isArray(node.req) && node.req.length) { for (let i = 0; i < node.req.length; i++) if (!careerSkillNodeOwned(c, node.req[i])) return false; }
+  if (Array.isArray(node.reqAny) && node.reqAny.length) {
+    let any = false;
+    for (let i = 0; i < node.reqAny.length; i++) if (careerSkillNodeOwned(c, node.reqAny[i])) { any = true; break; }
+    if (!any) return false;
+  }
+  return true;
+}
+function careerSkillNodeState(c, node) {
+  if (!c || !node) return "locked";
+  if (careerSkillDefaultPitch(node)) return "default";
+  if (careerSkillNodePurchased(c, node.id)) return "unlocked";
+  if (!careerSkillReqMet(c, node)) return "locked";
+  return (Math.max(0, Math.floor(Number(c.sp) || 0)) >= node.cost) ? "available" : "locked";
+}
+function careerSkillReqText(node) {
+  if (!node) return "";
+  if (Array.isArray(node.reqAny) && node.reqAny.length) return node.reqAny.map(function (id) { return (CAREER_SKILL_NODE[id] || {}).name || id; }).join(" 또는 ") + " 필요";
+  if (Array.isArray(node.req) && node.req.length) return node.req.map(function (id) { return (CAREER_SKILL_NODE[id] || {}).name || id; }).join(" · ") + " 필요";
+  return "기본 노드 (선행 없음)";
+}
+function careerSkillLockReason(c, node) {
+  if (!c || !node) return "";
+  if (!careerSkillReqMet(c, node)) return careerSkillReqText(node);
+  const sp = Math.max(0, Math.floor(Number(c.sp) || 0));
+  if (sp < node.cost) return "스킬 포인트 부족 — " + node.cost + " SP 필요 (보유 " + sp + ")";
+  return "";
+}
+// 해금 — SP 소모 · 스텟 반영(실제 적용 델타 기록) · 구종/특수기 해금 · 저장
+function careerSkillUnlock(c, nodeId) {
+  c = c || career; if (!c) return { ok: false, reason: "커리어가 없습니다" };
+  const node = CAREER_SKILL_NODE[nodeId];
+  if (!node) return { ok: false, reason: "알 수 없는 스킬 노드" };
+  if (node.group !== careerSkillGroup(c)) return { ok: false, reason: "이 포지션에서는 사용할 수 없는 노드" };
+  if (careerSkillDefaultPitch(node)) return { ok: false, reason: "기본 보유 구종입니다", owned: true };
+  if (careerSkillNodePurchased(c, nodeId)) return { ok: false, reason: "이미 해금한 노드입니다", owned: true };
+  if (!careerSkillReqMet(c, node)) return { ok: false, reason: careerSkillReqText(node), locked: true };
+  const sp = Math.max(0, Math.floor(Number(c.sp) || 0));
+  if (sp < node.cost) return { ok: false, reason: "스킬 포인트가 부족합니다 — " + node.cost + " SP 필요 (보유 " + sp + ")", need: node.cost, sp: sp };
+  const ovrBefore = careerOvr(c);
+  c.sp = sp - node.cost;
+  if (!c.skillNodes || typeof c.skillNodes !== "object") c.skillNodes = {};
+  c.skillNodes[nodeId] = true;
+  if (!c.skillDelta || typeof c.skillDelta !== "object") c.skillDelta = {};
+  const applied = {};
+  if (node.stats) for (const k in node.stats) {
+    if (!c.stats || c.stats[k] == null) continue;
+    const before = clamp(Math.floor(Number(c.stats[k]) || 0), CAREER_STAT_MIN, CAREER_STAT_MAX);
+    const after = clamp(before + Math.floor(Number(node.stats[k]) || 0), CAREER_STAT_MIN, CAREER_STAT_MAX);
+    c.stats[k] = after;
+    if (after !== before) applied[k] = after - before;
+  }
+  c.skillDelta[nodeId] = applied;
+  if (node.pitch && c.pos === "P") {
+    if (!Array.isArray(c.arsenal) || !c.arsenal.length) c.arsenal = CAREER_PITCH_START_ARSENAL.slice();
+    if (c.arsenal.indexOf(node.pitch) < 0) c.arsenal.push(node.pitch);
+    c.arsenal = CAREER_PITCH_ORDER.filter(function (k) { return c.arsenal.indexOf(k) >= 0; });
+  }
+  if (node.special === "precise") { c.preciseUnlocked = true; c.preciseTrain = CAREER_PRECISE_TRAIN_NEED; }
+  if (node.special === "kneel") { c.kneelThrowUnlocked = true; c.kneelThrowProg = 100; if (!c.skills || typeof c.skills !== "object") c.skills = {}; c.skills.kneelThrowUnlocked = true; }
+  const res = { ok: true, id: nodeId, name: node.name, cost: node.cost, sp: c.sp, stats: applied, ovrBefore: ovrBefore, ovrAfter: careerOvr(c), t: Date.now() };
+  if (typeof saveCareer === "function") saveCareer();
+  return res;
+}
+// 파생 상태 재계산 — 투수 보유 구종(기본 3구종 + 해금 노드), 야수 특수기(정밀·앉아서)
+function careerSkillSyncDerived(c) {
+  if (!c) return;
+  if (c.pos === "P") {
+    const ar = CAREER_PITCH_START_ARSENAL.slice();
+    CAREER_SKILL_TREES.P.forEach(function (bd) { bd.nodes.forEach(function (n) { if (n.pitch && careerSkillNodePurchased(c, n.id) && ar.indexOf(n.pitch) < 0) ar.push(n.pitch); }); });
+    c.arsenal = CAREER_PITCH_ORDER.filter(function (k) { return ar.indexOf(k) >= 0; });
+  } else {
+    const laser = careerSkillNodePurchased(c, "d_laser");
+    c.preciseUnlocked = laser; c.preciseTrain = laser ? CAREER_PRECISE_TRAIN_NEED : 0;
+    const kneel = careerSkillNodePurchased(c, "d_kneel");
+    c.kneelThrowUnlocked = kneel; c.kneelThrowProg = kneel ? 100 : 0;
+    if (!c.skills || typeof c.skills !== "object") c.skills = {};
+    c.skills.kneelThrowUnlocked = kneel;
+  }
+}
+// 초기화 — scope "board"(현재 보드만) · "all"(전체) : 사용 SP 100% 환불 + 스텟/구종/특수기 원복
+function careerSkillReset(c, scope, boardId) {
+  c = c || career; if (!c) return { ok: false, reason: "커리어가 없습니다" };
+  const trees = careerSkillTrees(c);
+  const all = (scope === "all");
+  const board = all ? null : (careerSkillBoardById(c, boardId || careerSkillBoardTab(c)) || trees[0]);
+  if (!c.skillNodes || typeof c.skillNodes !== "object") c.skillNodes = {};
+  if (!c.skillDelta || typeof c.skillDelta !== "object") c.skillDelta = {};
+  const removed = []; let refund = 0;
+  trees.forEach(function (bd) {
+    if (!all && bd.id !== board.id) return;
+    bd.nodes.forEach(function (node) {
+      if (!careerSkillNodePurchased(c, node.id)) return;
+      refund += Math.max(0, Math.floor(Number(node.cost) || 0));
+      const applied = (c.skillDelta[node.id] && typeof c.skillDelta[node.id] === "object") ? c.skillDelta[node.id] : (node.stats || {});
+      for (const k in applied) {
+        if (!c.stats || c.stats[k] == null) continue;
+        const before = clamp(Math.floor(Number(c.stats[k]) || 0), CAREER_STAT_MIN, CAREER_STAT_MAX);
+        c.stats[k] = clamp(before - Math.floor(Number(applied[k]) || 0), CAREER_STAT_MIN, CAREER_STAT_MAX);
+      }
+      delete c.skillNodes[node.id];
+      delete c.skillDelta[node.id];
+      removed.push(node.id);
+    });
+  });
+  c.sp = Math.max(0, Math.floor(Number(c.sp) || 0)) + refund;
+  careerSkillSyncDerived(c);
+  const res = { ok: true, scope: all ? "all" : "board", board: all ? null : board.id, removed: removed, refunded: refund, sp: c.sp, ovr: careerOvr(c) };
+  if (typeof saveCareer === "function") saveCareer();
+  return res;
+}
+// SP 획득 — 경기 종료 +1 · 시즌 결산 등급 보너스 · 승급 +3
+function careerSpEarn(c, n, reason) {
+  c = c || career; if (!c) return { before: 0, after: 0, gained: 0, reason: reason || "" };
+  const before = Math.max(0, Math.floor(Number(c.sp) || 0));
+  const add = Math.max(0, Math.floor(Number(n == null ? 1 : n) || 0));
+  c.sp = before + add;
+  c.spEarned = Math.max(0, Math.floor(Number(c.spEarned) || 0)) + add;
+  return { before: before, after: c.sp, gained: add, reason: reason || "" };
+}
+// ── 스킬 패시브 발동 여부 — 커리어 경기(S.careerOn && S.career.skillNodes)에서만 true ('바로 한 판' 0-diff) ──
+function careerSkillOn(id) { return !!(typeof S !== "undefined" && S.careerOn && S.career && S.career.skillNodes && S.career.skillNodes[id] === true); }
+function careerSkillHeatMul(key) { return (careerSkillOn("p_vel_gold") && (key === "four" || key === "two")) ? 0.98 : 1; }           // 「하이 라이저」 포심·투심 헛스윙 소폭↑
+function careerSkillAiQAdd(key) { return (careerSkillOn("p_vel_gold") && (key === "four" || key === "two")) ? -0.02 : 0; }          // 「하이 라이저」 포심·투심 타구 질 −0.02
+function careerSkillBrkMul(key) { return (careerSkillOn("p_brk_gold") && key !== "four" && key !== "two") ? 1.04 : 1; }            // 「마구의 각도」 변화구 무브먼트 ×1.04
+function careerSkillChaseMul() { return careerSkillOn("p_brk_gold") ? 1.04 : 1; }                                                 // 「마구의 각도」 유인구 추격 소폭↑
+function careerSkillGaugeMul() { return careerSkillOn("p_ctl_paint") ? 1.03 : 1; }                                               // 「보더라인 마스터」 게이지 폭 ×1.03
+function careerSkillRispScatterMul() { return careerSkillOn("p_mnd_clutch") ? 0.94 : 1; }                                         // 「위기 탈출」 득점권 산포 ×0.94
+function careerSkillPerfectPlusMul() { return careerSkillOn("p_ctl_gold") ? 1.15 : 1; }                                           // 「강심장 에이스」 PERFECT+ 구간 폭 ×1.15
+function careerSkillOppoOn() { return careerSkillOn("d_pow_oppo"); }                                                             // 「밀어치기 장인」
+function careerSkillClutchOn() { return careerSkillOn("d_pow_gold"); }                                                           // 「클러치 거포」
+function careerSkillFullCountMul() { return careerSkillOn("d_eye_2") ? 1.04 : 1; }                                               // 「풀카운트 장인」 2S·3-2 타이밍 창 +4%
+function careerSkillContactEdgeMul() { return careerSkillOn("d_con_gold") ? 1.03 : 1; }                                          // 「안타 제조기」 존 경계 커트·컨택 +3%
+function careerSkillReachMul() { return careerSkillOn("d_fld_gold") ? 1.04 : 1; }                                                // 「철벽 레이저」 포구 반경 ×1.04
+function careerSkillThrowSpeedMul() { return careerSkillOn("d_fld_gold") ? 1.04 : 1; }                                           // 「철벽 레이저」 송구 속도 +4%
+function careerSkillThrowAccMul() { return careerSkillOn("d_fld_gold") ? 0.96 : 1; }                                             // 「철벽 레이저」 송구 정확 +4%
 const CAREER_GRADE_KEYS = ["S", "A", "B", "C", "D", "E", "F"];
 const CAREER_GRADE_GROWTH = { S: 5, A: 4, B: 3, C: 2, D: 1, E: 0, F: 0 };   // 전체 스텟 성장 (S는 핵심 2스텟 추가 +1)
 const CAREER_OVR_REQ = { hs: 60, kbo: 82 };                                   // 15차: 승급/영입 필수 실력(OVR) — 고교 60 · KBO→MLB 포스팅 72→82 대폭 상향
@@ -154,8 +376,9 @@ function newCareer(name, pos, club, pRole, arch) {
     community: [], commFlags: [], standings: null, streak: { type: null, n: 0 }, lastGame: null,
     kboLeague: null, messages: [],   // 30차: KBO 연승·연패 분위기 기록(kboLeague.streaks) · 카톡/메시지 이벤트(messages)
     xp: {},   // 20차: 스텟별 실시간 XP 게이지(0~100) — 100 도달 시 스텟 +1
-    trainPts: CAREER_TRAIN_START,   // 25차: 집중 훈련 직접 실행 횟수(시작 2 · 경기 1판마다 +1 · 최대 5)
-    arsenal: (p === "P") ? CAREER_PITCH_START_ARSENAL.slice() : null,   // 29차: 투수 보유 구종 — 신인은 3구종으로 한정(나머지는 허브 훈련 탭에서 해금)
+    sp: CAREER_SP_START, spEarned: CAREER_SP_START,   // 85차(v0.82): 스킬 트리 스킬 포인트 — 새 커리어 4 SP 시작
+    skillNodes: {}, skillDelta: {}, skillTab: (p === "P") ? "p_vel" : "d_pow",   // 85차: 해금 노드 · 적용 델타 · 마지막 본 마인드맵 보드
+    arsenal: (p === "P") ? CAREER_PITCH_START_ARSENAL.slice() : null,   // 29차: 투수 보유 구종 — 신인은 3구종으로 한정(나머지는 스킬 트리에서 해금)
     batForm: "default", pitchForm: "default",   // 33차: 내 선수 시그니처 타격폼(6종)·투구폼(5종) 선택 — 커리어 localStorage(CAREER_KEY)에 저장
     bulkedUp: false, ageCurveYear: 0 };   // 68차: KBO 2년차 벌크업 1회 발동 플래그 · 에이징 커브 마지막 적용 연차(중복 0)
 }
@@ -221,8 +444,8 @@ function careerSanitize(c) {
   }
   // ── 6차 마이그레이션: 연봉·집중 훈련·병역·커뮤니티·순위표·계약·최근 경기 ──
   c.salary = Math.max(0, Math.round(Number(c.salary) || 0));
-  // 26차: 균형 성장('bal') 제거 — 옛 세이브에 남은 bal은 목록에 없으므로 'none' → null(미선택)로 안전 초기화
-  c.training = (c.training && careerTrainingOption(c.pos, c.training).key !== "none") ? careerTrainingOption(c.pos, c.training).key : null;
+  // 85차(v0.82): 집중 훈련 폐지 — 시즌 집중 훈련 선택 대신 '스킬 트리'로 교체
+  c.training = null;
   if (!c.military || typeof c.military !== "object") c.military = { status: "none", seasonsLeft: 0, defer: false, warn: false, forced: false, agTries: 0, agLastYear: 0, log: [] };
   careerMil(c);
   if (!Array.isArray(c.community)) c.community = [];
@@ -285,9 +508,6 @@ function careerSanitize(c) {
   // 20차: 스텟별 XP 게이지(0~100) 마이그레이션
   if (!c.xp || typeof c.xp !== "object") c.xp = {};
   for (const xk in c.xp) { const xv = Number(c.xp[xk]); c.xp[xk] = (isFinite(xv) && xv > 0) ? Math.min(99, Math.floor(xv)) : 0; }
-  // 25차: 훈련 포인트 마이그레이션 — 옛 세이브에도 시작 2회 지급
-  if (c.trainPts == null || !isFinite(Number(c.trainPts))) c.trainPts = CAREER_TRAIN_START;
-  c.trainPts = clamp(Math.floor(Number(c.trainPts) || 0), 0, CAREER_TRAIN_MAX);
   // 29차: 커리어 투수 구종 마이그레이션 — 옛 세이브(arsenal 없음)는 기본 3구종으로 시작, 이미 습득한 구종은 유지
   if (c.pos === "P") {
     let ar0 = Array.isArray(c.arsenal) ? c.arsenal.filter(function (k) { return CAREER_PITCH_ORDER.indexOf(k) >= 0; }) : [];
@@ -295,6 +515,42 @@ function careerSanitize(c) {
     if (ar0.indexOf("four") < 0) ar0.push("four");   // 포심은 항상 보유
     c.arsenal = CAREER_PITCH_ORDER.filter(function (k) { return ar0.indexOf(k) >= 0; });
   } else c.arsenal = null;
+  // ── 85차(v0.82): 스킬 트리 마이그레이션 — 기존 집중 훈련(trainPts) → SP · skillNodes ──
+  //   · c.sp 가 없는 옛 세이브: 기존 trainPts(기본 2) + 기존 해금 구종/특수기 + 게임 수 비례 보너스, 최소 4 SP
+  //   · 이미 해금해 둔 비기본 구종(투심·커브·포크)과 정밀(레이저)·앉아서 송구는 해당 스킬 노드로 승계 (초기화 시 환불)
+  if (!c.skillNodes || typeof c.skillNodes !== "object") c.skillNodes = {};
+  if (!c.skillDelta || typeof c.skillDelta !== "object") c.skillDelta = {};
+  const _skGroup = careerSkillGroup(c);
+  const _skValid = {}; CAREER_SKILL_TREES[_skGroup].forEach(function (bd) { bd.nodes.forEach(function (n) { _skValid[n.id] = 1; }); });
+  for (const _sid in c.skillNodes) {
+    if (!_skValid[_sid] || c.skillNodes[_sid] !== true || careerSkillDefaultPitch(CAREER_SKILL_NODE[_sid])) delete c.skillNodes[_sid];
+  }
+  const _spLegacy = (c.sp == null || !isFinite(Number(c.sp)));
+  if (_spLegacy) {
+    const _oldTrain = (c.trainPts == null || !isFinite(Number(c.trainPts))) ? CAREER_TRAIN_START : clamp(Math.floor(Number(c.trainPts) || 0), 0, CAREER_TRAIN_MAX);
+    if (c.pos === "P") {
+      const _arPrev = Array.isArray(c.arsenal) ? c.arsenal : [];
+      const _pnode = { two: "p_pitch_two", curve: "p_pitch_curve", fork: "p_pitch_fork" };
+      for (const _pk in _pnode) if (_arPrev.indexOf(_pk) >= 0) c.skillNodes[_pnode[_pk]] = true;
+    } else {
+      if (c.preciseUnlocked) c.skillNodes.d_laser = true;
+      if (c.kneelThrowUnlocked) c.skillNodes.d_kneel = true;
+    }
+    let _extra = 0;
+    for (const _sid2 in c.skillNodes) if (c.skillNodes[_sid2] === true) _extra++;
+    const _gamesPrev = Math.max(0, Math.floor(Number((c.total && c.total.games) || c.games) || 0));
+    const _spInit = Math.max(CAREER_SP_START, _oldTrain + _extra + Math.min(3, Math.floor(_gamesPrev / 10)));
+    c.sp = _spInit;
+    c.spEarned = _spInit;
+  } else {
+    c.sp = Math.max(0, Math.floor(Number(c.sp) || 0));
+    c.spEarned = Math.max(c.sp, Math.floor(Number(c.spEarned) || 0));
+  }
+  delete c.trainPts;   // 85차: 집중 훈련 기회(trainPts) 폐지 — SP 로 전환
+  for (const _sid3 in c.skillDelta) if (!c.skillNodes[_sid3]) delete c.skillDelta[_sid3];
+  const _skTabs = careerSkillTrees(c);
+  if (!c.skillTab || !_skTabs.some(function (bd) { return bd.id === c.skillTab; })) c.skillTab = _skTabs[0].id;
+  careerSkillSyncDerived(c);   // 파생 상태 정리(기본 3구종 + 해금 노드, 특수기)
   c.v = 2;
   return c;
 }
@@ -460,8 +716,6 @@ function careerResetRuntimeForSlot(c) {
   if (typeof msgModalClose === "function") msgModalClose();
   try { if (typeof liveSim !== "undefined" && liveSim) { if (liveSim.timer) clearTimeout(liveSim.timer); liveSim = null; const lm = document.getElementById("live-sim-modal"); if (lm) lm.classList.remove("show"); } } catch (e) {}
   try { if (typeof careerXpLog !== "undefined") careerXpLog = []; } catch (e) {}
-  try { if (typeof careerTrainLast !== "undefined") careerTrainLast = null; } catch (e) {}
-  try { if (typeof careerPitchUnlockLast !== "undefined") careerPitchUnlockLast = null; } catch (e) {}
   careerResult = (c && c.pending) ? c.pending : null;
   if (typeof S !== "undefined") { S.career = c || null; S.careerOn = false; }
   try { if (typeof RTTS_POS !== "undefined") RTTS_POS = c ? c.pos : "SS"; } catch (e) {}
@@ -839,6 +1093,7 @@ function careerChooseClub(clubId) {
   if (promoted) {
     c.league = opt.league;
     c.promos = (c.promos || 0) + 1;
+    careerSpEarn(c, CAREER_SP_PROMOTE_GAIN, "promote");   // 85차(v0.82): 승급(KBO 드래프트·MLB 영입) +3 SP
     const badge = c.league === "kbo" ? "KBO 드래프트 지명" : "MLB 영입 오퍼";
     if (c.badges.indexOf(badge) < 0) c.badges.push(badge);
   } else if (!hsGo && opt.league && opt.league !== c.league) c.league = opt.league;
@@ -856,6 +1111,7 @@ function careerChooseClub(clubId) {
   const nextG = Math.min(CAREER_HS_YEARS, (out.year || 1) + 1);
   const chosen = { id: opt.id, league: opt.league, name: opt.name, color: opt.color || careerClubColor(opt.id), fromId: fromId, fromName: fromName, fromLeague: fromLeague,
     moved: !hsGo && opt.id !== fromId, promoted: promoted, kind: kind, years: optYears, salary: optSalary, retry: out.verdict === "undrafted",
+    promoteSp: promoted ? CAREER_SP_PROMOTE_GAIN : 0,
     text: promoted ? ("입단 완료: " + fromName + " → " + opt.name + " (" + CAREER_LEAGUES[opt.league].name + ")")
       : hsGo ? (out.verdict === "undrafted" ? ("드래프트 재도전: " + opt.name) : ("고교 " + nextG + "학년 진급: " + opt.name))
       : (opt.id !== fromId ? ("이적 완료: " + fromName + " → " + opt.name) : ("잔류: " + opt.name)) };
@@ -1014,10 +1270,10 @@ function careerApplyGame(result) {
   }
   c.games = (c.games || 0) + 1;
   careerKneelEarnSession(c, 1);   // 18차: 경기를 직접 뛰면 특수 기술 훈련 슬롯 +1
-  const trainEarn = careerTrainEarnPt(c, 1);   // 25차: 직접 뛴 경기 1판마다 훈련 포인트 +1 (최대 5)
+  const spEarn = careerSpEarn(c, CAREER_SP_GAME_GAIN, "game");   // 85차(v0.82): 경기 종료마다 +1 SP (집중 훈련 trainPts 대체)
   careerAddStats(c.season, gs); careerAddStats(c.total, gs);
   if (typeof careerRecordSeasonResult === "function") careerRecordSeasonResult(c, result, gameNo);   // 6차: 순위표·일정·연승연패 갱신
-  const out = { from: c.league, pos: c.pos, name: c.name, club: c.club, isP: isP, gs: gs, result: result, verdict: "pending", goalsNew: [], seasonEnd: false, chosen: null, trainPts: trainEarn };
+  const out = { from: c.league, pos: c.pos, name: c.name, club: c.club, isP: isP, gs: gs, result: result, verdict: "pending", goalsNew: [], seasonEnd: false, chosen: null, sp: spEarn };
   if (isP && S.hlPitch && S.hlPitch.on) {   // 75차: 투수 하이라이트 경기 요약(보직·등판 이닝·직접 투구 타자·세이브/홀드)
     const _hp = S.hlPitch, _ps = _hp.stats || {};
     out.hlPitch = { role: _hp.role, roleLabel: (typeof CAREER_PROLE_LABEL !== "undefined" ? CAREER_PROLE_LABEL[_hp.role] : _hp.role), plan: _hp.plan, done: _hp.done,
@@ -1087,6 +1343,7 @@ function careerCompleteSeasonBlock(c, out) {
   out.seasonClub = c.club;
   const ev = careerScoreSeason(c.league, c.pos, out.snapshot);
   out.score = ev.score; out.grade = ev.grade; out.detail = ev.detail;
+  out.spGrade = careerSpEarn(c, CAREER_SP_GRADE_GAIN[ev.grade] || 0, "grade");   // 85차(v0.82): 시즌 결산 등급 보너스 SP (S+4 · A+3 · B+2 · C+2 · D+1)
   out.ovrBefore = careerOvr(c);
   out.training = (typeof careerTrainingKey === "function") ? careerTrainingKey(c) : "none";
   out.trainingName = careerTrainingOption(c.pos, out.training).name;
@@ -1272,11 +1529,12 @@ function careerApplyPostseasonGame(result) {
   }
   if (!c.postStats) c.postStats = zeroCareerStats();
   careerAddStats(c.postStats, gs);
+  c.games = (c.games || 0) + 1;
   careerKneelEarnSession(c, 2);   // 가을야구 경기는 특수 훈련 슬롯 +2
-  const trainEarn = careerTrainEarnPt(c, 1);   // 25차: 가을야구 직접 경기도 훈련 포인트 +1
+  const spEarn = careerSpEarn(c, CAREER_SP_GAME_GAIN, "game");   // 85차(v0.82): 가을야구 직접 경기도 +1 SP
   const res = result === "draw" ? "무" : ((result === "win" || result === "walkoff") ? "승" : "패");
   const scoreTxt = (S.runs.home || 0) + ":" + (S.runs.away || 0);
-  const out = { postseason: true, from: "kbo", pos: c.pos, name: c.name, club: c.club, isP: isP, gs: gs, result: result, verdict: "postseason", trainPts: trainEarn,
+  const out = { postseason: true, from: "kbo", pos: c.pos, name: c.name, club: c.club, isP: isP, gs: gs, result: result, verdict: "postseason", sp: spEarn,
     stage: s.stage, stageName: s.name, short: s.short, gameNo: s.gameNo, oppId: s.oppId, oppName: careerClubName(s.oppId), oppShort: careerClubShort(s.oppId),
     best: s.best, myW: s.myW, oppW: s.oppW, score: scoreTxt, draw: res === "무", seriesOver: false, seriesWon: false, eliminated: false, champ: false,
     postseasonOver: false, seasonEnd: false, chosen: null, goalsNew: [], year: c.year || 1, settleOnly: false, seed: ps.seed };
@@ -1336,23 +1594,17 @@ function careerKneelEarnSession(c, n) {
   if (!c) return;
   c.kneelTrainSessions = clamp(Math.floor(Number(c.kneelTrainSessions) || 0) + (n || 1), 0, 9);
 }
-// ── 25차: 훈련 포인트(집중 훈련 직접 실행 횟수) ───────────────────
+// ── 25차 → 85차: 훈련 포인트(trainPts) 폐지 — 기존 호출 호환용 별칭 (모두 SP 기준) ──
 function careerTrainPts(c) {
   c = c || career; if (!c) return 0;
-  return clamp(Math.floor(Number(c.trainPts == null ? CAREER_TRAIN_START : c.trainPts) || 0), 0, CAREER_TRAIN_MAX);
+  return Math.max(0, Math.floor(Number(c.sp) || 0));
 }
 function careerTrainEarnPt(c, n) {
-  c = c || career; if (!c) return { before: 0, after: 0, gained: 0, capped: false };
-  const before = careerTrainPts(c);
-  const add = Math.max(0, Math.floor(Number(n == null ? 1 : n) || 0));
-  const after = clamp(before + add, 0, CAREER_TRAIN_MAX);
-  c.trainPts = after;
-  return { before: before, after: after, gained: after - before, capped: after >= CAREER_TRAIN_MAX };
+  return careerSpEarn(c, n == null ? 1 : n, "compat");
 }
-function careerTrainPtsNote(pts) { return pts > 0 ? "핵심 경기 1판마다 +1 충전" : "다음 핵심 경기를 뛰면 +1 충전돼요"; }
-// ── 29차: 커리어 투수 구종(arsenal) — 보유 목록 · 습득(훈련 기회 소모 → 영구 보유 · localStorage 즉시 저장) ──
+function careerTrainPtsNote(pts) { return pts > 0 ? "경기 1판마다 +1 SP · 시즌 결산 등급 보너스" : "경기를 뛰면 +1 SP가 쌓여요"; }
+// ── 29차: 커리어 투수 구종(arsenal) — 보유 목록 · 습득은 85차부터 스킬 트리 구종 노드로 통합 ──
 const CAREER_PITCH_NAME = { four: "포심", two: "투심", slider: "슬라이더", curve: "커브", change: "체인지업", fork: "포크" };
-let careerPitchUnlockLast = null;   // 마지막 구종 습득 결과(허브 인라인 배너용 — 세션 메모리)
 function careerPitchArsenal(c) {
   c = c || career;
   if (!c || c.pos !== "P") return [];
@@ -1363,73 +1615,37 @@ function careerPitchOwned(c, key) { return careerPitchArsenal(c).indexOf(key) >=
 function careerPitchUnlock(c, key) {
   c = c || career;
   if (!c) return { ok: false, reason: "커리어가 없습니다" };
-  if (c.pos !== "P") return { ok: false, reason: "투수만 새 구종을 습득할 수 있습니다" };
-  if (CAREER_PITCH_ORDER.indexOf(key) < 0) return { ok: false, reason: "알 수 없는 구종" };
-  if (!Array.isArray(c.arsenal) || !c.arsenal.length) c.arsenal = CAREER_PITCH_START_ARSENAL.slice();
-  if (c.arsenal.indexOf(key) >= 0) return { ok: false, reason: "이미 보유한 구종", owned: true, key: key, pts: careerTrainPts(c) };
-  const pts = careerTrainPts(c);
-  if (pts < CAREER_PITCH_UNLOCK_COST) return { ok: false, reason: "훈련 기회가 부족해요 — " + CAREER_PITCH_UNLOCK_COST + "회 필요 (현재 " + pts + "회)", pts: pts, need: CAREER_PITCH_UNLOCK_COST, key: key };
-  c.trainPts = pts - CAREER_PITCH_UNLOCK_COST;
-  c.arsenal.push(key);
-  c.arsenal = CAREER_PITCH_ORDER.filter(function (k) { return c.arsenal.indexOf(k) >= 0; });
-  const res = { ok: true, key: key, name: CAREER_PITCH_NAME[key] || key, pts: c.trainPts, cost: CAREER_PITCH_UNLOCK_COST, arsenal: c.arsenal.slice(), t: Date.now() };
-  careerPitchUnlockLast = res;
-  if (typeof saveCareer === "function") saveCareer();
-  return res;
+  const map = { two: "p_pitch_two", curve: "p_pitch_curve", slider: "p_pitch_slider", change: "p_pitch_change", fork: "p_pitch_fork" };
+  if (!map[key]) return { ok: false, reason: "알 수 없는 구종" };
+  return careerSkillUnlock(c, map[key]);
 }
 function careerKneelTrain(c) {
   c = c || career; if (!c) return { ok: false, reason: "커리어 없음" };
-  const k = careerKneelState(c);
-  if (k.unlocked) return { ok: false, reason: "이미 습득한 특수 기술", unlocked: true, prog: 100, sessions: k.sessions };
-  if (k.sessions <= 0) return { ok: false, reason: "훈련 슬롯이 없습니다 — 경기를 직접 뛰면 슬롯이 쌓입니다", sessions: 0, prog: k.prog, unlocked: false };
-  c.kneelTrainSessions = k.sessions - 1;
-  c.kneelThrowProg = clamp(k.prog + k.gain, 0, 100);
-  let unlocked = false;
-  if (c.kneelThrowProg >= 100) {
-    c.kneelThrowProg = 100; c.kneelThrowUnlocked = true; unlocked = true;
-    if (!c.skills || typeof c.skills !== "object") c.skills = {};
-    c.skills.kneelThrowUnlocked = true;
-    if (c.badges.indexOf("앉아서 송구 습득") < 0) c.badges.push("앉아서 송구 습득");
-    careerCommAdd(c, { src: "뉴스", tag: "기술", title: "🎓 " + c.name + " '앉아서 송구' 장착… 수비 전문가들 \"다이빙 후 동작이 0.3초 빨라졌다\"", body: "다이빙·슬라이딩 직후 일어서지 않고 무릎 꿇은 자세에서 바로 송구하는 특수 기술을 완성했다. 이제 빠른 송구 버튼으로 무릎 송구가 발동된다.", comments: ["이게 프로의 기본이지", "다이빙 후 송구 미쳤다"] });
-  }
-  saveCareer();
-  return { ok: true, prog: c.kneelThrowProg, unlocked: unlocked, sessions: c.kneelTrainSessions, gain: k.gain };
+  const r = careerSkillUnlock(c, "d_kneel");   // 85차: 스킬 트리 「앉아서 송구」 노드로 통합
+  if (!r.ok) return r;
+  if (!Array.isArray(c.badges)) c.badges = [];
+  if (c.badges.indexOf("앉아서 송구 습득") < 0) c.badges.push("앉아서 송구 습득");
+  if (typeof saveCareer === "function") saveCareer();
+  return { ok: true, prog: 100, unlocked: true, sessions: 0, gain: 0, sp: c.sp };
 }
 
-// ── 51차: 정밀(레이저) 송구 훈련 — MLB에서만 훈련 가능(고교·KBO 잠김 · MLB 미해금 잠김 · 3회 훈련으로 해금) ──
+// ── 51차 → 85차: 정밀(레이저) 송구 — 스킬 트리 「정밀 레이저 송구」 노드(d_laser)로 해금 ──
 function careerPreciseState(c) {
   c = c || career;
   const need = CAREER_PRECISE_TRAIN_NEED;
   if (!c) return { league: null, train: 0, need: need, unlocked: false, canTrain: false, locked: true, reason: "커리어 없음", pct: 0 };
-  const lg = c.league;
-  const train = clamp(Math.floor(Number(c.preciseTrain) || 0), 0, need);
-  const unlocked = !!(c.preciseUnlocked || train >= need);
-  const mlb = lg === "mlb";
-  const canTrain = mlb && !unlocked;
-  const pct = unlocked ? 100 : Math.round((train / need) * 100);
-  let reason = "";
-  if (lg === "hs") reason = "MLB 승격 후 훈련 가능 — 고교에서는 정밀(레이저) 송구가 잠겨 있습니다";
-  else if (lg === "kbo") reason = "MLB 승격 후 훈련 가능 — KBO에서는 정밀(레이저) 송구가 잠겨 있습니다";
-  else if (mlb && !unlocked) reason = "MLB 훈련 탭에서 정밀(레이저) 송구를 해금하세요 (" + train + "/" + need + ")";
-  return { league: lg || null, train: unlocked ? need : train, need: need, unlocked: unlocked, mlb: mlb, canTrain: canTrain, locked: !(mlb && unlocked), reason: reason, pct: pct };
+  const unlocked = !!c.preciseUnlocked;
+  return { league: c.league || null, train: unlocked ? need : 0, need: need, unlocked: unlocked, mlb: c.league === "mlb", canTrain: false,
+    locked: !unlocked, reason: unlocked ? "" : "스킬 트리 「정밀 레이저 송구」 노드로 해금하세요", pct: unlocked ? 100 : 0 };
 }
 function careerPreciseTrain(c) {
   c = c || career; if (!c) return { ok: false, reason: "커리어 없음" };
-  const st = careerPreciseState(c);
-  if (st.unlocked) return { ok: false, reason: "이미 해금한 특수 기술", unlocked: true, train: st.train, need: st.need, pts: careerTrainPts(c) };
-  if (!st.mlb) return { ok: false, reason: "MLB 승격 후 훈련 가능", locked: true, league: st.league, train: st.train, need: st.need, pts: careerTrainPts(c) };
-  const pts = careerTrainPts(c);
-  if (pts < CAREER_PRECISE_TRAIN_COST) return { ok: false, reason: "훈련 기회가 없어요 — 다음 핵심 경기를 뛰면 +1 충전돼요", train: st.train, need: st.need, pts: 0 };
-  c.trainPts = pts - CAREER_PRECISE_TRAIN_COST;
-  c.preciseTrain = clamp(st.train + 1, 0, st.need);
-  let unlocked = false;
-  if (c.preciseTrain >= st.need) {
-    c.preciseTrain = st.need; c.preciseUnlocked = true; unlocked = true;
-    if (!Array.isArray(c.badges)) c.badges = [];
-    if (c.badges.indexOf("정밀 송구 해금") < 0) c.badges.push("정밀 송구 해금");
-  }
+  const r = careerSkillUnlock(c, "d_laser");
+  if (!r.ok) return r;
+  if (!Array.isArray(c.badges)) c.badges = [];
+  if (c.badges.indexOf("정밀 송구 해금") < 0) c.badges.push("정밀 송구 해금");
   if (typeof saveCareer === "function") saveCareer();
-  return { ok: true, train: c.preciseTrain, need: st.need, unlocked: unlocked, pts: c.trainPts, cost: CAREER_PRECISE_TRAIN_COST };
+  return { ok: true, train: CAREER_PRECISE_TRAIN_NEED, need: CAREER_PRECISE_TRAIN_NEED, unlocked: true, pts: c.sp, cost: r.cost };
 }
 
 // ── 18차: 경기 후 짧은 인터뷰 선택지 (3지선다 → 인기·팀 케미·커뮤니티 여론 반응) ──
@@ -1621,7 +1837,9 @@ function showCareerResult() {
       }
     }
   }
-  if (o.trainPts && o.trainPts.gained > 0) tip += " · 🏋️ 훈련 포인트 +" + o.trainPts.gained + " (" + o.trainPts.after + "/" + CAREER_TRAIN_MAX + ")";
+  if (o.sp && o.sp.gained > 0) tip += " · 🌳 스킬 포인트 +" + o.sp.gained + " (보유 " + o.sp.after + ")";
+  if (se && o.spGrade && o.spGrade.gained > 0) tip += " · 🌳 " + o.grade + "등급 결산 스킬 포인트 +" + o.spGrade.gained;
+  if (se && o.chosen && o.chosen.promoteSp > 0) tip += " · 🌳 승급 스킬 포인트 +" + o.chosen.promoteSp;
   if (o.newMessage) tip += " · 💬 " + o.newMessage.from + "에게서 새 메시지 — 허브 💬 메시지";
   $cr("cr-verdict").textContent = tip; $cr("cr-verdict").className = "cr-verdict" + vcls;
   // 30차: 시즌 결산 병역 이행 선택지 (고3 졸업 이후 KBO/성인 나이≥19 미필)
@@ -1699,7 +1917,7 @@ function showPostseasonResultCard(o) {
   const evEl = $cr("cr-eval"); if (evEl) evEl.classList.add("hidden");
   const clEl = $cr("cr-club"); if (clEl) clEl.classList.add("hidden");
   { const w = $cr("cr-mil-wrap"); if (w) w.innerHTML = ""; }
-  if (o.trainPts && o.trainPts.gained > 0) tip += " · 🏋️ 훈련 포인트 +" + o.trainPts.gained + " (" + o.trainPts.after + "/" + CAREER_TRAIN_MAX + ")";
+  if (o.sp && o.sp.gained > 0) tip += " · 🌳 스킬 포인트 +" + o.sp.gained + " (보유 " + o.sp.after + ")";
   if (o.newMessage) tip += " · 💬 " + o.newMessage.from + "에게서 새 메시지 — 허브 💬 메시지";
   $cr("cr-verdict").textContent = tip; $cr("cr-verdict").className = "cr-verdict" + vcls;
   const rq = $cr("cr-reqs");

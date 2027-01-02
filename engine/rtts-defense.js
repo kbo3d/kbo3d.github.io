@@ -803,7 +803,7 @@ function rttsTryField(play, b, pbx, pby, pbz) {
     const diving = ent.diveT > 0;
     // 24차: 리그별 포구 반경(고교 1.55 / KBO 1.20 / MLB 1.00 · 파울 1.40/1.10/0.92 · 다이빙 2.85/2.60/2.40) — 18차 현실화를 리그별로 단계화 + 다이빙 보상 강화
     const _dt = rttsDefenseTuning();
-    const rad0 = (diving ? _dt.diveAirR : (isFoulBall ? _dt.foulCatchR : _dt.catchR)) * careerStatMul("fld") * ((typeof careerArchReach === "function") ? careerArchReach() : 1);   // 5차: 커리어 수비력(포구 범위) · 83차: ironglove 「철벽 반응」 포구/반응 반경 ×1.04
+    const rad0 = (diving ? _dt.diveAirR : (isFoulBall ? _dt.foulCatchR : _dt.catchR)) * careerStatMul("fld") * ((typeof careerArchReach === "function") ? careerArchReach() : 1) * ((typeof careerSkillReachMul === "function") ? careerSkillReachMul() : 1);   // 5차: 커리어 수비력(포구 범위) · 83차: ironglove 「철벽 반응」 포구/반응 반경 ×1.04
     // 44차: 투수(P)는 글러브·발밑 컴백 반경(pComeR)으로 축소 — 낮게 날아오는 센터 강습 타구(launch < 15)는 정면 컴백만 잡고 옆으로 빠지는 타구는 내야수에게 통과
     //   · 마운드 위로 떨어지는 팝플라이(launch >= 15)·파울 팝업은 기존 반경(rad0) 유지, 다이빙은 pDiveR 로 제한(사용자가 직접 조작했을 때만)
     const rad = (S.rttsPos === "P" && !isFoulBall) ? (diving ? Math.min(rad0, _dt.pDiveR) : (play.launch >= 15 ? rad0 : Math.min(rad0, _dt.pComeR))) : rad0;
@@ -826,7 +826,7 @@ function rttsTryField(play, b, pbx, pby, pbz) {
     const diving = ent.diveT > 0;
     // 24차: 땅볼도 리그별 포구 반경(일반 1.55/1.20/1.00 · 다이빙 2.70/2.45/2.25)
     const _dt = rttsDefenseTuning();
-    const rad0 = (diving ? _dt.diveGroundR : _dt.catchR) * careerStatMul("fld") * ((typeof careerArchReach === "function") ? careerArchReach() : 1);   // 5차: 커리어 수비력(포구 범위) · 83차: ironglove 「철벽 반응」 포구/반응 반경 ×1.04
+    const rad0 = (diving ? _dt.diveGroundR : _dt.catchR) * careerStatMul("fld") * ((typeof careerArchReach === "function") ? careerArchReach() : 1) * ((typeof careerSkillReachMul === "function") ? careerSkillReachMul() : 1);   // 5차: 커리어 수비력(포구 범위) · 83차: ironglove 「철벽 반응」 포구/반응 반경 ×1.04
     // 44차: 투수(P) 땅볼도 컴백 반경(pComeR)으로 축소 — 마운드 정면으로 오는 공만 잡고, 마운드 옆으로 빠지는 땅볼은 내야수에게 통과(다이빙은 pDiveR)
     //   · 팝플라이(launch >= 15)가 마운드 옆에 떨어졌을 때는 기존 반경(rad0) 유지 — 43차처럼 정상 포구
     const rad = (S.rttsPos === "P") ? (diving ? Math.min(rad0, _dt.pDiveR) : (play.launch >= 15 ? rad0 : Math.min(rad0, _dt.pComeR))) : rad0;
@@ -1137,7 +1137,7 @@ function rttsStartThrow(idx, base, opts) {
   play.throwFromInfield = inf;
   play.quickThrow = inf;
   const _armMul = careerStatMul("arm");   // 5차: 커리어 어깨(송구 속도 · 커리어만)
-  factor *= _armMul;
+  factor *= _armMul * ((typeof careerSkillThrowSpeedMul === "function") ? careerSkillThrowSpeedMul() : 1);   // 85차: d_fld_gold 「철벽 레이저」 송구 속도 +4%
   if (opts.aimAcc != null) factor *= (0.84 + 0.26 * clamp(opts.aimAcc, 0, 1));   // 20차: 정밀 송구 — 완벽 조준 ×1.10 · 벗어남 ×0.85
   if (_armMul !== 1) windup *= clamp(1 - (_armMul - 1) * 0.30, 0.92, 1.05);
   play.throwFactor = factor;
@@ -1219,9 +1219,8 @@ function rttsPreciseState() {
   const lg = S.career.league;
   const train = clamp(Math.floor(Number(S.career.preciseTrain) || 0), 0, PRECISE_TRAIN_NEED);
   const unlocked = !!(S.career.preciseUnlocked || train >= PRECISE_TRAIN_NEED);
-  if (lg !== "mlb") return { locked: true, league: lg, train: train, need: PRECISE_TRAIN_NEED, unlocked: false, canTrain: false, why: "MLB 승격 후 훈련으로 정밀 송구가 해금됩니다" };
-  if (!unlocked) return { locked: true, league: "mlb", train: train, need: PRECISE_TRAIN_NEED, unlocked: false, canTrain: true, why: "MLB 훈련 탭에서 정밀 송구를 해금하세요 (" + train + "/" + PRECISE_TRAIN_NEED + ")" };
-  return { locked: false, league: "mlb", train: PRECISE_TRAIN_NEED, need: PRECISE_TRAIN_NEED, unlocked: true, canTrain: false, why: "" };
+  if (unlocked) return { locked: false, league: lg, train: PRECISE_TRAIN_NEED, need: PRECISE_TRAIN_NEED, unlocked: true, canTrain: false, why: "" };   // 85차(v0.82): 스킬 트리 「정밀 레이저 송구」 노드(d_laser) 해금 — 리그 무관 잠금 해제
+  return { locked: true, league: lg, train: train, need: PRECISE_TRAIN_NEED, unlocked: false, canTrain: false, why: "스킬 트리 「정밀 레이저 송구」 노드로 해금하세요" };
 }
 function rttsPreciseThrowEnabled() {
   const st = rttsPreciseState();
@@ -1286,13 +1285,13 @@ function rttsAimVec() {
 function rttsAimGradeOf(r) {
   // 36차: 조준 반경(0~1.15) → 등급. 존 경계는 리그별 rttsDefenseTuning() — 고교 0.38/0.76/1.02 · KBO 0.32/0.68/0.95 · MLB 0.25/0.60/0.88
   const T = rttsDefenseTuning();
-  const rr = r * ((typeof careerArchThrowAcc === "function") ? careerArchThrowAcc() : 1);   // 83차: ironglove 「철벽 반응」 정밀 송구 정확 +3% (조준 반경 ×0.97 · 커리어 야수 한정)
+  const rr = r * ((typeof careerArchThrowAcc === "function") ? careerArchThrowAcc() : 1) * ((typeof careerSkillThrowAccMul === "function") ? careerSkillThrowAccMul() : 1);   // 83차: ironglove 「철벽 반응」 정밀 송구 정확 +3% (조준 반경 ×0.97 · 커리어 야수 한정)
   return rr <= T.perfect ? "perfect" : (rr <= T.good ? "good" : (rr <= T.ok ? "ok" : "miss"));
 }
 function rttsAimAccuracy(am) {
   const T = rttsDefenseTuning();
   const r = Math.hypot(am.ax, am.ay);
-  const rEff = r * ((typeof careerArchThrowAcc === "function") ? careerArchThrowAcc() : 1);   // 83차: ironglove 「철벽 반응」 송구 정확 +3%
+  const rEff = r * ((typeof careerArchThrowAcc === "function") ? careerArchThrowAcc() : 1) * ((typeof careerSkillThrowAccMul === "function") ? careerSkillThrowAccMul() : 1);   // 83차: ironglove 「철벽 반응」 송구 정확 +3%
   const grade = rttsAimGradeOf(r);
   const accFloor = T.perfect * 0.6;                               // 60점 만점 시작점(고교 0.228 · KBO 0.192 · MLB 0.150)
   const acc = clamp(1 - (rEff - accFloor) / (1.15 - accFloor), 0.05, 1);

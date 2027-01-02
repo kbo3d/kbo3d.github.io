@@ -168,7 +168,7 @@ if (window.__BB) {
     openRoster: openRosterModal, closeRoster: closeRosterModal, rosterUi: rosterUi,
     simModal: showSimSummaryModal, closeSim: closeSimSummaryModal, playMain: careerHubPlayMain, advance: careerAdvanceAfterResultCard, psSettle: careerPostseasonSettle
   };
-  window.__BB._int18 = { careerNextCardHtml: careerNextCardHtml, careerPostseasonCardHtml: careerPostseasonCardHtml, careerCompleteSeasonBlock: careerCompleteSeasonBlock, careerMakeInterview: careerMakeInterview, careerSpecialTrainHtml: careerSpecialTrainHtml };
+  window.__BB._int18 = { careerNextCardHtml: careerNextCardHtml, careerPostseasonCardHtml: careerPostseasonCardHtml, careerCompleteSeasonBlock: careerCompleteSeasonBlock, careerMakeInterview: careerMakeInterview };
   // 19차: KBO 10개 홈구장 프리셋 훅
   window.__BB.stadium = {
     list: function () {
@@ -354,27 +354,29 @@ if (window.__BB) {
   };
 }
 
-// ── 25차 테스트 훅: 커리어 허브 집중 훈련 직접 실행(훈련 포인트 · 즉시 XP · 결과 배너) ──
+// ── 85차 테스트 훅: 🌳 스킬 트리 (보드·노드·상태·해금·초기화·SP) ──
 if (window.__BB) {
-  window.__BB.train25 = {
-    pts: function () { return career ? careerTrainPts(career) : 0; },
-    max: function () { return CAREER_TRAIN_MAX; },
-    start: function () { return CAREER_TRAIN_START; },
-    exec: function (key) { return careerTrainExecute(key); },
-    gain: function (key) { return career ? careerTrainXpGain(career.pos, key || career.training) : {}; },
-    earn: function (n) { const r = careerTrainEarnPt(career, n == null ? 1 : n); saveCareer(); return r; },
-    last: function () { return (typeof careerTrainLast !== "undefined" && careerTrainLast) ? JSON.parse(JSON.stringify(careerTrainLast)) : null; },
-    resetLast: function () { careerTrainLast = null; },
-    note: function () { return career ? careerTrainPtsNote(careerTrainPts(career)) : ""; },
-    html: function () { return (typeof careerHubTrainHtml === "function" && career) ? careerHubTrainHtml(career) : ""; },
-    badge: function () { const e = document.getElementById("hub-train-badge"); return e ? { text: e.textContent, hidden: e.classList.contains("hidden") } : null; },
-    row: function () { const e = document.getElementById("hb-train-pts-row"); if (!e) return null; const r = e.getBoundingClientRect(); return { text: e.innerText.replace(/\s+/g, " ").trim(), x: r.x, y: r.y, w: r.width, h: r.height }; },
-    resultBox: function () { const e = document.getElementById("hb-train-result"); if (!e) return null; const r = e.getBoundingClientRect(); return { text: e.innerText.replace(/\s+/g, " ").trim(), x: r.x, y: r.y, w: r.width, h: r.height }; },
-    runBtns: function () { return Array.prototype.map.call(document.querySelectorAll("#hub-pane-train .hb-train-run"), function (b) { return { key: b.dataset.run, disabled: b.disabled, text: b.innerText.replace(/\s+/g, " ").trim() }; }); }
+  window.__BB.skill85 = {
+    sp: function () { return career ? Math.max(0, Math.floor(Number(career.sp) || 0)) : 0; },
+    spEarned: function () { return career ? Math.max(0, Math.floor(Number(career.spEarned) || 0)) : 0; },
+    tab: function () { return career ? careerSkillBoardTab(career) : null; },
+    trees: function () { return career ? JSON.parse(JSON.stringify(careerSkillTrees(career))) : null; },
+    node: function (id) { const n = CAREER_SKILL_NODE[id]; return n ? JSON.parse(JSON.stringify(n)) : null; },
+    state: function (id) { const n = career && CAREER_SKILL_NODE[id]; return (career && n) ? careerSkillNodeState(career, n) : null; },
+    nodes: function () { return career ? careerSkillTrees(career).map(function (bd) { return { id: bd.id, name: bd.name, states: bd.nodes.map(function (n) { return { id: n.id, state: careerSkillNodeState(career, n), owned: careerSkillNodeOwned(career, n.id), cost: n.cost }; }) }; }) : null; },
+    unlock: function (id) { return careerSkillUnlock(career, id); },
+    reset: function (scope, boardId) { return careerSkillReset(career, scope || "board", boardId); },
+    earn: function (n) { const r = careerSpEarn(career, n == null ? 1 : n, "test"); saveCareer(); return r; },
+    reqMet: function (id) { const n = CAREER_SKILL_NODE[id]; return !!(career && n && careerSkillReqMet(career, n)); },
+    ids: function () { return Object.keys(CAREER_SKILL_NODE); },
+    on: function (id) { return careerSkillOn(id); },
+    html: function () { return (typeof careerHubTreeHtml === "function" && career) ? careerHubTreeHtml(career) : ""; },
+    badge: function () { const e = document.getElementById("hub-tree-badge"); return e ? { text: e.textContent, hidden: e.classList.contains("hidden") } : null; },
+    setTab: function (b) { if (!career) return false; career.skillTab = b; if (typeof saveCareer === "function") saveCareer(); if (typeof hubOpenFlag !== "undefined" && hubOpenFlag && typeof renderCareerHub === "function") renderCareerHub(); return true; },
+    select: function (id) { skillSelNode = id; if (typeof hubOpenFlag !== "undefined" && hubOpenFlag && typeof renderCareerHub === "function") renderCareerHub(); }
   };
   window.__BB.career.trainPts = function () { return career ? careerTrainPts(career) : 0; };
-  window.__BB.career.trainExec = careerTrainExecute;
-  window.__BB.career.trainGain = function (key) { return career ? careerTrainXpGain(career.pos, key) : {}; };
+  window.__BB.career.sp = function () { return career ? Math.max(0, Math.floor(Number(career.sp) || 0)) : 0; };
 }
 
 // ── 24차 테스트 훅: 커리어 리그별 수비 난이도(rttsDefenseTuning) · 리그별 존·반경 ──
@@ -446,8 +448,6 @@ if (window.__BB) {
     unlock: function (key) { return careerPitchUnlock(career, key); },
     owned: function (k) { return career ? careerPitchOwned(career, k) : false; },
     sanitize: function (obj) { return careerSanitize(obj); },
-    lastUnlock: function () { return careerPitchUnlockLast ? JSON.parse(JSON.stringify(careerPitchUnlockLast)) : null; },
-    html: function () { return (career && typeof careerPitchUnlockHtml === "function") ? careerPitchUnlockHtml(career) : ""; },
     homeArsenal: function () { const p = pitcherOf("home"); return (p && p.arsenal ? p.arsenal.slice() : []); },
     applyTeams: function () { if (typeof careerApplyTeamsForMatch === "function") careerApplyTeamsForMatch(); return true; }
   };

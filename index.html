@@ -390,13 +390,13 @@ body.title-mode #rtts-card, body.title-mode #career-result, body.title-mode #fx,
     </div>
 
     <!-- 14차: 타이틀 구석 초소형 패치노트 버튼 (flex 흐름 — 메뉴 아래 오른쪽 구석) -->
-    <button class="title-patch-btn" id="title-patch-btn" type="button" aria-label="패치노트 열기"><span class="tpb-ver">v0.81</span><span class="tpb-dot">·</span>패치노트</button>
+    <button class="title-patch-btn" id="title-patch-btn" type="button" aria-label="패치노트 열기"><span class="tpb-ver">v0.82</span><span class="tpb-dot">·</span>패치노트</button>
 
     <!-- 14차: 전체 개발 히스토리 모달 (최신순 · 다크 글래스) -->
     <div id="patch-notes-modal" role="dialog" aria-modal="true" aria-label="패치노트">
       <div class="pn-card">
         <div class="pn-head">
-          <div class="pn-title">패치노트<small>KBO 야구 3D · 전체 개발 히스토리 v0.1 → v0.81</small></div>
+          <div class="pn-title">패치노트<small>KBO 야구 3D · 전체 개발 히스토리 v0.1 → v0.82</small></div>
           <button class="pn-x" id="pn-close-btn" type="button" aria-label="패치노트 닫기">✕</button>
         </div>
         <div class="pn-list" id="pn-list"></div>
@@ -405,7 +405,7 @@ body.title-mode #rtts-card, body.title-mode #career-result, body.title-mode #fx,
     </div>
   </div>
 
-  <!-- 6차: 커리어 전용 메인 화면(허브) — 홈 / 집중 훈련 / 순위·일정 / 커뮤니티 (30차: 병역 탭 삭제·헤더 대청소) -->
+  <!-- 6차: 커리어 전용 메인 화면(허브) — 홈 / 🌳 스킬 트리 / 순위·일정 / 커뮤니티 (85차: 집중 훈련 → 스킬 트리) -->
   <div class="career-hub" id="career-hub" aria-label="커리어 허브">
     <div class="hub-shell">
       <header class="hub-top" id="hub-top">
@@ -428,13 +428,13 @@ body.title-mode #rtts-card, body.title-mode #career-result, body.title-mode #fx,
       </header>
       <nav class="hub-tabs" id="hub-tabs" role="tablist" aria-label="커리어 허브 탭">
         <button class="hub-tab active" id="hub-tab-home" data-tab="home" role="tab" type="button"><i class="hi">📊</i>홈 / 요약</button>
-        <button class="hub-tab" id="hub-tab-train" data-tab="train" role="tab" type="button"><i class="hi">🎯</i>집중 훈련<b class="hub-tab-badge hidden" id="hub-train-badge">2</b></button>
+        <button class="hub-tab" id="hub-tab-tree" data-tab="tree" role="tab" type="button"><i class="hi">🌳</i>스킬 트리<b class="hub-tab-badge hidden" id="hub-tree-badge">4</b></button>
         <button class="hub-tab" id="hub-tab-stand" data-tab="stand" role="tab" type="button"><i class="hi">🏆</i>순위/일정</button>
         <button class="hub-tab" id="hub-tab-comm" data-tab="comm" role="tab" type="button"><i class="hi">💬</i>커뮤니티</button>
       </nav>
       <div class="hub-body" id="hub-body">
         <section class="hub-pane active" id="hub-pane-home" data-tab="home" role="tabpanel"></section>
-        <section class="hub-pane" id="hub-pane-train" data-tab="train" role="tabpanel"></section>
+        <section class="hub-pane" id="hub-pane-tree" data-tab="tree" role="tabpanel"></section>
         <section class="hub-pane" id="hub-pane-stand" data-tab="stand" role="tabpanel"></section>
         <section class="hub-pane" id="hub-pane-comm" data-tab="comm" role="tabpanel"></section>
       </div>
@@ -613,7 +613,7 @@ window.addEventListener("unhandledrejection", function(ev) {
 <script src="engine/rtts-defense.js"></script> <!-- RTTS 고정 포지션 직접 수비 모드 -->
 <script src="engine/rtts-chance-highlight.js"></script> <!-- RTTS 찬스 시뮬레이션 + 커리어 하이라이트 경기 -->
 <script src="ui/career-core.js"></script> <!-- 커리어 상태·성장·오퍼/계약·시즌 결산 결과 -->
-<script src="ui/career-hub.js"></script> <!-- 커리어 허브 4탭(홈·훈련·순위/일정·커뮤니티) + 병역/훈련 규칙 · 게시판/메시지 모달 -->
+<script src="ui/career-hub.js"></script> <!-- 커리어 허브 4탭(홈·스킬 트리·순위/일정·커뮤니티) + 병역/스킬 트리 · 게시판/메시지 모달 -->
 <script src="engine/career-sim.js"></script> <!-- 커리어 리그 시뮬레이션 — 팀 오브젝트·시즌/순위·연봉/계약·커뮤니티 -->
 <script src="ui/title-ui.js"></script> <!-- 타이틀 화면·메뉴·설정/패치노트 모달·선수 설정·커리어 현황 -->
 <script src="engine/test-hooks.js"></script> <!-- 헤드리스 검증용 테스트 훅(window.__BB) -->

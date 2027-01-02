@@ -1552,8 +1552,9 @@ function rttsGetupDp(ent, guIn) {
 //   · 비커리어(!S.careerOn)는 항상 0(기존과 동일) → careerOn 필수.
 function rttsKneelThrowTier() {
   if (!(typeof S !== "undefined" && S.careerOn && S.career && S.career.stats)) return 0;
-  if (typeof specialThrowFldTier !== "function") return 0;
-  return specialThrowFldTier(S.career.stats.fld);
+  const fldTier = (typeof specialThrowFldTier === "function") ? specialThrowFldTier(S.career.stats.fld) : 0;
+  const sk = !!(S.career.kneelThrowUnlocked || (S.career.skills && S.career.skills.kneelThrowUnlocked));   // 85차(v0.82): 스킬 트리 「앉아서 송구」 노드(d_kneel) 해금 시 수비 스텟과 무관하게 Lv.1 이상
+  return sk ? Math.max(1, fldTier) : fldTier;
 }
 function rttsKneelThrowSkill() { return rttsKneelThrowTier() >= 1; }
 // 기상이 끝난 순간: 기상 중 눌러 둔 송구(선입력)가 있으면 이제 던진다

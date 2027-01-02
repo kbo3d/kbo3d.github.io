@@ -2567,7 +2567,6 @@ body.pitch-ctrl .dock-hint { font-size: 9.5px; line-height: 1.25; opacity: 0.8; 
   .hub-pane.active { overflow-y: hidden; }
   #hub-pane-home.active { grid-template-rows: auto minmax(0, 1fr); }
   #hub-pane-stand.active:has(.hb-post) { grid-template-rows: auto minmax(0, 1fr); }
-  #hub-pane-train.active { grid-template-rows: minmax(0, 1fr) auto; }
   #hub-pane-home.active .hb-stats, #hub-pane-home.active .hb-goal { min-height: 0; }
 }
 
@@ -2787,27 +2786,6 @@ body.pitch-ctrl .dock-hint { font-size: 9.5px; line-height: 1.25; opacity: 0.8; 
 }
 @media (max-height: 480px) {
   #dock-pitch.gauge-on .pitch-grid { display: none; }
-}
-
-/* ═══════════ 25차: 가로 폰(높이 480 이하) 집중 훈련 탭 — 카드 내부 잘림 0 압축 ═══════════ */
-@media (max-height: 480px) {
-  #hub-pane-train .hb-train-pts { margin-bottom: 3px; padding: 2px 6px; }
-  #hub-pane-train .hb-train-grid { gap: 3px; }
-  #hub-pane-train .hb-train-cell { gap: 1px; }
-  #hub-pane-train .hb-train-opt { padding: 3px 7px; }
-  #hub-pane-train .hb-train-opt b { font-size: 11.5px; }
-  #hub-pane-train .hb-train-opt small { font-size: 8.5px; }
-  #hub-pane-train .hb-train-run { min-height: 18px; font-size: 8.5px; }
-  #hub-pane-train .hb-train-result { margin-bottom: 3px; padding: 2px 5px; }
-  #hub-pane-train .hb-train-cur { padding: 4px 7px; }
-  #hub-pane-train .hb-train-cur b { font-size: 12px; }
-  #hub-pane-train .hb-train-cur span { font-size: 8.5px; }
-  #hub-pane-train .hb-train-preview { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px 5px; margin-top: 4px; }
-  #hub-pane-train .hb-train-preview span { font-size: 8.5px; padding: 2px 5px; }
-  #hub-pane-train .hb-train-preview .htp-xpbar { flex: 0 0 14px; height: 3px; }
-  #hub-pane-train .hb-train-note { font-size: 7.5px; margin-top: 3px; line-height: 1.28; }
-  #hub-pane-train .hb-train-note .htn-direct { display: none; }
-  #hub-pane-train .hb-grade-row, #hub-pane-train .hb-train-plan .hub-card-sub { display: none; }
 }
 
 /* ═══════════ 27차: 컨센서스 OVR 뱃지(선수단 모달) · 팀 평균 OVR/시즌 컨디션(순위표·매치업) ═══════════ */
@@ -3476,4 +3454,152 @@ body.in-play .callout-sub, body.in-play .banner-sub { flex: 0 1 auto; min-width:
   .arch-passive { font-size: 7.5px; line-height: 1.25; }
   .hb-arch { margin-top: 3px; padding: 2px 5px; font-size: 8px; border-radius: 6px; }
   .hb-arch b { font-size: 8.5px; }
+}
+
+/* ══════════ 85차(v0.82): 🌳 스킬 트리 — FC 25 스타일 멀티 마인드맵 (집중 훈련 탭 교체) ══════════ */
+#hub-pane-tree.active { display: flex; flex-direction: column; overflow: hidden; }
+.hb-tree {
+  flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 6px;
+  padding: 9px 11px 9px; border-radius: 14px; overflow: hidden;
+  background: linear-gradient(180deg, rgba(12,31,52,0.96), rgba(5,15,27,0.97));
+  border: 1px solid rgba(255,209,102,0.28);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.05), 0 5px 16px rgba(0,0,0,0.3);
+}
+.hb-tree-head { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
+.hb-tree-title { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
+.hb-tree-title b { font-size: 13px; font-weight: 900; color: #fff; white-space: nowrap; }
+.hb-tree-title small { font-size: 10px; font-weight: 700; color: #9db3c8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hb-sp { flex: none; display: inline-flex; align-items: baseline; gap: 4px; font-size: 10.5px; font-weight: 800; color: #ffe6a6; border: 1px solid rgba(255,209,102,0.45); background: rgba(255,209,102,0.12); border-radius: 999px; padding: 2px 9px; white-space: nowrap; }
+.hb-sp b { font-family: "Barlow Condensed", "Pretendard", sans-serif; font-size: 17px; font-weight: 900; color: #ffd166; line-height: 1; }
+.hb-sp small { font-size: 9px; font-weight: 900; color: #ffd166; }
+.hb-tsubs { flex: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
+.hb-tsub { min-width: 0; min-height: 28px; display: flex; align-items: center; justify-content: center; gap: 3px; padding: 0 5px; border-radius: 9px; border: 1px solid rgba(255,255,255,0.14); background: rgba(8,20,34,0.85); color: #a9bfd3; font-family: inherit; font-size: 10.5px; font-weight: 800; cursor: pointer; white-space: nowrap; overflow: hidden; touch-action: manipulation; }
+.hb-tsub i { font-style: normal; }
+.hb-tsub em { font-style: normal; font-family: "Barlow Condensed", sans-serif; font-size: 10px; font-weight: 900; min-width: 13px; padding: 0 4px; border-radius: 999px; background: #2563eb; color: #fff; line-height: 14px; text-align: center; }
+.hb-tsub.on { background: var(--gold); color: #1a1203; border-color: var(--gold); box-shadow: 0 2px 8px rgba(255,209,102,0.3); }
+.hb-tsub.on em { background: #1a1203; color: #ffd166; }
+.hb-tboard { position: relative; flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-template-rows: repeat(3, minmax(0, 1fr)); gap: 4px 9px; padding: 4px 2px; }
+.hb-tree-lines { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+.hb-tline { stroke: #35495e; stroke-width: 2; stroke-linecap: round; opacity: 0.95; }
+.hb-tline.lit { stroke: #ffd166; stroke-width: 2.5; opacity: 1; filter: drop-shadow(0 0 3px rgba(255,209,102,0.85)); }
+.hb-tnode { position: relative; z-index: 1; align-self: center; justify-self: stretch; min-width: 0; min-height: 50px; max-height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; padding: 4px 3px 3px; border-radius: 11px; border: 1px solid rgba(255,255,255,0.16); background: linear-gradient(180deg, rgba(24,48,74,0.95), rgba(10,24,40,0.95)); color: #cfe3f3; font-family: inherit; text-align: center; cursor: pointer; touch-action: manipulation; overflow: hidden; box-shadow: 0 2px 6px rgba(0,0,0,0.3); }
+.hb-tnode:active { transform: translateY(1px); }
+.hb-tnode .tn-ico { font-size: 13px; line-height: 1.1; }
+.hb-tnode .tn-name { font-size: 10.5px; font-weight: 900; color: #e7f0f7; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.hb-tnode .tn-fx { font-size: 8px; font-weight: 700; color: #9db3c8; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.hb-tnode .tn-cost { font-style: normal; font-family: "Barlow Condensed", "Pretendard", sans-serif; font-size: 9.5px; font-weight: 900; color: #9db3c8; line-height: 1.2; white-space: nowrap; }
+.hb-tnode.s-locked { opacity: 0.72; filter: saturate(0.6); }
+.hb-tnode.s-available { border-color: #60a5fa; background: linear-gradient(180deg, rgba(30,64,108,0.98), rgba(12,30,54,0.98)); box-shadow: 0 0 0 1px rgba(96,165,250,0.45), 0 0 10px rgba(59,130,246,0.35); }
+.hb-tnode.s-available .tn-cost { color: #93c5fd; }
+.hb-tnode.s-unlocked { border-color: var(--gold); background: linear-gradient(180deg, rgba(86,64,16,0.9), rgba(28,24,10,0.95)); box-shadow: inset 0 0 0 1px rgba(255,209,102,0.45), 0 0 8px rgba(255,209,102,0.28); }
+.hb-tnode.s-unlocked .tn-name { color: #ffe6a6; }
+.hb-tnode.s-unlocked .tn-cost { color: #ffd166; }
+.hb-tnode.s-default { border-color: #34d399; background: linear-gradient(180deg, rgba(9,58,46,0.95), rgba(6,30,26,0.95)); box-shadow: inset 0 0 0 1px rgba(52,211,153,0.4); }
+.hb-tnode.s-default .tn-name { color: #a7f3d0; }
+.hb-tnode.s-default .tn-cost { color: #6ee7b7; }
+.hb-tnode.gold { border-width: 2px; border-color: rgba(255,209,102,0.85); background: linear-gradient(180deg, rgba(78,58,14,0.95), rgba(30,22,8,0.96)); padding-top: 9px; }
+.hb-tnode.gold .tn-name { color: #ffe066; font-size: 11px; }
+.hb-tnode.gold.s-locked { border-color: rgba(255,209,102,0.35); }
+.hb-tnode .tn-crown { position: absolute; top: 1px; left: 50%; transform: translateX(-50%); font-style: normal; font-size: 10.5px; line-height: 1; }
+.hb-tnode.sel { outline: 2px solid #fff; outline-offset: 1px; }
+.hb-tdetail { flex: none; display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 44px; padding: 5px 7px 5px 9px; border-radius: 11px; border: 1px solid rgba(255,255,255,0.14); background: rgba(255,255,255,0.05); }
+.td-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.td-name { font-size: 11.5px; font-weight: 900; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.td-state { font-style: normal; font-size: 9px; font-weight: 900; padding: 0 5px; border-radius: 999px; border: 1px solid rgba(255,255,255,0.2); vertical-align: 1px; margin-left: 3px; white-space: nowrap; }
+.td-state.s-available { color: #93c5fd; border-color: rgba(96,165,250,0.6); background: rgba(59,130,246,0.16); }
+.td-state.s-unlocked { color: #ffd166; border-color: rgba(255,209,102,0.55); background: rgba(255,209,102,0.14); }
+.td-state.s-default { color: #6ee7b7; border-color: rgba(52,211,153,0.55); background: rgba(52,211,153,0.14); }
+.td-state.s-locked { color: #9db3c8; }
+.td-fx { font-size: 9.5px; font-weight: 700; color: #cfe3f3; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.td-req { font-size: 8.5px; font-weight: 700; color: #8fb0cb; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.td-btn { flex: none; min-width: 88px; min-height: 30px; padding: 0 10px; border-radius: 9px; border: 1px solid rgba(255,255,255,0.16); background: rgba(255,255,255,0.06); color: #7d93a8; font-family: inherit; font-size: 10px; font-weight: 900; white-space: nowrap; cursor: not-allowed; touch-action: manipulation; }
+.td-btn.on { border-color: rgba(255,209,102,0.65); background: linear-gradient(180deg, #ffe28a, #ffc233); color: #1b1303; cursor: pointer; box-shadow: 0 2px 0 #a06a05; }
+.td-btn.on:active { transform: translateY(1px); }
+.hb-tfoot { flex: none; display: flex; align-items: center; gap: 5px; min-width: 0; }
+.hb-treset { flex: none; min-height: 26px; padding: 0 9px; border-radius: 8px; border: 1px solid rgba(248,113,113,0.5); background: rgba(127,29,29,0.35); color: #fecaca; font-family: inherit; font-size: 9.5px; font-weight: 900; white-space: nowrap; cursor: pointer; touch-action: manipulation; }
+.hb-treset.all { border-color: rgba(251,191,36,0.55); background: rgba(120,53,15,0.4); color: #fde68a; }
+.hb-treset:active { transform: translateY(1px); }
+.hb-tnote { flex: 1 1 auto; min-width: 0; font-size: 8.5px; font-weight: 700; color: #8fb0cb; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hb-tnote b { color: #ffe6a6; }
+@media (min-width: 900px) {
+  .hb-tree { padding: 12px 15px 12px; border-radius: 18px; gap: 8px; }
+  .hb-tree-title b { font-size: 16px; }
+  .hb-tree-title small { font-size: 12px; }
+  .hb-sp { font-size: 12px; padding: 3px 12px; }
+  .hb-sp b { font-size: 21px; }
+  .hb-tsub { min-height: 34px; font-size: 13px; border-radius: 10px; }
+  .hb-tnode { min-height: 62px; border-radius: 13px; padding: 6px 5px 5px; }
+  .hb-tnode .tn-ico { font-size: 16px; }
+  .hb-tnode .tn-name { font-size: 12.5px; }
+  .hb-tnode .tn-fx { font-size: 9.5px; }
+  .hb-tnode .tn-cost { font-size: 11px; }
+  .hb-tnode.gold .tn-name { font-size: 13px; }
+  .hb-tdetail { min-height: 54px; padding: 7px 10px 7px 12px; border-radius: 13px; }
+  .td-name { font-size: 14px; }
+  .td-fx { font-size: 11.5px; }
+  .td-req { font-size: 10.5px; }
+  .td-btn { min-width: 120px; min-height: 36px; font-size: 12.5px; border-radius: 10px; }
+  .hb-treset { min-height: 32px; font-size: 11.5px; padding: 0 12px; border-radius: 10px; }
+  .hb-tnote { font-size: 10.5px; }
+}
+@media (min-width: 900px) and (max-height: 700px) {
+  .hb-tree { padding: 7px 10px 7px; gap: 4px; }
+  .hb-tree-title b { font-size: 13px; }
+  .hb-tree-title small { font-size: 10px; }
+  .hb-sp { font-size: 10px; padding: 1px 8px; }
+  .hb-sp b { font-size: 16px; }
+  .hb-tsub { min-height: 27px; font-size: 10.5px; }
+  .hb-tnode { min-height: 48px; padding: 3px 4px 2px; border-radius: 10px; }
+  .hb-tnode .tn-ico { font-size: 12px; }
+  .hb-tnode .tn-name { font-size: 10.5px; }
+  .hb-tnode .tn-fx { font-size: 8px; }
+  .hb-tnode .tn-cost { font-size: 9px; }
+  .hb-tnode.gold .tn-name { font-size: 11px; }
+  .hb-tdetail { min-height: 38px; padding: 4px 6px 4px 9px; }
+  .td-name { font-size: 11.5px; }
+  .td-fx { font-size: 9px; }
+  .td-req { font-size: 8.5px; }
+  .td-btn { min-width: 92px; min-height: 28px; font-size: 10px; }
+  .hb-treset { min-height: 24px; font-size: 9.5px; padding: 0 8px; }
+  .hb-tnote { font-size: 8.5px; }
+}
+@media (max-height: 480px) {
+  .hb-tree { padding: 4px 6px 4px; gap: 3px; border-radius: 9px; }
+  .hb-tree-title b { font-size: 10px; }
+  .hb-tree-title small { font-size: 8px; }
+  .hb-sp { font-size: 8.5px; padding: 1px 6px; gap: 2px; }
+  .hb-sp b { font-size: 12px; }
+  .hb-sp small { font-size: 7px; }
+  .hb-tsubs { gap: 2px; }
+  .hb-tsub { min-height: 20px; font-size: 9px; border-radius: 6px; gap: 2px; padding: 0 3px; }
+  .hb-tsub em { font-size: 7.5px; min-width: 10px; padding: 0 3px; line-height: 11px; }
+  .hb-tboard { gap: 2px 6px; padding: 2px 1px; }
+  .hb-tnode { min-height: 34px; padding: 2px 2px 1px; border-radius: 7px; gap: 0; }
+  .hb-tnode .tn-ico { display: none; }
+  .hb-tnode .tn-name { font-size: 8.5px; }
+  .hb-tnode .tn-fx { display: none; }
+  .hb-tnode .tn-cost { font-size: 7.5px; }
+  .hb-tnode.gold { padding-top: 6px; }
+  .hb-tnode.gold .tn-name { font-size: 9px; }
+  .hb-tnode .tn-crown { font-size: 8px; top: 0; }
+  .hb-tdetail { min-height: 30px; padding: 2px 4px 2px 6px; gap: 4px; border-radius: 7px; }
+  .td-name { font-size: 9px; }
+  .td-state { font-size: 7px; padding: 0 3px; margin-left: 1px; }
+  .td-fx { font-size: 7.5px; }
+  .td-req { font-size: 7px; }
+  .td-btn { min-width: 70px; min-height: 22px; font-size: 8px; border-radius: 6px; padding: 0 5px; }
+  .hb-tfoot { gap: 3px; }
+  .hb-treset { min-height: 18px; font-size: 7.5px; padding: 0 5px; border-radius: 5px; }
+  .hb-tnote { display: none; }
+}
+@media (max-width: 380px) and (min-height: 481px) {
+  .hb-tree { padding: 6px 7px; gap: 5px; }
+  .hb-tree-title b { font-size: 11.5px; }
+  .hb-tree-title small { font-size: 8.5px; }
+  .hb-tnode .tn-name { font-size: 9.5px; }
+  .hb-tnode .tn-fx { font-size: 7.5px; }
+  .td-req { font-size: 8px; }
+  .td-btn { min-width: 78px; font-size: 9px; }
+  .hb-treset { font-size: 8.5px; padding: 0 6px; }
+  .hb-tnote { font-size: 7.5px; }
 }

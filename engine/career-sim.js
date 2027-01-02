@@ -969,7 +969,7 @@ function careerMsgApplyFx(c, fx) {
   const out = { pop: 0, chem: 0, trainPts: 0, trainPtsAfter: null, xp: [], levels: [], comm: null };
   if (fx.pop) { const b = c.popularity == null ? 50 : c.popularity; c.popularity = clamp(b + fx.pop, 0, 100); out.pop = c.popularity - b; }
   if (fx.chem) { const b = c.chemistry == null ? 50 : c.chemistry; c.chemistry = clamp(b + fx.chem, 0, 100); out.chem = c.chemistry - b; }
-  if (fx.trainPts) { const r = careerTrainEarnPt(c, fx.trainPts); out.trainPts = r.gained; out.trainPtsAfter = r.after; }
+  // 85차(v0.82): 집중 훈련(trainPts) 폐지 — 메시지 이벤트의 훈련 기회 보상 제거 (SP 는 경기 종료·시즌 결산·승급에서만)
   if (fx.xp) for (const k in fx.xp) {
     if (c.stats && c.stats[k] != null && typeof careerXpGrant === "function") {
       const it = careerXpGrant(c, k, fx.xp[k]);
