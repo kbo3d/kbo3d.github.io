@@ -2891,3 +2891,52 @@ CSS 2건 (HTML/JS 어디에도 등장하지 않는 셀렉터): `.dock-top`(1줄)
 - `shots89.py` → `shots/shots89.json` · `shots/tree89_p_break_1024.png` · `tree89_p_vel_1024.png` · `tree89_d_spd_1024.png` · `tree89_p_break_390.png` · `dock89.py` → `dock89_p_1024.png` · `dock89_p_390.png`: 겹침 0 · 보드 이탈 0 · 잘림 0 · 서브 탭 잘림 0 · 7버튼 겹침 0.
 - `nodiff89.py`: before(v0.85 백업) = after(v0.86) — `pitch_take` 620 · `bat_mode` 520 · `rtts_ss_ground` 320 · `rtts_cf_fly` 800프레임 상태·카메라 완전 동일. `verify17_fly.py` 8시나리오 0 FAIL.
 - `verify89.py`: esprima 0(27파일 + 인라인 2블록) · `scope_check` 0 · pageerrors/consoleErrors 0 · 실명 0건 · `new THREE.` 0줄 · 변경 파일 8개 · 패치노트 v0.86 · index v0.86 · ARCHITECTURE 77장.
+
+## 78. 90차(v0.87) — 시즌 어워드 & 트로피 진열장 (고교 · KBO · MLB 현실 수상 + 보너스 SP + 허브 홈 진열장 + 커뮤니티 축하 글)
+
+> 커밋: 90차(v0.87) · 태그 `v0.87-stable` · 이전 기준선 `v0.86-stable`(590c07e) · 백업 `/workspace/backups/baseball-3d_90th_stable`
+> 사용자 요청: "시즌 끝났을때 잘하면 상 같은거 받게 해줘"
+> 변경 파일 6개: `ui/career-core.js` · `ui/career-hub.js` · `assets/styles.css` · `data/patch-notes.js` · `index.html` · `ARCHITECTURE.md` — `new THREE.` 0줄 · 게임 엔진 0줄 변경.
+
+### ① 시즌 어워드 판정 — `ui/career-core.js`
+
+- `CAREER_AWARDS` **21종** — `{ order, name, short, icon, league, bonusSp, mvp?, title? }`. `CAREER_AWARD_SP_MVP = 3` · `CAREER_AWARD_SP = 2`.
+- `evaluateSeasonAwards(c, seasonRec, pos, ctx)` → 그 시즌 수상 목록 `[{ id, name, icon, short, league, bonusSp, statText }]`. `ctx` 없으면 `careerScoreSeason(league, pos, s)` 로 등급·점수를 직접 계산.
+- **리그 스케일**: 고교 3경기 · KBO 144경기(시뮬 132 + 직접 12) · MLB 5경기. 투수는 `careerScoreSeason` 채점 상한이 85점(피안타 항목 0점)이라 **A등급 84점 이상도 MVP급**으로 인정(고교 84 · KBO 84 · MLB 84, 야수는 고교 86 · KBO S만 · MLB 90).
+- **고교야구**: 🏆 고교 최우수선수상(MVP) `S || (A && 86+(P 84+))` · ⚾ 고교 우수투수상 `outs>=9 && (era<=2.20 || k>=8)` · 🏏 고교 타격상 `ab>=8 && avg>=.380` · 💥 고교 홈런상 `hr>=2` · 🛡️ 고교 수비상 `poA>=5 && fp>=.980 && err<=1`.
+- **KBO**: 👑 KBO 정규시즌 MVP `S || (P && A && score>=84)` · ⭐ KBO 신인왕 `kboNo===1 && grade>=B && (P ? outs>=60||gp>=10 : gp>=40||ab>=100)` · 🥇 KBO 골든글러브 `grade>=A || (P: outs>=120&&era<=2.60 또는 outs>=12&&era<=2.00&&sv+hld>=6 | DEF: poA>=350&&fp>=.990&&err<=6)`.
+- **KBO 타이틀홀더**: 🏅 다승왕 `SP && wins>=13 && era<=3.50` · 🎯 평균자책점 1위 `SP && outs>=120 && era<=2.60` · ⚡ 탈삼진왕 `SP && k>=130` · 🔒 세이브왕 `CP && sv>=6 && era<=4.00` · 📌 홀드왕 `RP && hld>=6 && era<=4.00` · 🏏 타격왕 `ab>=400 && avg>=.335` · 💥 홈런왕 `hr>=20` · 💯 타점왕 `rbi>=85`.
+- **MLB**: 👑 MLB MVP `S || (A && 90+(P 84+))` · ⭐ Rookie of the Year `mlbNo===1 && grade>=B` · 🔥 Cy Young `SP: A+ || outs>=27&&era<=2.50&&k>=14 | RP·CP: outs>=9&&era<=1.00&&(sv>=4||hld>=4)` · 🥇 Gold Glove `A+ || (DEF: poA>=6&&fp>=.990&&err<=1 | P: outs>=27&&era<=2.80 또는 불펜 9아웃+·1.50·3+))` · 💥 Silver Slugger `A+ || (ab>=12&&avg>=.350) || hr>=3`.
+- **현실 컷오프 실측 (`probe90.json`)**: 평범한 시즌 0관왕(고교 .182 F · KBO .256 E · KBO 투수 3.48 C · MLB .222 F) / A·S 시즌 2~4관왕 — 고교 S 99 → MVP+타격상+홈런상+수비상 4관왕(+9 SP) · 고교 S 98 → 3관왕(+7) · 고교 투수 S 94 → MVP+우수투수상 2관왕(+5) · KBO S 93 → MVP+골든글러브+타격왕+홈런왕 4관왕(+9) · KBO A 87 → 골든글러브+타격왕+타점왕 3관왕(+6) · KBO 선발(ERA 2.30·13승·132K) → 골든글러브+다승왕+ERA 1위+탈삼진왕 4관왕(+8) · KBO 마무리(1.80·7세이브) → 골든글러브+세이브왕 2관왕 · KBO 계투(1.50·7홀드) → 골든글러브+홀드왕 2관왕 · KBO 신인왕(B 76) → 신인왕+타점왕 / 같은 성적 2년차 → 타점왕만 · MLB 신인 S 97 → MVP+ROY+Gold Glove+Silver Slugger 4관왕(+9) · MLB 신인 선발 A 89 → MVP+ROY+Cy Young+Gold Glove 4관왕(+9) · MLB 선발 S 99 → MVP+Cy Young+Gold Glove 3관왕(+7).
+
+### ② 수상 보상 · 통산 기록 — `ui/career-core.js`
+
+- `careerGrantSeasonAwards(c, seasonRec, pos, ctx)` — `c.awards` 통산 배열 `[{ id, name, icon, league, year, club, bonusSp, statText }]`(최대 120) · **중복 0(같은 `year|league|id`)** · 수상마다 `careerSpEarn(c, bonusSp, "award:<id>")` 즉시 지급.
+- `careerCompleteSeasonBlock` 에서 `out.awards` · `out.awardSp` 산출(등급 보너스 SP 다음, 리그 분기 이전 — `c.year`/`c.club`/`kboSeasons` 가 결산 시점 값). `newCareer` 에 `awards: []` 추가.
+- `careerSanitize`: `c.awards` 없는 옛 세이브는 `[]` 초기화(다른 필드 무손실) · 유효 id만 유지 · 깨진 항목 필터 · `statText` 90자 제한.
+- 실측: sp 10 → 19(+9) · 같은 시즌 재호출 0 · 다른 연차 같은 상 정상 지급 · 저장 후 새로고침 `awards` 유지 · 옛 세이브(awards 필드 없음) → `awards []` 이고 awards 제외 필드 100% 동일.
+
+### ③ 시즌 결산 황금 트로피 배너 — `#cr-awards` (`ui/career-core.js` · `index.html` · `assets/styles.css`)
+
+- `index.html`: `#cr-eval` 안 `#cr-growth` 아래 `<div class="cr-awards hidden" id="cr-awards"></div>`.
+- `showCareerResult()`: 시즌 결산에서 `o.awards` 가 있으면 헤드 ‘🏆 시즌 어워드 수상!’ + `+N SP` 골드 배지 + 항목별 `트로피 아이콘 · 상 이름 · 한 줄 기록 · +N SP` 배지(MVP `.mvp` 골든 테두리·글로우). `showPostseasonResultCard` 는 배너 숨김 · 판정 줄에 ‘🏆 시즌 어워드 보너스 스킬 포인트 +N’ 추가.
+- CSS: `.cr-awards` 황금 그라데이션·글로우 · `.cr-aw-item`(MVP 강조) · `.cr-aw-total` 골드 캡슐 · `@media (min-width:900px)` 데스크톱 확대 · `max-height:680px` 컴팩트 · `max-height:480px` 초소형.
+- 통합 실측: KBO SS S 93점 결산 → 4관왕 · awardSp 9 · sp 10→24(등급 +5 + 어워드 +9) · 고교 S 98 → 3관왕 · awardSp 7 · sp 10→22 · 홈런왕만 있는 C 67 → 1관왕 awardSp 2 · 평범한 E 43 → 0관왕 awardSp 0. 배너 실측 `+9 SP` / `+3 SP`×1 + `+2 SP`×3 · 4항목.
+
+### ④ 허브 홈 🏆 트로피 진열장 — `#hub-trophy-case` (`ui/career-hub.js` · `assets/styles.css`)
+
+- `careerTrophyCaseHtml(c)` — ‘통산 N관왕 · 우승 반지 M개’ · **종류별 배지**(`CAREER_AWARDS.order` 정렬 · 아이콘 + `short` + ×개수 · MVP `.mvp` 골든 강조 · 타이틀 `.title` · 💍 우승 반지 `.ring`) · 최근 수상 한 줄(`최근 수상 👑 6년차 KBO 정규시즌 MVP · S등급 93점 · KBO 3년차 +3 SP`) · 수상 0이면 빈 상태 안내.
+- `careerHubHomeHtml` 카드 순서: 다음 경기 → 내 스텟 / 팀 현황 → **트로피 진열장** → 내 선수 폼. `#hub-pane-home` 데스크톱(`min-width:900px · min-height:481px`) `:has(.hb-trophy)` 행 템플릿 `auto minmax(0,1fr) auto auto` 추가 · `max-height:480px` 에서는 스크롤 허용.
+
+### ⑤ 커뮤니티 축하 글 — `careerCommAwardPosts(c, awards)` (`ui/career-core.js`)
+
+- 주요 수상(MVP 2개 · 신인왕 2개 · 골든글러브/Cy Young/Silver Slugger 1개 · 타이틀 1개 · 결산당 최대 2개)을 `careerCommAdd` 로 추가 · `careerCommFlag("aw:…")` 중복 0 · **직접 욕설 0**(야구 반응만).
+- 실측: KBO S 결산 새 글 5건 중 어워드 글 2건(‘🏆 [속보] 테스터, KBO 정규시즌 MVP 수상!!’ · ‘🏆 테스터 MVP 확정 — 6년차 S등급 93점 ㄷㄷ’) · 홈런왕만 있는 결산 1건(‘💥 테스터 KBO 홈런왕 확정 — 20홈런 · 70타점’) · 금칙어 스캔 0.
+
+### ⑥ 검증 · 캡처 (`tmp/task90/` · pageerrors 0 · consoleErrors 0)
+
+- `probe90_awards.py` → `probe90.json`: 판정 23케이스 · 보상/중복/저장·새로고침/옛 세이브 마이그레이션 · `careerSettleSeason` 통합 5케이스(KBO S·고교 S·타이틀만·평범 0·MLB) · 배너 DOM · 트로피 진열장(빈 상태 포함).
+- `shots90.py` → `shots/shots90.json` · `awards_settle_1024.png` · `awards_hub_1024.png` · `awards_settle_390.png`: 배너 4항목 `+9 SP` · 잘림 0 · 겹침 0 · 가로 넘침 0 · 트로피 진열장 배지 9종(반지 포함) 한 화면.
+- `uiflow90.py` → `uiflow90.json`: 시작 화면에서 SS 입단 → 빈 진열장(0관왕) → 3경기째 `careerApplyGame` 결산 S 98점 → MVP+타격상+수비상 3관왕 `+7 SP` 배너 · sp 6→19(경기 +1 · 등급 +5 · 어워드 +7) → 새로고침 후 배지 3개 유지 · 커뮤니티 축하 글 3건.
+- `nodiff90.py`: before(v0.86) = after(v0.87) — `pitch_take` 620 · `bat_mode` 520 · `rtts_ss_ground` 320 · `rtts_cf_fly` 800프레임 상태·카메라 완전 동일(SAME×4). `verify17_fly.py` 8시나리오 0 FAIL.
+- `verify90.py`: esprima 0(전 .js + 인라인 2블록) · `scope_check` 0 · pageerrors/consoleErrors 0 · 실명 0건 · `new THREE.` 0줄 · 변경 파일 6개 · 패치노트 v0.87 · index v0.87 · ARCHITECTURE 78장.

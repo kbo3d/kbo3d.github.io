@@ -564,6 +564,40 @@ function careerArchBadgeHtml(c) {
   return `<div class="hb-arch" id="hb-arch-badge"><b>${a.icon} ${commEsc(a.name)}</b><span><em>기본 패시브 「${commEsc(a.passiveName)}」</em> ${commEsc(a.passiveDesc)}</span></div>`;
 }
 
+// ── 90차(v0.87): 🏆 트로피 진열장 — 통산 시즌 어워드(종류별 배지 ×개수) + 한국시리즈 우승 반지 통합 ──
+function careerTrophyCaseHtml(c) {
+  if (typeof CAREER_AWARDS === "undefined") return "";
+  const aw = (c && Array.isArray(c.awards)) ? c.awards : [];
+  const rings = (c && Array.isArray(c.rings)) ? c.rings : [];
+  const order = Object.keys(CAREER_AWARDS).sort(function (x, y) { return CAREER_AWARDS[x].order - CAREER_AWARDS[y].order; });
+  const groups = {};
+  for (let i = 0; i < aw.length; i++) {
+    const a = aw[i]; if (!a || !CAREER_AWARDS[a.id]) continue;
+    if (!groups[a.id]) groups[a.id] = { id: a.id, def: CAREER_AWARDS[a.id], n: 0, years: [] };
+    groups[a.id].n++; if (groups[a.id].years.indexOf(a.year) < 0) groups[a.id].years.push(a.year);
+  }
+  const kinds = order.filter(function (id) { return !!groups[id]; });
+  const total = aw.length;
+  const badges = kinds.map(function (id) {
+    const g = groups[id], d = g.def;
+    const yr = g.years.slice().sort(function (a, b) { return a - b; }).map(function (y) {
+      return (d.league === "hs" ? "고교 " + Math.min(CAREER_HS_YEARS, y) + "학년" : (d.league === "kbo" ? "KBO " : (d.league === "mlb" ? "MLB " : "")) + y + "년차");
+    }).join(" · ");
+    return `<span class="tcp-badge${d.mvp ? " mvp" : (d.title ? " title" : "")}" data-award="${commEsc(id)}" title="${commEsc(d.name + " ×" + g.n + (yr ? " · " + yr : ""))}"><b>${d.icon}</b><span>${commEsc(d.short)}</span><em>×${g.n}</em></span>`;
+  }).join("");
+  const ringBadge = rings.length ? `<span class="tcp-badge ring" title="한국시리즈 우승 반지 ×${rings.length}"><b>💍</b><span>우승 반지</span><em>×${rings.length}</em></span>` : "";
+  const last = aw.length ? aw[aw.length - 1] : null;
+  const lastD = last ? CAREER_AWARDS[last.id] : null;
+  const lastYr = last ? (last.league === "hs" ? "고교 " + Math.min(CAREER_HS_YEARS, last.year) + "학년" : ((last.league === "mlb" ? "MLB " : "") + last.year + "년차")) : "";
+  const lastTxt = last ? `<div class="tcp-last"><span>최근 수상</span><b>${lastD ? lastD.icon : "🏆"} ${commEsc(lastYr)} ${commEsc(last.name)}</b>${last.statText ? `<small>${commEsc(last.statText)}</small>` : ""}<em>+${Number(last.bonusSp) || 0} SP</em></div>` : "";
+  const body = (total || rings.length)
+    ? `<div class="tcp-badges">${badges}${ringBadge}</div>${lastTxt}`
+    : `<div class="tcp-empty">아직 트로피가 없어요 — 시즌을 잘 마무리하면 MVP·타이틀 같은 <b>시즌 어워드</b>와 <b>+SP 보너스</b>가 이 진열장에 쌓입니다.</div>`;
+  return `<div class="hub-card wide hb-trophy" id="hub-trophy-case">` +
+    `<div class="hub-card-title"><span>🏆 트로피 진열장</span><small>통산 ${total}관왕${rings.length ? " · 우승 반지 " + rings.length + "개" : ""}</small></div>` +
+    body + `</div>`;
+}
+
 function careerHubHomeHtml(c) {
   const L = CAREER_LEAGUES[c.league], isP = c.pos === "P";
   let out = "";
@@ -596,6 +630,7 @@ function careerHubHomeHtml(c) {
     (isP ? careerPRoleRowHtml(c) : "") +
     `<div class="hb-lines"><span>${totTxt}</span></div></div>`;
   out += careerTeamStatusHtml(c);
+  out += careerTrophyCaseHtml(c);   // 90차(v0.87): 🏆 트로피 진열장 — 시즌 어워드 + 우승 반지
   out += careerFormCardHtml(c);   // 33차: 내 선수 시그니처 타격폼 6종 / 투구폼 5종 셀렉터(컴팩트 · 맨 아래)
   return out;
 }

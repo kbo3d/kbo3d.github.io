@@ -107,6 +107,41 @@ const CAREER_SP_GAME5_BONUS = 1;       // 89차: 5경기마다 보너스 +1 SP
 const CAREER_SP_PROMOTE_GAIN = 4;
 const CAREER_SP_GRADE_GAIN = { S: 5, A: 4, B: 3, C: 2, D: 1 };   // 89차: S+5 · A+4 · B+3 · C+2 · D+1
 // ═════════════════════════════════════════════════════════════
+// 90차(v0.87): 시즌 어워드 & 트로피 진열장
+//   · 시즌 결산(careerCompleteSeasonBlock)에서만 판정·지급 — '바로 한 판'·엔진 플레이 0-diff
+//   · evaluateSeasonAwards(c, seasonRec, pos, ctx): 리그 스케일(고교 3경기 · KBO 144경기 · MLB 5경기)에 맞춘 현실 컷오프
+//   · 보상: MVP +3 SP · 나머지 +2 SP 즉시 지급(careerSpEarn) · c.awards 통산 기록(중복 0: year+league+id)
+//   · UI: 시즌 결산 황금 트로피 배너(#cr-awards) · 허브 홈 🏆 트로피 진열장(#hub-trophy-case) · 커뮤니티 축하 글 1~2개
+// ═════════════════════════════════════════════════════════════
+const CAREER_AWARD_SP_MVP = 3;
+const CAREER_AWARD_SP = 2;
+const CAREER_AWARDS = {
+  // 고교야구 — 시즌 3경기 스케일
+  hs_mvp:       { order: 1,  name: "고교 최우수선수상 (MVP)", short: "고교 MVP",       icon: "🏆", league: "hs",  bonusSp: CAREER_AWARD_SP_MVP, mvp: true },
+  hs_pitcher:   { order: 2,  name: "고교 우수투수상",          short: "고교 우수투수",  icon: "⚾", league: "hs",  bonusSp: CAREER_AWARD_SP },
+  hs_batting:   { order: 3,  name: "고교 타격상",              short: "고교 타격상",    icon: "🏏", league: "hs",  bonusSp: CAREER_AWARD_SP },
+  hs_hr:        { order: 4,  name: "고교 홈런상",              short: "고교 홈런상",    icon: "💥", league: "hs",  bonusSp: CAREER_AWARD_SP },
+  hs_goldglove: { order: 5,  name: "고교 수비상",              short: "고교 수비상",    icon: "🛡️", league: "hs",  bonusSp: CAREER_AWARD_SP },
+  // KBO — 144경기(시뮬 132 + 직접 12) 스케일
+  kbo_mvp:       { order: 10, name: "KBO 정규시즌 MVP",     short: "KBO MVP",     icon: "👑", league: "kbo", bonusSp: CAREER_AWARD_SP_MVP, mvp: true },
+  kbo_rookie:    { order: 11, name: "KBO 신인왕",           short: "KBO 신인왕",   icon: "⭐", league: "kbo", bonusSp: CAREER_AWARD_SP },
+  kbo_goldglove: { order: 12, name: "KBO 골든글러브",       short: "골든글러브",   icon: "🥇", league: "kbo", bonusSp: CAREER_AWARD_SP },
+  kbo_wins:      { order: 13, name: "KBO 다승왕",           short: "다승왕",       icon: "🏅", league: "kbo", bonusSp: CAREER_AWARD_SP, title: true },
+  kbo_era:       { order: 14, name: "KBO 평균자책점 1위",   short: "ERA 1위",     icon: "🎯", league: "kbo", bonusSp: CAREER_AWARD_SP, title: true },
+  kbo_so:        { order: 15, name: "KBO 탈삼진왕",         short: "탈삼진왕",     icon: "⚡", league: "kbo", bonusSp: CAREER_AWARD_SP, title: true },
+  kbo_sv:        { order: 16, name: "KBO 세이브왕",         short: "세이브왕",     icon: "🔒", league: "kbo", bonusSp: CAREER_AWARD_SP, title: true },
+  kbo_hld:       { order: 17, name: "KBO 홀드왕",           short: "홀드왕",       icon: "📌", league: "kbo", bonusSp: CAREER_AWARD_SP, title: true },
+  kbo_avg:       { order: 18, name: "KBO 타격왕",           short: "타격왕",       icon: "🏏", league: "kbo", bonusSp: CAREER_AWARD_SP, title: true },
+  kbo_hr:        { order: 19, name: "KBO 홈런왕",           short: "홈런왕",       icon: "💥", league: "kbo", bonusSp: CAREER_AWARD_SP, title: true },
+  kbo_rbi:       { order: 20, name: "KBO 타점왕",           short: "타점왕",       icon: "💯", league: "kbo", bonusSp: CAREER_AWARD_SP, title: true },
+  // MLB — 시즌 5경기 스케일
+  mlb_mvp: { order: 30, name: "MLB MVP",                short: "MLB MVP",        icon: "👑", league: "mlb", bonusSp: CAREER_AWARD_SP_MVP, mvp: true },
+  mlb_roy: { order: 31, name: "MLB Rookie of the Year", short: "신인왕",         icon: "⭐", league: "mlb", bonusSp: CAREER_AWARD_SP },
+  mlb_cy:  { order: 32, name: "MLB Cy Young",           short: "Cy Young",       icon: "🔥", league: "mlb", bonusSp: CAREER_AWARD_SP },
+  mlb_gg:  { order: 33, name: "MLB Gold Glove",         short: "Gold Glove",     icon: "🥇", league: "mlb", bonusSp: CAREER_AWARD_SP },
+  mlb_ss:  { order: 34, name: "MLB Silver Slugger",     short: "Silver Slugger", icon: "💥", league: "mlb", bonusSp: CAREER_AWARD_SP }
+};
+// ═════════════════════════════════════════════════════════════
 // 89차(v0.86): FC 25 풀사이즈 4보드 스킬 트리 — 포지션당 4보드 · 5열 × 3행(일부 4행) · P 38노드 + DEF 38노드 = 76노드
 //   · 투수: 🔥 구위 & 직구(p_vel) · 🌀 변화구 & 구종(p_brk) · 🧭 제구 & 커맨드(p_ctl) · 🫀 체력 & 멘탈(p_sta)
 //   · 야수: 💥 파워 & 거포(d_pow) · 🎯 컨택 & 선구(d_con) · ⚡ 주루 & 기동(d_spd NEW) · 🛡️ 수비 & 어깨(d_fld)
@@ -381,6 +416,194 @@ function careerSpGameEarn(c, reason) {
   }
   return r;
 }
+// ═════════════════════════════════════════════════════════════
+// 90차(v0.87): 시즌 어워드 판정·지급 — 고교 3경기 · KBO 144경기 · MLB 5경기 스케일
+//   · 투수는 careerScoreSeason 채점 상한이 85점(피안타 항목 0점 고정)이라 A등급 84점 이상도 MVP급으로 인정
+//   · 현실 컷오프: 평범한 시즌은 0관왕, A/S 시즌은 2~4관왕
+// ═════════════════════════════════════════════════════════════
+function careerAwardDef(id) { return CAREER_AWARDS[id] || null; }
+function careerAwardKey(a) { return String(a && a.year) + "|" + String(a && a.league) + "|" + String(a && a.id); }
+function careerAvgText(v) { return (Number(v) || 0).toFixed(3).replace(/^0/, ""); }
+function evaluateSeasonAwards(c, s, pos, ctx) {
+  const out = [];
+  if (!c || !s) return out;
+  const league = c.league;
+  const p = pos || c.pos || "SS";
+  const P = p === "P";
+  const pRole = P ? careerPRole(c) : null;
+  const ev = (ctx && ctx.grade) ? { grade: ctx.grade, score: Number(ctx.score) || 0 } : careerScoreSeason(league, p, s);
+  const grade = ev.grade || "F", score = Number(ev.score) || 0;
+  const gRank = { S: 5, A: 4, B: 3, C: 2, D: 1, E: 0, F: -1 };
+  const gv = gRank[grade] != null ? gRank[grade] : -1;
+  const ab = Math.max(0, Math.floor(Number(s.ab) || 0)), h = Math.max(0, Math.floor(Number(s.h) || 0));
+  const b2 = Math.max(0, Math.floor(Number(s.b2) || 0)), b3 = Math.max(0, Math.floor(Number(s.b3) || 0)), hr = Math.max(0, Math.floor(Number(s.hr) || 0));
+  const rbi = Math.max(0, Math.floor(Number(s.rbi) || 0));
+  const avg = ab > 0 ? h / ab : 0;
+  const slg = ab > 0 ? (h + b2 + 2 * b3 + 3 * hr) / ab : 0;
+  const poA = careerPoA(s), err = Math.max(0, Math.floor(Number(s.errors) || 0));
+  const fp = (poA + err) > 0 ? poA / (poA + err) : 0;
+  const outs = Math.max(0, Math.floor(Number(s.outs) || 0)), k = Math.max(0, Math.floor(Number(s.k) || 0));
+  const wins = Math.max(0, Math.floor(Number(s.wins) || 0)), sv = Math.max(0, Math.floor(Number(s.sv) || 0)), hld = Math.max(0, Math.floor(Number(s.hld) || 0));
+  const runs = Math.max(0, Math.floor(Number(s.runs) || 0));
+  const era = outs > 0 ? (runs * 27) / outs : 99;
+  const gp = Math.max(0, Math.floor(Number(s.games) || 0));
+  const eraTxt = outs > 0 ? era.toFixed(2) : "—";
+  const ipTxt = careerIp(s);
+  const add = function (id, statText) {
+    const d = CAREER_AWARDS[id]; if (!d) return;
+    out.push({ id: id, name: d.name, icon: d.icon, short: d.short, league: d.league, bonusSp: d.bonusSp, statText: statText });
+  };
+  if (league === "hs") {
+    // ── 고교야구: 시즌 3경기 ──
+    if (grade === "S" || (grade === "A" && score >= (P ? 84 : 86))) add("hs_mvp", grade + "등급 " + score + "점");
+    if (P) {
+      if (outs >= 9 && (era <= 2.20 || k >= 8)) add("hs_pitcher", "평균자책점 " + eraTxt + " · " + k + "탈삼진 (" + ipTxt + "이닝)");
+    } else {
+      if (ab >= 8 && avg >= 0.380) add("hs_batting", "타율 " + careerAvgText(avg) + " (" + h + "안타/" + ab + "타수)");
+      if (hr >= 2) add("hs_hr", hr + "홈런 · 장타율 " + careerAvgText(slg));
+      if (poA >= 5 && fp >= 0.980 && err <= 1) add("hs_goldglove", "수비율 " + fpctText(fp) + " · 실책 " + err + " · " + poA + "처리");
+    }
+    return out;
+  }
+  if (league === "kbo") {
+    // ── KBO: 144경기 ──
+    const kboNo = (ctx && ctx.kboNo) || (careerKboSeasons(c) + 1);
+    if (grade === "S" || (P && grade === "A" && score >= 84)) add("kbo_mvp", grade + "등급 " + score + "점 · KBO " + kboNo + "년차");
+    const enough = P ? (outs >= 60 || gp >= 10) : (gp >= 40 || ab >= 100);
+    if (kboNo === 1 && gv >= 3 && enough) add("kbo_rookie", "KBO 1년차 · " + grade + "등급 " + score + "점");
+    if (P) {
+      if (gv >= 4 || (outs >= 120 && era <= 2.60) || (outs >= 12 && era <= 2.00 && (sv + hld) >= 6)) add("kbo_goldglove", "평균자책점 " + eraTxt + " · " + k + "탈삼진 (" + ipTxt + "이닝)");
+      if (pRole === "SP") {
+        if (wins >= 13 && era <= 3.50) add("kbo_wins", wins + "승 · 평균자책점 " + eraTxt);
+        if (outs >= 120 && era <= 2.60) add("kbo_era", "평균자책점 " + eraTxt + " (" + ipTxt + "이닝)");
+        if (k >= 130) add("kbo_so", k + "탈삼진 (" + ipTxt + "이닝)");
+      } else if (pRole === "CP") {
+        if (sv >= 6 && era <= 4.00) add("kbo_sv", sv + "세이브 · 평균자책점 " + eraTxt);
+      } else if (pRole === "RP") {
+        if (hld >= 6 && era <= 4.00) add("kbo_hld", hld + "홀드 · 평균자책점 " + eraTxt);
+      }
+    } else {
+      if (gv >= 4 || (poA >= 350 && fp >= 0.990 && err <= 6)) add("kbo_goldglove", "수비율 " + fpctText(fp) + " · 실책 " + err + " · " + poA + "처리");
+      if (ab >= 400 && avg >= 0.335) add("kbo_avg", "타율 " + careerAvgText(avg) + " (" + h + "안타 · " + hr + "홈런)");
+      if (hr >= 20) add("kbo_hr", hr + "홈런 · " + rbi + "타점");
+      if (rbi >= 85) add("kbo_rbi", rbi + "타점 · " + hr + "홈런");
+    }
+    return out;
+  }
+  if (league === "mlb") {
+    // ── MLB: 시즌 5경기 ──
+    const mlbNo = (ctx && ctx.mlbNo) || ((Array.isArray(c.history) ? c.history.filter(function (x) { return x && x.league === "mlb"; }).length : 0) + 1);
+    if (grade === "S" || (grade === "A" && score >= (P ? 84 : 90))) add("mlb_mvp", grade + "등급 " + score + "점 · MLB " + mlbNo + "년차");
+    const enough = P ? (outs >= 9 || gp >= 2) : (gp >= 3 || ab >= 8);
+    if (mlbNo === 1 && gv >= 3 && enough) add("mlb_roy", "MLB 1년차 · " + grade + "등급 " + score + "점");
+    if (P) {
+      const cy = (pRole === "SP") ? (gv >= 4 || (outs >= 27 && era <= 2.50 && k >= 14)) : (outs >= 9 && era <= 1.00 && (sv >= 4 || hld >= 4));
+      if (cy) add("mlb_cy", "평균자책점 " + eraTxt + " · " + k + "탈삼진 (" + ipTxt + "이닝)");
+      if (gv >= 4 || (outs >= 27 && era <= 2.80) || (outs >= 9 && era <= 1.50 && (sv >= 3 || hld >= 3))) add("mlb_gg", "평균자책점 " + eraTxt + " · " + ipTxt + "이닝");
+    } else {
+      if (gv >= 4 || (poA >= 6 && fp >= 0.990 && err <= 1)) add("mlb_gg", "수비율 " + fpctText(fp) + " · 실책 " + err + " · " + poA + "처리");
+      if (gv >= 4 || (ab >= 12 && avg >= 0.350) || hr >= 3) add("mlb_ss", "타율 " + careerAvgText(avg) + " · " + hr + "홈런 · 장타율 " + careerAvgText(slg));
+    }
+    return out;
+  }
+  return out;
+}
+// 시즌 어워드 지급 — c.awards 통산 기록(중복 0: year+league+id) + 보너스 SP 즉시 지급
+function careerGrantSeasonAwards(c, seasonRec, pos, ctx) {
+  if (!c) return [];
+  if (!Array.isArray(c.awards)) c.awards = [];
+  const list = evaluateSeasonAwards(c, seasonRec, pos, ctx);
+  if (!list.length) return [];
+  const seen = {};
+  for (let i = 0; i < c.awards.length; i++) { const a = c.awards[i]; if (a) seen[careerAwardKey(a)] = true; }
+  const league = c.league, year = Math.max(1, Math.floor(Number(c.year) || 1)), club = c.club || "";
+  const granted = [];
+  for (let i = 0; i < list.length; i++) {
+    const a = list[i], key = String(year) + "|" + league + "|" + a.id;
+    if (seen[key]) continue;
+    seen[key] = true;
+    const rec = { id: a.id, name: a.name, icon: a.icon, league: league, year: year, club: club, bonusSp: a.bonusSp, statText: a.statText || "" };
+    c.awards.push(rec);
+    careerSpEarn(c, a.bonusSp, "award:" + a.id);
+    granted.push(rec);
+  }
+  if (c.awards.length > 120) c.awards = c.awards.slice(-120);
+  return granted;
+}
+// 시즌 어워드 축하 커뮤니티 글 — 주요 수상(MVP·신인왕·골든글러브·사이영)은 1~2개, 타이틀은 1개 (직접 욕설 0)
+function careerCommAwardPosts(c, awards) {
+  if (!c || !Array.isArray(awards) || !awards.length || typeof careerCommAdd !== "function") return [];
+  if (!Array.isArray(c.community)) c.community = [];
+  const nm = String(c.name || "내 선수"), club = careerClubShort(c.club);
+  const yr = Math.max(1, Math.floor(Number(c.year) || 1));
+  const yrTxt = (c.league === "hs") ? ("고교 " + Math.min(CAREER_HS_YEARS, yr) + "학년") : (yr + "년차");
+  const made = [];
+  const push = function (key, spec) {
+    if (typeof careerCommFlag === "function" && !careerCommFlag(c, "aw:" + key)) return;
+    const p = careerCommAdd(c, spec); if (p) made.push(p);
+  };
+  const yk = String(c.league || "x") + ":" + yr;
+  const find = function (re) { for (let i = 0; i < awards.length; i++) if (awards[i] && re.test(awards[i].id)) return awards[i]; return null; };
+  const mvp = find(/_mvp$/);
+  if (mvp) {
+    const isKbo = c.league === "kbo";
+    push("mvp:" + yk, { src: "뉴스", tag: "속보", likes: 212,
+      title: "🏆 [속보] " + nm + ", " + (isKbo ? "KBO 정규시즌 MVP" : (c.league === "mlb" ? "MLB MVP" : "고교 MVP")) + " 수상!!",
+      body: nm + "이(가) " + yrTxt + " 시즌 " + mvp.statText + "의 성적으로 " + (isKbo ? "KBO 정규시즌 MVP" : "MVP") + "를 차지했다.\n\n" + club + " 팬들은 벌써부터 유니폼 판매량이 늘었다는 소식을 전하고 있다.",
+      comments: ["이건 이견이 없다", "우리 리그를 지배했다", "다음 시즌도 기대된다", "MVP 투표 만장일치 각"] });
+    push("mvpfan:" + yk, { src: "야갤", tag: "개념글", likes: 168,
+      title: "🏆 " + nm + " MVP 확정 — " + yrTxt + " " + mvp.statText + " ㄷㄷ",
+      body: nm + "이(가) " + (isKbo ? "KBO 정규시즌 MVP" : "MVP") + "를 받았다. " + mvp.statText + "라는 숫자가 말해준다.\n\n" + club + " 역대 최고의 " + yrTxt + "였다는 평가가 나온다.",
+      comments: ["숫자가 말해준다", "이 정도면 리그 지배자", "트로피 진열장에 하나 추가", "다음 시즌도 가자"] });
+    return made;
+  }
+  const rook = find(/^(kbo_rookie|mlb_roy)$/);
+  if (rook) {
+    push("rookie:" + yk, { src: "엠팍", tag: "속보", likes: 156,
+      title: "⭐ " + nm + ", 신인왕 수상! " + yrTxt + " " + rook.statText,
+      body: nm + "이(가) 데뷔 첫 시즌부터 " + rook.statText + "을 기록하며 신인왕을 차지했다. 첫 시즌부터 리그를 흔든 신인이 나왔다는 반응이다.",
+      comments: ["신인왕 먹고 시작하는 거다", "앞으로가 더 기대된다", "첫 시즌부터 이 정도면 역대급", "트로피 진열장이 벌써 채워진다"] });
+    push("rookiefan:" + yk, { src: "야갤", tag: "개념글", likes: 122,
+      title: "⭐ 신인왕 " + nm + " — 데뷔 시즌부터 이 정도면 반칙 아님? ㅋㅋ",
+      body: "신인왕 투표에서 이견이 없었다는 후문. " + yrTxt + " " + rook.statText + "이면 이해가 된다.",
+      comments: ["신인 맞나 이거 ㅋㅋ", "첫 시즌부터 중심을 잡다니", "오늘도 잘한다", "10년은 굴러 먹겠네"] });
+    return made;
+  }
+  const gg = find(/^(kbo_goldglove|mlb_gg)$/);
+  if (gg) {
+    push("gg:" + yk, { src: "엠팍", tag: "분석", likes: 118,
+      title: "🥇 " + nm + " 골든글러브 수상 — " + gg.statText,
+      body: nm + "이(가) " + yrTxt + " 골든글러브를 품에 안았다. " + gg.statText + "라는 성적이 수상의 이유를 설명한다.",
+      comments: ["수비는 인정이지", "이 정도면 상 받을 만하다", "트로피 진열장 또 채웠네", "다음엔 MVP 가자"] });
+    return made;
+  }
+  const cy = find(/^mlb_cy$/);
+  if (cy) {
+    push("cy:" + yk, { src: "뉴스", tag: "속보", likes: 190,
+      title: "🔥 [속보] " + nm + ", 사이영상 수상! " + cy.statText,
+      body: nm + "이(가) " + yrTxt + " " + cy.statText + "의 성적으로 사이영상을 차지했다.",
+      comments: ["이건 그냥 압도적", "리그 최고 투수 인정", "트로피 진열장 터지겠다", "사이영 가즈아"] });
+    return made;
+  }
+  const ss = find(/^mlb_ss$/);
+  if (ss) {
+    push("ss:" + yk, { src: "야갤", tag: "개념글", likes: 134,
+      title: "💥 " + nm + " 실버슬러거 수상 — " + ss.statText,
+      body: "올 시즌 방망이로 " + yrTxt + " 실버슬러거를 챙겼다. " + ss.statText + ".",
+      comments: ["방망이는 인정", "이 정도면 리그 정상급", "트로피 진열장에 또 추가", "내년엔 홈런왕까지"] });
+    return made;
+  }
+  const ta = awards.find(function (a) { return a && CAREER_AWARDS[a.id] && CAREER_AWARDS[a.id].title; });
+  if (ta) {
+    const d = CAREER_AWARDS[ta.id];
+    push("title:" + yk, { src: "엠팍", tag: "분석", likes: 96,
+      title: d.icon + " " + nm + " " + d.name + " 확정 — " + ta.statText,
+      body: yrTxt + " " + d.name + "에 이름을 올렸다. " + ta.statText + ".",
+      comments: ["타이틀 홀더 인정", "이 정도면 리그 대표 선수", "트로피 진열장에 추가", "다음 시즌도 타이틀 방어 가자"] });
+    return made;
+  }
+  return made;
+}
 // ── 스킬 패시브 발동 여부 — 커리어 경기(S.careerOn && S.career.skillNodes)에서만 true ('바로 한 판' 0-diff) ──
 function careerSkillOn(id) { return !!(typeof S !== "undefined" && S.careerOn && S.career && S.career.skillNodes && S.career.skillNodes[id] === true); }
 // ═════════════════════════════════════════════════════════════
@@ -542,6 +765,7 @@ function newCareer(name, pos, club, pRole, arch) {
     skills: { kneelThrowUnlocked: false }, kneelThrowProg: 0, kneelTrainSessions: 1,
     preciseTrain: 0, preciseUnlocked: false,   // 51차: 정밀(레이저) 송구 훈련 0→3 · 해금 — MLB에서만 훈련 가능(고교·KBO 잠김)
     popularity: 50, chemistry: 50, rings: [], postHistory: [], postStats: zeroCareerStats(), postseason: null, interviews: {},
+    awards: [],   // 90차(v0.87): 통산 시즌 어워드 [{ id, name, icon, league, year, club, bonusSp, statText }]
     community: [], commFlags: [], standings: null, streak: { type: null, n: 0 }, lastGame: null,
     kboLeague: null, messages: [],   // 30차: KBO 연승·연패 분위기 기록(kboLeague.streaks) · 카톡/메시지 이벤트(messages)
     xp: {},   // 20차: 스텟별 실시간 XP 게이지(0~100) — 100 도달 시 스텟 +1
@@ -669,6 +893,17 @@ function careerSanitize(c) {
   c.chemistry = clamp(Math.floor(Number(c.chemistry == null ? 50 : c.chemistry) || 0), 0, 100);
   if (!Array.isArray(c.rings)) c.rings = [];
   c.rings = c.rings.filter(function (r) { return r && typeof r === "object"; }).slice(-20);
+  // ── 90차(v0.87): 시즌 어워드 통산 기록 마이그레이션 — c.awards 없는 옛 세이브는 [] 로 초기화(다른 필드 무손실) ──
+  if (!Array.isArray(c.awards)) c.awards = [];
+  c.awards = c.awards.filter(function (a) { return a && typeof a === "object" && a.id && CAREER_AWARDS[a.id]; }).slice(-120).map(function (a) {
+    const def = CAREER_AWARDS[a.id];
+    return { id: a.id, name: def.name, icon: def.icon,
+      league: CAREER_LEAGUES[a.league] ? a.league : (def.league || "kbo"),
+      year: Math.max(1, Math.floor(Number(a.year) || 1)),
+      club: (a.club && careerClub(a.club)) ? a.club : "",
+      bonusSp: Math.max(0, Math.floor(Number(a.bonusSp != null ? a.bonusSp : def.bonusSp) || 0)),
+      statText: String(a.statText || "").slice(0, 90) };
+  });
   if (!Array.isArray(c.postHistory)) c.postHistory = [];
   c.postHistory = c.postHistory.filter(function (r) { return r && typeof r === "object"; }).slice(-20);
   c.postStats = fill(zeroCareerStats(), c.postStats || {});
@@ -1566,6 +1801,10 @@ function careerCompleteSeasonBlock(c, out) {
   out.ovrAfter = careerOvr(c);
   out.ovrReq = CAREER_OVR_REQ[c.league] != null ? CAREER_OVR_REQ[c.league] : null;
   out.ovrGrade = careerOvrGrade(out.ovrAfter);
+  // ── 90차(v0.87): 시즌 어워드 판정 + 보너스 SP 즉시 지급 + 통산 기록(c.awards) + 커뮤니티 축하 글 ──
+  out.awards = careerGrantSeasonAwards(c, out.snapshot, c.pos, { grade: ev.grade, score: ev.score });
+  out.awardSp = out.awards.reduce(function (n, a) { return n + (Number(a.bonusSp) || 0); }, 0);
+  if (out.awards.length && typeof careerCommAwardPosts === "function") careerCommAwardPosts(c, out.awards);
   if (c.league === "hs") {
     // ── 9차: 고교 3년제 — 1·2학년은 S~F 평가·성장 + 진급만(드래프트·이적 없음), 3학년(졸업) 결산에서만 KBO 신인 드래프트 ──
     out.hsGrade = Math.min(CAREER_HS_YEARS, out.year || 1);
@@ -2014,6 +2253,19 @@ function showCareerResult() {
       if (et) et.innerHTML = (o.from === "hs" ? (hsSettled + " 결산 평가") : ((o.year || 1) + "년차 결산 평가")) + " <b>" + o.grade + "등급</b> · " + o.score + "점";
       const es = $cr("cr-eval-sub");
       if (es) es.textContent = L.name + " · " + clubName + " · OVR " + o.ovrBefore + " → " + o.ovrAfter + " (" + (o.ovrGrade || careerOvrGrade(o.ovrAfter)) + ") · " + (o.detail || "") + ((o.training && o.training !== "none" && !o.growthFrozen) ? (" · 집중 훈련 " + (o.trainingName || "") + " 보너스 반영") : "");
+      const awEl = $cr("cr-awards");   // 90차(v0.87): 시즌 어워드 황금 트로피 배너
+      if (awEl) {
+        const aws = Array.isArray(o.awards) ? o.awards : [];
+        awEl.classList.toggle("hidden", !aws.length);
+        if (aws.length) {
+          const tot = aws.reduce(function (n, a) { return n + (Number(a.bonusSp) || 0); }, 0);
+          awEl.innerHTML = `<div class="cr-aw-head"><span>🏆 시즌 어워드 수상!</span><em class="cr-aw-total">+${tot} SP</em></div>` +
+            `<div class="cr-aw-list">` + aws.map(function (a) {
+              const d = CAREER_AWARDS[a.id] || a;
+              return `<div class="cr-aw-item${d.mvp ? " mvp" : ""}" data-award="${commEsc(a.id)}"><span class="cr-aw-ico">${d.icon || "🏆"}</span><span class="cr-aw-txt"><b>${commEsc(a.name || d.name || "")}</b><small>${commEsc(a.statText || "")}</small></span><em class="cr-aw-sp">+${Number(a.bonusSp) || 0} SP</em></div>`;
+            }).join("") + `</div>`;
+        } else awEl.innerHTML = "";
+      }
       const gr = $cr("cr-growth");
       if (gr) gr.innerHTML = careerStatKeys(o.pos).map((k) => {
         const g = (o.growth && o.growth[k]) || { before: 0, after: 0, delta: 0 };
@@ -2047,6 +2299,7 @@ function showCareerResult() {
   if (o.sp && o.sp.gained > 0) tip += " · 🌳 스킬 포인트 +" + o.sp.gained + " (보유 " + o.sp.after + ")";
   if (se && o.spGrade && o.spGrade.gained > 0) tip += " · 🌳 " + o.grade + "등급 결산 스킬 포인트 +" + o.spGrade.gained;
   if (se && o.chosen && o.chosen.promoteSp > 0) tip += " · 🌳 승급 스킬 포인트 +" + o.chosen.promoteSp;
+  if (se && o.awardSp > 0) tip += " · 🏆 시즌 어워드 보너스 스킬 포인트 +" + o.awardSp;
   if (o.newMessage) tip += " · 💬 " + o.newMessage.from + "에게서 새 메시지 — 허브 💬 메시지";
   $cr("cr-verdict").textContent = tip; $cr("cr-verdict").className = "cr-verdict" + vcls;
   // 30차: 시즌 결산 병역 이행 선택지 (고3 졸업 이후 KBO/성인 나이≥19 미필)
@@ -2122,6 +2375,7 @@ function showPostseasonResultCard(o) {
     } else { blEl.classList.add("hidden"); blEl.innerHTML = ""; }
   }
   const evEl = $cr("cr-eval"); if (evEl) evEl.classList.add("hidden");
+  { const awEl = $cr("cr-awards"); if (awEl) { awEl.classList.add("hidden"); awEl.innerHTML = ""; } }   // 90차: 가을야구 카드에서는 시즌 어워드 배너 숨김
   const clEl = $cr("cr-club"); if (clEl) clEl.classList.add("hidden");
   { const w = $cr("cr-mil-wrap"); if (w) w.innerHTML = ""; }
   if (o.sp && o.sp.gained > 0) tip += " · 🌳 스킬 포인트 +" + o.sp.gained + " (보유 " + o.sp.after + ")";
