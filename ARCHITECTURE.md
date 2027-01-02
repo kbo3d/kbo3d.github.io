@@ -2830,3 +2830,64 @@ CSS 2건 (HTML/JS 어디에도 등장하지 않는 셀렉터): `.dock-top`(1줄)
 - `shots88.py` → `shots88.json` · `shots/setup_ss_v85.png` · `shots/setup_p_v85.png`(1024×640) · `shots/setup_ss_390_v85.png`(390×844) · `shots/hub_home_v85.png`(1024×640): 아키타입 영역 0 · 겹침 0 · 잘림 0 · 가로 넘침 0 · 허브 빈 칩/배지 0 · pageerrors 0 · consoleErrors 0. (setup_p 카드 스크롤 629/598 은 투수 보직 줄만큼의 스크롤로 입단 버튼까지 화면 안.)
 - `nodiff88.py`: before(v0.84 백업) = after(v0.85) — `pitch_take` 620 · `bat_mode` 520 · `rtts_ss_ground` 320 · `rtts_cf_fly` 800프레임 상태·카메라 완전 동일. `verify17_fly.py` 8시나리오 0 FAIL.
 - `verify88.py`: esprima 0(27파일 + 인라인 2블록) · `scope_check` 0 · pageerrors/consoleErrors 0 · 실명 0건 · `new THREE.` 0줄 · 변경 파일 6개 · 패치노트 v0.85 · index v0.85 · ARCHITECTURE 76장.
+
+
+## 77. 89차(v0.86) — FC 25 풀사이즈 4보드 스킬 트리 76노드 · 신인 투수 포심 단일 시작 · 최종 보스 구종 👑 스위퍼
+
+> 커밋: 89차(v0.86) · 태그 `v0.86-stable` · 이전 기준선 `v0.85-stable`(b1be540) · 백업 `/workspace/backups/baseball-3d_89th_stable`
+> 사용자 요청: "그 스킬 트리 구체화 해서 스킬 트리 만으로도 충분히 내가 원하는 선수 만들 수 있게 해줘" · "스위퍼 추가좀 현실적이게" · "스위퍼가 마지막 꺼" · "제일 쎈거" · "슬라이더랑 체인지업도 스킬 포인트 써서 얻는걸로 하자" · "그 전체적으로 크기 키우고 다양화해줘"
+> 변경 파일 8개: `engine/gameplay-sim.js` · `engine/rtts-defense.js` · `ui/career-core.js` · `ui/career-hub.js` · `assets/styles.css` · `data/patch-notes.js` · `index.html` · `ARCHITECTURE.md` — `new THREE.` 0줄.
+
+### ① 최종 보스 구종 `스위퍼` (`sweeper`) — `engine/gameplay-sim.js` · `ui/career-core.js`
+- `PITCH_BOOK.sweeper = { key: "sweeper", name: "스위퍼", kmh: 132, ax: 15.0, ay: -10.0, col: "#22d3ee" }` — Statcast k=0.64 기준 실제 물리. 슬라이더(`ax +7.6 · ay −12.1`) 대비 **가로 횡변화 약 2배(`ax +15.0`)**, 종낙차는 살짝 덜 떨어지며(`ay −10.0`) 수평으로 휩쓴다.
+- `PITCH_ORDER` 에 `"sweeper"` 추가 · `PITCH_MOVE_ICON.sweeper = "⤻"` · `PITCH_FX_COL.sweeper = "#22d3ee"`(시안 일렉트릭) · `CAREER_PITCH_ORDER` 에도 추가 → 투구 버튼(`buildPitchGrid` · `updatePitchGrid`) · 미리보기 궤적(`pitchPreviewParams` · `pitchPreviewPoint`) · 구속 상한(`careerPitchKmhCap` = 132 × hs 1.007 / kbo 1.060 / mlb 1.093) · 테스트 훅(`pitch29.book/previewAll/visiblePitches`) 전수 연동.
+- **포수 사인(`makeCatcherSign`)**: `lowOff`(낮게 떨어지는 변화구)에 스위퍼 포함 · 바깥 유인구(`slider`와 같은 좌우 낮은 쪽) · `altLow` 반복 회피 · 높이 `low`. **AI 타자 기억(`aiMindBegin`)**: 존 밖으로 휘어 나가는 스위퍼 추격 `chaseTag = "out_sweeper"`(ch 1.30/1.22 vs 슬라이더 1.28/1.20).
+- **`aiBatterDecideCore` 스위퍼 효과 (제일 쎈 결정구)** — `info.key === "sweeper"` 일 때만:
+  - 헛스윙: `contactProb *= 0.88` (변화구 0.92 위에 추가 −12%)
+  - 유인구 추격: `!inZ && info.key === "sweeper"` → `swingProb *= 1.14`
+  - 타구 질 억제: 접촉 시 `q -= 0.06`
+  - '바로 한 판'은 스위퍼가 기본 구종에 없으므로 100% 0-diff.
+- 실측: 미리보기 `breakX` 0.4025m vs 슬라이더 0.1921m = **×2.095** · `ax` 비 ×1.974 · `ay` 비 ×0.826 · AI 4,000구 접촉률 스위퍼 **0.594** vs 슬라이더 0.680 vs 포심 0.803 · 단일 대조 `contactProb` ×0.880 · `q` −0.060 · 3-0 존 밖 `swingProb` 0.070→0.0798(×1.14 · 존 안 ×1.00).
+
+### ② 신인 투수 '포심' 단일 시작 · 기존 세이브 무손실 마이그레이션 — `ui/career-core.js`
+- `CAREER_PITCH_START_ARSENAL = ["four"]` (기존 `["four","slider","change"]`) · `CAREER_PITCH_ORDER = ["four","two","slider","curve","change","fork","sweeper"]`.
+- 새 커리어 투수: `arsenal === ["four"]` · `sp === 6` — 🌀 변화구 & 구종 보드에서 `투심(1)·슬라이더(1)·체인지업(1)·커브(2)·포크(2)·👑 스위퍼(4)` 해금. `careerSkillSyncDerived` 는 `START_ARSENAL + 해금한 구종 노드` → `[이 트리 초기화]`·`[전체 초기화]` 후에도 **`four` 는 항상 유지**.
+- `careerSanitize` 89차 마이그레이션: 옛 세이브가 이미 보유한 비-포심 구종(`slider`·`change`·`two`·`curve`·`fork`·`sweeper`)은 해당 스킬 노드(`node.pitch`)로 승계(`skillNodes[id] = true` · `skillDelta[id] = {}`) → **arsenal 무손실 · 중복 SP 청구 0 · 멱등**. 해금된 노드는 '해금됨'으로 표시되고 초기화하면 그 노드 비용만큼 환불된다.
+- `arsenal` 배열이 비어 있으면 `["four"]` · `arsenal` 필드 자체가 없는 29차 이전 세이브는 옛 기본 3구종(`["four","slider","change"]`) 유지.
+- 실측: `[four,slider,change]` → arsenal 유지 · `p_pitch_slider`·`p_pitch_change` 승계 · `sp 3` 그대로 · 2회 로드 동일 · 초기화 2 SP 환불 후 `["four"]` / `[four,two,slider,curve,change,fork]` → 노드 5개 승계 · `sp 5` 그대로 / `[four,sweeper]` → 유지.
+
+### ③ SP 수급 — `ui/career-core.js`
+- `CAREER_SP_START = 6` · `CAREER_SP_GAME_GAIN = 1` · `CAREER_SP_GAME5_BONUS = 1` · `CAREER_SP_PROMOTE_GAIN = 4` · `CAREER_SP_GRADE_GAIN = { S: 5, A: 4, B: 3, C: 2, D: 1 }`.
+- `careerSpGameEarn(c, reason)`: 경기 종료마다 +1 SP, `c.games % 5 === 0` 이면 보너스 +1 SP(가을야구 직접 경기 포함 · `careerApplyGame` · 가을야구 경기 종료 두 곳).
+- 실측: 4경기 7→8 · **5경기 8→10(보너스 1)** · 9경기 10→11 · 10경기 11→13 · 등급 S+5/A+4/B+3/C+2/D+1 · 승급 +4.
+
+### ④ 4보드 스킬 트리 — 76노드 (P 38 · DEF 38 · 5열 × 3행 · 보드별 9~10노드)
+- 복수 선행 `reqCount` + `reqCountNeed`(기본 2) 신설: `careerSkillReqCountMet` · `careerSkillReqAnyMet` · `careerSkillReqMet`(reqCount 와 reqAny 가 함께 있으면 '또는' — 둘 중 하나만 통과) · `careerSkillReqText`("커브·슬라이더 각도 강화·포크 중 2개 이상 또는 변화구 극한 필요").
+- **투수(P) — 4보드 38노드 73 SP**
+  - 🔥 구위 & 직구 `p_vel` (10노드 · 21 SP): 구속 +4/+5/+6/+6 · `p_four_rise` 라이징 포심(포심 q −4%) · `p_vel_heavy` 헤비 볼(포심·투심 헛스윙 +4%) · `p_vel_ride` 구위 압박(포심·투심 유인구 추격 +6%) · `p_vel_two` 강속 투심 시너지(투심 q −6%) · `p_vel_tunnel` 직구 원투 펀치(포심·투심 q −4%) · 👑 `p_vel_gold` 하이 라이저(포심·투심 q −8% · 헛스윙 +6%).
+  - 🌀 변화구 & 구종 `p_brk` (10노드 · 18 SP): `p_brk_1`(1 · 변화구 +4) → `p_pitch_two`(1) · `p_pitch_slider`(1) · `p_pitch_change`(1) → `p_pitch_curve`(2) · `p_brk_slider_ang`(2 · 슬라이더 횡 +10%) · `p_brk_change_drop`(2 · 체인지업 종 +10%) → `p_brk_2` 변화구 극한(2 · 변화구 +6) · `p_pitch_fork`(2) → **👑 `p_pitch_sweeper` 스위퍼(4 SP · `boss: true`)**.
+  - 🧭 제구 & 커맨드 `p_ctl` (9노드 · 16 SP): 제구 +4/+5/+6/+3 · `p_ctl_first` 초구 스트라이크(0-0 초구 게이지 +8%) · `p_ctl_2s` 2S 결정구 제구(2S 게이지 +8%) · `p_ctl_paint` 보더라인 마스터(게이지 +8%) · `p_ctl_plus` PERFECT+ 확장(+20%) · 👑 `p_ctl_gold` 핀포인트 에이스(산포 −15% · PERFECT+ +30%).
+  - 🫀 체력 & 멘탈 `p_sta` (9노드 · 18 SP): 체력 +5/+6/+8 · `p_sta_fat` 피로 감소(체력 소모 −12%) · `p_sta_runner` 주자 억제(주자 시 산포 −10%) · `p_sta_focus` 승부처 집중(득점권 게이지 +10%) · `p_mnd_clutch` 위기 탈출(득점권 산포 −15%) · `p_sta_gear` 승부처 구속(득점권 +2km/h) · 👑 `p_sta_gold` 강심장 에이스(득점권 산포 −10% · 구속 +3km/h).
+- **야수(DEF) — 4보드 38노드 74 SP**
+  - 💥 파워 & 거포 `d_pow` (10노드 · 20 SP): 파워 +4/+5/+6/+6 · `d_pow_pull` 당겨치기 강타(q +8%) · `d_pow_launch` 발사각 마스터(+3°) · `d_pow_oppo` 밀어치기 장인(q +8%) · `d_pow_first` 초구 킬러(0-0 창 +8%) · `d_pow_exit` 배럴 강타(타구 속도 +3%) · 👑 `d_pow_gold` 클러치 거포(득점권 장타 질 +10%).
+  - 🎯 컨택 & 선구 `d_con` (9노드 · 17 SP): 컨택 +4/+5/+6 · 선구안 +5/+6 · `d_con_bad` 배드볼 히터(보더라인 커트 폭 +8%) · `d_con_full` 풀카운트 장인(3-2 창 +10%) · `d_con_k` 삼진 억제(2S 창 +6%) · 👑 `d_con_gold` 안타 제조기(존 경계 파울 커트·컨택 +10%).
+  - ⚡ 주루 & 기동 `d_spd` (NEW · 9노드 · 18 SP): 주력 +4/+5/+6/+6/+3 · `d_spd_burst` 폭발적 첫 발(이동 속도 +5%) · `d_spd_infield` 내야 안타 스페셜(땅볼 타구 속도 +4%) · `d_spd_slide` 슬라이딩/귀루 센스(+4%) · `d_spd_react` 첫걸음 반응(주력 +3) · 👑 `d_spd_gold` 번개 주자(베이스러닝·기동 속도 +12%).
+  - 🛡️ 수비 & 어깨 `d_fld` (10노드 · 19 SP): 수비 +4/+5/+6 · 어깨 +5/+6 · `d_fld_dive` 다이빙 반경 확장(+10%) · `d_laser` 정밀 레이저 송구 해금 · `d_kneel` 앉아서 송구 해금 · `d_fld_ready` 수비 준비 자세(포구 반경 +6%) · 👑 `d_fld_gold` 철벽 레이저(포구 반경·송구 속도/정확 +10%).
+- 무결성: 중복 0 · 누락 선행 0 · 사이클 0 · 그리드 이탈 0 · 골든 8 · 최종 보스 1 · 구종 노드 6 · 특수기 2 · 스텟 노드 32(증분 +3~+8) · 패시브 44 · 소수 표기 0.
+
+### ⑤ 패시브 엔진 훅 — `ui/career-core.js` 함수 + `engine/gameplay-sim.js` · `engine/rtts-defense.js` 호출부 (전부 `careerSkillOn()` 가드)
+- 투수: `careerSkillHeatMul`(하이 라이저 ×0.94 · 헤비 볼 ×0.96) · `careerSkillAiQAdd`(하이 라이저 −0.08 · 원투 펀치 −0.04 · 라이징 포심 −0.04 · 투심 시너지 −0.06) · `careerSkillBrkMul`(슬라이더 각도 강화 ×1.10 · 체인지업 낙차 강화 ×1.10) · `careerSkillChaseMul(key)`(구위 압박 — 포심·투심 ×1.06) · `careerSkillGaugeMul`(보더라인 ×1.08) · `careerSkillGaugeCtxMul`(초구 스트라이크 0-0 ×1.08 · 2S 결정구 ×1.08 · 승부처 집중 득점권 ×1.10 · `startGauge`) · `careerSkillRispScatterMul`(위기 탈출 ×0.85) · `careerSkillScatterMul`(핀포인트 ×0.85) · `careerSkillCtxScatterMul`(주자 억제 ×0.90 · 강심장 ×0.90 · `releaseUserPitch sc`) · `careerSkillStamCostMul`(피로 감소 ×0.88 · 체력 소모) · `careerSkillClutchVeloAdd`(승부처 구속 +2 · 강심장 +3 · kmh 가산 후 상한 clamp) · `careerSkillPerfectPlusMul`(PERFECT+ 확장 ×1.20 · 핀포인트 ×1.30 = ×1.56).
+- 야수: `careerSkillOppoOn` · `careerSkillPullOn`(당겨친 방향 spray ≤ −6° q +0.08 등가) · `careerSkillClutchOn` · `careerSkillLaunchAdd`(+3°) · `careerSkillExitMul`(×1.03) · `careerSkillGroundExitMul`(땅볼 launch < 10° ×1.04) · `careerSkillFirstPitchWinMul`(0-0 ×1.08 · `swingWindows`) · `careerSkillFullCountMul`(3-2 ×1.10 · 2S ×1.06) · `careerSkillContactEdgeMul` · `careerSkillBadBallMul`(보더라인 허용 폭 ×1.08) · `careerSkillRunSpdMul`(×1.05 · ×1.04 · ×1.12 = ×1.223 · RTTS 이동 `rtts-defense.js` 2곳 + `gameplay-sim.js` `_spdMul`) · `careerSkillDiveMul`(다이빙 반경 ×1.10) · `careerSkillReachMul`(철벽 레이저 ×1.10 · 수비 준비 자세 ×1.06 = ×1.166) · `careerSkillThrowSpeedMul` · `careerSkillThrowAccMul`.
+- '바로 한 판'(careerOn=false) · 미보유 노드에서 모든 헬퍼 중립(1/0/false) → 0-diff.
+
+### ⑥ UI — `ui/career-hub.js` · `assets/styles.css`
+- 서브 탭 4개: `.hb-tsubs { grid-template-columns: repeat(4, minmax(0,1fr)) }` · 560px 이하에서 아이콘 숨김·9.5px 축소(390px 4탭 잘림 0).
+- 5열 × 3행 마인드맵: `.hb-tboard { grid-template-columns: repeat(5, minmax(0,1fr)); min-width: 580px }` + `.hb-tboard-scroll { overflow-x: auto }`(390px 가로 스크롤 580/346 · 1024px 넘침 0) · 행 수는 `careerTreeBoardRows(board)` 로 인라인 `grid-template-rows` · SVG `viewBox 0 0 500 ${rows*100}` · 연결선 5열 좌표 `(col−0.5)×100`.
+- `👑 스위퍼` 노드: ``.hb-tnode.boss`` — **시안-골드 더블 글로우**(`#22d3ee` 테두리 + 골드 inset + 시안/골드 글로우) · 아이콘 `⤻` + 👑 왕관 · 상세 바 '👑 최종 보스' 태그 · 노드 상태 라벨('해금 가능 N SP' · '해금됨' · '잠김').
+- SP 안내 문구 '경기 종료 +1 · 5경기마다 보너스 +1 · 시즌 결산 S+5/A+4/B+3/C+2/D+1 · 승급 +4' · 초기화 안내 '포심 유지' · `.pitch-grid` 를 flex 1:1 로 변경해 390px에서도 7구종 버튼이 한 줄.
+
+### ⑦ 검증·실측 (`tmp/task89/` · pageerrors 0 · consoleErrors 0)
+- `probe89_tree.py` → `probe89.json`: 트리 무결성 · 새 투수 커리어(`arsenal ["four"]` · `sp 6` · 1·1·1·1·2·2·4 SP 순차 해금 · 스위퍼 잠김→available→4 SP 해금 → `arsenal [four,two,slider,curve,change,sweeper]` · 보드 초기화 12 SP 환불 · 포크 경로) · 전체 초기화(P 73 SP / DEF 74 SP 100% 환불 · 스텟·OVR 원복 · `["four"]` 유지) · 옛 세이브 5종 · SP 경제 · 패시브 헬퍼 30종 · 스위퍼 물리/AI · 게이지·산포·체력·구속·무브먼트·타이밍 창·보더라인·타구(밀어치기·당겨치기·발사각·속도·땅볼) · 실제 커리어 경기 7구종 도크 선택.
+- `shots89.py` → `shots/shots89.json` · `shots/tree89_p_break_1024.png` · `tree89_p_vel_1024.png` · `tree89_d_spd_1024.png` · `tree89_p_break_390.png` · `dock89.py` → `dock89_p_1024.png` · `dock89_p_390.png`: 겹침 0 · 보드 이탈 0 · 잘림 0 · 서브 탭 잘림 0 · 7버튼 겹침 0.
+- `nodiff89.py`: before(v0.85 백업) = after(v0.86) — `pitch_take` 620 · `bat_mode` 520 · `rtts_ss_ground` 320 · `rtts_cf_fly` 800프레임 상태·카메라 완전 동일. `verify17_fly.py` 8시나리오 0 FAIL.
+- `verify89.py`: esprima 0(27파일 + 인라인 2블록) · `scope_check` 0 · pageerrors/consoleErrors 0 · 실명 0건 · `new THREE.` 0줄 · 변경 파일 8개 · 패치노트 v0.86 · index v0.86 · ARCHITECTURE 77장.

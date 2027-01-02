@@ -21,13 +21,16 @@ const PITCH_BOOK = {
   slider: { key: "slider", name: "슬라이더", kmh: 136, ax:  7.6, ay: -12.1,  col: "#ffd166" },   // Statcast Δ −30/−51 · 글러브사이드 횡+종
   curve:  { key: "curve",  name: "커브",     kmh: 121, ax:  8.6, ay: -18.8,  col: "#38bdf8" },   // Statcast Δ −43/−97 · 최대 낙차 + 글러브사이드
   change: { key: "change", name: "체인지업", kmh: 131, ax: -3.8, ay: -10.1,  col: "#34d399" },   // Statcast Δ +16/−46 · 종낙차가 횡의 ~3배(암사이드 살짝)
-  fork:   { key: "fork",   name: "포크",     kmh: 134, ax: -2.0, ay: -11.0,  col: "#a78bfa" }    // Statcast Δ +8/−48 · 거의 직선 급낙하
+  fork:   { key: "fork",   name: "포크",     kmh: 134, ax: -2.0, ay: -11.0,  col: "#a78bfa" },   // Statcast Δ +8/−48 · 거의 직선 급낙하
+  // 89차(v0.86): 최종 보스 구종 스위퍼 — Statcast k=0.64 기준 실제 물리. 일반 슬라이더(ax +7.6 · ay −12.1) 대비 가로 횡변화 약 2배(ax +15.0),
+  //   종낙차는 살짝 덜 떨어지며(ay −10.0) 수평으로 미친 듯이 휩쓸고 지나간다(오타니/야마모토급 마구 · 구속 132km/h)
+  sweeper: { key: "sweeper", name: "스위퍼",   kmh: 132, ax: 15.0, ay: -10.0,  col: "#22d3ee" }    // 최종 보스 결정구 · 시안 일렉트릭
 };
-const PITCH_ORDER = ["four", "two", "slider", "curve", "change", "fork"];
+const PITCH_ORDER = ["four", "two", "slider", "curve", "change", "fork", "sweeper"];
 // ── 22차: 구종별 무브먼트 아이콘(구종 버튼) · 포수 사인(미트 리드) · 궤적 미리보기 ──
-const PITCH_MOVE_ICON = { four: "↑", two: "↘", slider: "→", curve: "⤵", change: "↓", fork: "⇊" };
-// 22차: 구종별 연출 색(미리보기 궤적·트레일과 동일 계열) — 포심 화이트-골드 · 투심 그린 · 슬라이더 시안 · 커브 블루 · 체인지업 에메랄드 · 포크 앰버
-const PITCH_FX_COL = { four: "#fff0b8", two: "#7dffb0", slider: "#3ee6ff", curve: "#5b8cff", change: "#4df2a8", fork: "#ffb040" };
+const PITCH_MOVE_ICON = { four: "↑", two: "↘", slider: "→", curve: "⤵", change: "↓", fork: "⇊", sweeper: "⤻" };
+// 22차: 구종별 연출 색(미리보기 궤적·트레일과 동일 계열) — 포심 화이트-골드 · 투심 그린 · 슬라이더 시안 · 커브 블루 · 체인지업 에메랄드 · 포크 앰버 · 89차 스위퍼 시안 일렉트릭
+const PITCH_FX_COL = { four: "#fff0b8", two: "#7dffb0", slider: "#3ee6ff", curve: "#5b8cff", change: "#4df2a8", fork: "#ffb040", sweeper: "#22d3ee" };
 const SIGN_CELL_NAMES = ["왼쪽 높게", "가운데 높게", "오른쪽 높게", "왼쪽 중간", "가운데 중간", "오른쪽 중간", "왼쪽 낮게", "가운데 낮게", "오른쪽 낮게"];
 const SIGN_CHASE_NAMES = ["왼쪽 낮게 유인구", "오른쪽 낮게 유인구", "오른쪽 높게 유인구", "왼쪽 높게 유인구", "가운데 낮은 유인구"];
 function signPickOne(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
@@ -58,7 +61,7 @@ function makeCatcherSign() {
   const risp = !!(S.bases && (S.bases[1] || S.bases[2]));
   const chaseTend = app.chase > 0.55;
   const zW = ZONE.xR - ZONE.xL, zH = ZONE.yT - ZONE.yB;
-  const lowOff = off.filter((k) => k === "fork" || k === "change" || k === "curve");
+  const lowOff = off.filter((k) => k === "fork" || k === "change" || k === "curve" || k === "sweeper");   // 89차: 낮게 떨어지는 변화구에 스위퍼 포함
 
   let key = null, height = "mid", wantChase = false, reason = "count";
   if (balls >= 3) {
@@ -101,21 +104,21 @@ function makeCatcherSign() {
     } else {
       if (fast.length && (Math.random() < 0.42 || !off.length)) key = signPickOne(fast);
       else key = off.length ? signPickOne(off) : ar[0];
-      height = (key === "four" || key === "two") ? (Math.random() < 0.40 ? "high" : "mid") : (key === "fork" || key === "curve" ? "low" : (Math.random() < 0.5 ? "low" : "mid"));
+      height = (key === "four" || key === "two") ? (Math.random() < 0.40 ? "high" : "mid") : ((key === "fork" || key === "curve" || key === "sweeper") ? "low" : (Math.random() < 0.5 ? "low" : "mid"));
     }
   } else {
     // 평상시 카운트 승부 — 직구 비중 56%(변화구 없으면 직구) · 호전성 높은 타자는 유인구 비중↑
     if (fast.length && (Math.random() < 0.56 || !off.length)) key = signPickOne(fast);
     else key = off.length ? signPickOne(off) : ar[0];
     if (key === "four" || key === "two") height = Math.random() < 0.40 ? "high" : "mid";
-    else height = (key === "fork" || key === "curve") ? "low" : (Math.random() < 0.5 ? "low" : "mid");
+    else height = (key === "fork" || key === "curve" || key === "sweeper") ? "low" : (Math.random() < 0.5 ? "low" : "mid");
     wantChase = Math.random() < (0.16 + (chaseTend ? 0.16 : 0));
   }
 
   // 같은 구종 반복 회피 — 같은 구종 2연속(sameRun ≥ 2) 뒤에는 다른 구종/높이 강제 우선(보유 구종이 1개뿐이면 코스라도 반대로)
   if (sameRun >= 2 && prev && key === prev.key) {
     const alts = ar.filter((k) => k !== prev.key);
-    const altLow = alts.filter((k) => k === "fork" || k === "change" || k === "curve" || k === "slider");
+    const altLow = alts.filter((k) => k === "fork" || k === "change" || k === "curve" || k === "slider" || k === "sweeper");
     const altFast = alts.filter((k) => k === "four" || k === "two");
     if (reason === "avoid_walk") {
       // 3볼은 빠른 공 승부 유지 — 다른 빠른 공이 있으면 바꾸고, 없으면 코스 반대로
@@ -139,7 +142,7 @@ function makeCatcherSign() {
   if (wantChase) {
     // 유인구 코스 — 높은 빠른 공은 좌우 높은 유인구(2·3), 낮은 변화구·슬라이더는 낮은 유인구(0·1·4)
     if ((key === "four" || key === "two") && height === "high") chaseIdx = Math.random() < 0.5 ? 2 : 3;
-    else if (key === "slider") chaseIdx = Math.random() < 0.5 ? 0 : 1;
+    else if (key === "slider" || key === "sweeper") chaseIdx = Math.random() < 0.5 ? 0 : 1;   // 89차: 스위퍼도 바같쪽으로 휩쓸어 빠지는 유인구
     else chaseIdx = [0, 1, 4][Math.floor(Math.random() * 3)];
     if (sameRun >= 2 && prev && prev.inZ === false) {
       // 같은 구종 반복 — 직전 유인구와 반대 높이 쪽으로
@@ -501,7 +504,7 @@ function moveFielders(dt) {
     // cover men (forcing a runner at a base) sprint the full way and brake only on the bag
     const coverRun = !!f._coverSprint;
     const chaseRun = !!f._chase && !coverRun;
-    const _spdMul = (S.mode === "rtts" && i === rttsMyIdx()) ? careerStatMul("spd") : leagueFieldMul();   // 5차: 커리어 주력 · 15차: 리그별 수비 스피드(고교 0.86 · MLB 1.10 · 바로 한 판 1.00)
+    const _spdMul = (S.mode === "rtts" && i === rttsMyIdx()) ? careerStatMul("spd") * ((typeof careerSkillRunSpdMul === "function") ? careerSkillRunSpdMul() : 1) : leagueFieldMul();   // 5차: 커리어 주력 · 15차: 리그별 수비 스피드(고교 0.86 · MLB 1.10 · 바로 한 판 1.00) · 89차: d_spd_burst·d_spd_slide·d_spd_gold 이동 속도(커리어+노드 시에만)
     const maxSpd = (S.phase === "play" || f._foulChase) ? f.speed * (coverRun ? 1.26 : 1) * _spdMul : Math.min(f.speed, 3.2) * _spdMul;
     // smooth acceleration ramp + braking curve as fielder approaches target
     // (chasing a ground ball: sprint right to the ball — the old 2.2m easy-settle brake made him stop ~2m short
@@ -1010,7 +1013,7 @@ function startGauge() {
   if (S.phase !== "aim" || !isPitchCtrl()) return;
   // 체력이 떨어지면 게이지가 빨라지고(0.84s→0.60s) PERFECT/GREAT/GOOD 구간이 좁아진다(100%→74%)
   const stam01 = clamp(S.staminaByTeam.home / 100, 0, 1);
-  S.gaugeWf = clamp((0.74 + 0.26 * stam01) * careerStatMul("ctl") * ((typeof careerArchGaugeMul === "function") ? careerArchGaugeMul() : 1) * ((typeof careerSkillGaugeMul === "function") ? careerSkillGaugeMul() : 1), 0.55, 1.12);   // 5차: 커리어 제구(판정 창) · 83차: command 「칼제구」 +3% · 85차: p_ctl_paint 「보더라인 마스터」 ×1.03 → 87차: ×1.08
+  S.gaugeWf = clamp((0.74 + 0.26 * stam01) * careerStatMul("ctl") * ((typeof careerArchGaugeMul === "function") ? careerArchGaugeMul() : 1) * ((typeof careerSkillGaugeMul === "function") ? careerSkillGaugeMul() : 1) * ((typeof careerSkillGaugeCtxMul === "function") ? careerSkillGaugeCtxMul() : 1), 0.55, 1.12);   // 5차: 커리어 제구(판정 창) · 83차: command 「칼제구」 +3% · 87차: p_ctl_paint 「보더라인 마스터」 ×1.08 · 89차: p_ctl_first 「초구 스트라이크」 · p_ctl_2s 「2S 결정구 제구」 · p_sta_focus 「승부처 집중」(상황별 · 커리어+노드 시에만)
   S.gaugeDur = 0.60 + 0.24 * stam01;
   S.phase = "gauge"; S.gaugeT = 0; S.gaugeGrade = null;
   if (ui.gaugeWrap && ui.gaugeWrap.style && ui.gaugeWrap.style.setProperty) {
@@ -1066,11 +1069,11 @@ function releaseUserPitch() {
   const gradeVeloAdd = grade === "perfect+" ? 4 : grade === "perfect" ? 2 : grade === "great" ? 1 : grade === "good" ? 0 : -2;   // 22차: PERFECT +2km/h · GREAT +1 · 실투 −2 · 84차: 정중앙 초정밀 PERFECT+ +4km/h
   const gradeBreak = (grade === "perfect+" ? 1.24 : grade === "perfect" ? 1.15 : grade === "great" ? 1.06 : grade === "good" ? 0.95 : 0.72) * (0.76 + 0.24 * stam01);   // 84차: PERFECT+ 1.24 (PERFECT 1.15)
   const gradeScatter = (grade === "perfect+" ? 0.008 : grade === "perfect" ? 0.022 : grade === "great" ? 0.05 : grade === "good" ? 0.11 : 0.29) + (1 - stam01) * 0.09;   // 84차: PERFECT+ 0.008 — 조준한 점 그대로 레이저 제구 (PERFECT 0.022)
-  const kmh = Math.round(pitchBaseKmh(p, key, def) * leaguePitchMul() * stamMul * _velMul + (Math.random() * 2 - 1)) + gradeVeloAdd;   // 15차: KBO 구종별 실제 구속(pk) 반영 · 22차 등급 보정
+  const kmh = Math.round(pitchBaseKmh(p, key, def) * leaguePitchMul() * stamMul * _velMul + (Math.random() * 2 - 1)) + gradeVeloAdd + ((typeof careerSkillClutchVeloAdd === "function") ? careerSkillClutchVeloAdd() : 0);   // 15차: KBO 구종별 실제 구속(pk) 반영 · 22차 등급 보정 · 89차: p_sta_gear·p_sta_gold 승부처 구속 +(2~3)km/h(득점권 한정 · 커리어+노드 시에만)
   const _vcap = careerPitchKmhCap(def);   // 67차: 커리어 유저 투수 리그별 구속 상한(등급 보정 포함 후 clamp — hs 포심 152 · kbo 160 · mlb 165)
   const kmhC = (_vcap != null && kmh > _vcap) ? _vcap : kmh;
   const mps = kmhC / 3.6;
-  const sc = (gradeScatter + (1 - stam01) * 0.05) / _ctlMul * ((typeof careerArchScatterMul === "function") ? careerArchScatterMul() : 1) * ((typeof careerSkillRispScatterMul === "function" && S.bases && (S.bases[1] || S.bases[2])) ? careerSkillRispScatterMul() : 1);   // 83차: command 「칼제구」 릴리스 산포 −3% · 85차: p_mnd_clutch 「위기 탈출」 득점권 산포 ×0.94 → 87차: −15% (×0.85)
+  const sc = (gradeScatter + (1 - stam01) * 0.05) / _ctlMul * ((typeof careerArchScatterMul === "function") ? careerArchScatterMul() : 1) * ((typeof careerSkillRispScatterMul === "function" && S.bases && (S.bases[1] || S.bases[2])) ? careerSkillRispScatterMul() : 1) * ((typeof careerSkillScatterMul === "function") ? careerSkillScatterMul() : 1) * ((typeof careerSkillCtxScatterMul === "function") ? careerSkillCtxScatterMul() : 1);   // 83차: command 「칼제구」 릴리스 산포 −3% · 87차: p_mnd_clutch 「위기 탈출」 득점권 산포 −15% · 89차: p_ctl_gold 「핀포인트 에이스」 산포 −15% · p_sta_runner 「주자 억제」 / p_sta_gold 「강심장 에이스」 상황 산포(커리어+노드 시에만)
   let tx = S.aim.x + gauss() * sc;
   let ty = S.aim.y + gauss() * sc * 0.8;
   // 22차: 실투(HANGER) — 공이 가운데(존 중앙 높이)로 몰리는 현실적 리스크
@@ -1099,7 +1102,7 @@ function releaseUserPitch() {
   S.pitchFollow = 0;
   mittBegin(b, S.pitchInfo, clamp(S.aim.x, -0.52, 0.52), clamp(S.aim.y, 0.34, 1.58));
   S.pitchCount.home++;
-  S.staminaByTeam.home = Math.max(ARM_STAM_FLOOR, S.staminaByTeam.home - ((grade === "perfect" || grade === "perfect+") ? REG_STAM.pitchUserPerfect : REG_STAM.pitchUserOther) / _staMul);   // 5차: 커리어 체력(소모↓) · 9이닝 정규 경기 기준 1구당 1.15~1.45% · 54차 하한 8%
+  S.staminaByTeam.home = Math.max(ARM_STAM_FLOOR, S.staminaByTeam.home - (((grade === "perfect" || grade === "perfect+") ? REG_STAM.pitchUserPerfect : REG_STAM.pitchUserOther) / _staMul) * ((typeof careerSkillStamCostMul === "function") ? careerSkillStamCostMul() : 1));   // 5차: 커리어 체력(소모↓) · 9이닝 정규 경기 기준 1구당 1.15~1.45% · 54차 하한 8% · 89차: p_sta_fat 「피로 감소」 투구 체력 소모 −12%(커리어+노드 시에만)
   S.aiExecuted = false; S.swingAim = null;
   S.aiPlan = decideAiBatter(S.pitchInfo);
   // 22차: 릴리스 순간 플래시 갱신 + PERFECT 사운드(시원한 스냅)
@@ -1274,6 +1277,7 @@ function aiMindBegin(info) {
       const k2 = (S.strikes === 2);
       let ch = 0;
       if (fast && py > ZONE.yT) { ch = k2 ? 1.25 : 1.18; chaseTag = "high_fast"; }                                              // 높은 직구(포심·투심)
+      else if (info.key === "sweeper" && (px < ZONE.xL || px > ZONE.xR)) { ch = k2 ? 1.30 : 1.22; chaseTag = "out_sweeper"; }   // 89차: 바깥으로 휩쓰는 스위퍼 — 배트가 끌려 나온다
       else if (info.key === "slider" && (px < ZONE.xL || px > ZONE.xR)) { ch = k2 ? 1.28 : 1.20; chaseTag = "out_slider"; }     // 바깥으로 빠지는 슬라이더
       else if ((info.key === "fork" || info.key === "change" || info.key === "curve") && py < ZONE.yB) { ch = k2 ? 1.30 : 1.22; chaseTag = "low_drop"; }  // 낮게 떨어지는 포크·체인지업·커브
       if (ch > 0) {
@@ -1396,7 +1400,8 @@ function aiBatterDecideCore(info, mind) {
     if (inZ && !mind.takeZone) swingProb *= mind.swingIn;        // 80차: 같은 공 간파·노림수 적중 → 방망이가 더 따라 나온다
     if (!inZ) swingProb *= mind.swingOut;                        // 80차: 완급·터널링에 속은 유인구 추격
   }
-  if (!inZ && typeof careerSkillChaseMul === "function") swingProb *= careerSkillChaseMul();   // 85차(v0.82): p_brk_gold 「마구의 각도」 유인구 추격 소폭↑ (×1.04 · 커리어+노드 시에만) → 87차(v0.84): 유인구 추격 +10% (×1.10 · 커리어+노드 시에만)
+  if (!inZ && typeof careerSkillChaseMul === "function") swingProb *= careerSkillChaseMul(info.key);   // 89차(v0.86): p_vel_ride 「구위 압박」 포심·투심 유인구 추격 +6% (커리어+노드 시에만)
+  if (!inZ && info.key === "sweeper") swingProb *= 1.14;   // 89차: 최종 보스 스위퍼 — 바깥으로 휘어 나가는 공에 배트가 끌려 나온다('바로 한 판'은 스위퍼 없음 = 0-diff)
   const spClamped = clamp(swingProb, 0.02, 0.95);
   if (mind) mind.spUsed = spClamped;
   if (Math.random() > spClamped) return { swing: false, inZ: inZ, borderDist: borderDist };
@@ -1410,6 +1415,7 @@ function aiBatterDecideCore(info, mind) {
   else if (info.grade === "miss") contactProb *= 1.32;
   const fast = (info.key === "four" || info.key === "two");
   contactProb *= fast ? 1.05 : 0.92;
+  if (info.key === "sweeper") contactProb *= 0.88;   // 89차(v0.86): 최종 보스 스위퍼 — 헛스윙 보정 (변화구 0.92 위에 추가 −12%, 직구 대비 최강 헛스윙 · '바로 한 판'은 스위퍼 없음 = 0-diff)
   // 83차(v0.80): 커리어 투수 아키타입 기본 패시브 — fireballer 「묵직한 구위」 포심·투심 헛스윙 +2% · breaker 「날카로운 각도」 변화구 헛스윙 +3% ('바로 한 판' 0-diff)
   if (fast) contactProb *= (typeof careerArchHeatMul === "function") ? careerArchHeatMul() : 1;
   else contactProb *= (typeof careerArchBreakWhiffMul === "function") ? careerArchBreakWhiffMul() : 1;
@@ -1455,7 +1461,8 @@ function aiBatterDecideCore(info, mind) {
   }
   if (info.sign && info.sign.both) q *= 0.96;   // 22차: 사인·코스 일치 시 약한 타구 유도(타구 질 ↓) · 43차: 0.84 → 0.96 완화
   if (mind) q += mind.qAdd;                     // 80차: 간파·노림수 적중 + / 역수·터널링 −
-  if (typeof careerSkillAiQAdd === "function") q += careerSkillAiQAdd(info.key);   // 85차(v0.82): p_vel_gold 「하이 라이저」 포심·투심 타구 질 −0.02 → 87차(v0.84): 타구 질 −8% (−0.08)
+  if (typeof careerSkillAiQAdd === "function") q += careerSkillAiQAdd(info.key);   // 89차(v0.86): p_vel_gold 「하이 라이저」 포심·투심 타구 질 −8% · p_four_rise·p_vel_tunnel·p_vel_two 등 직구 타구 질 보정(커리어+노드 시에만)
+  if (info.key === "sweeper") q -= 0.06;   // 89차(v0.86): 스위퍼 정타 억제 — 접촉해도 타구 질 −6%
   q = clamp(q, 0, 1);
   if (!inZ) return { swing: true, contact: true, foul: true, q: q, inZ: false };
   const cut = (mind ? mind.cutAdd : 0) + ((hsAiBatterOn() && S.strikes === 2) ? HS_AI_CUT_ADD : 0);   // 80차: 2스트라이크 컨택 보호 — 존 경계 커트/파울 확률 ↑ · 84차: 고교 한정 2스트라이크 커트 여유 +0.04
@@ -1508,6 +1515,8 @@ function swingWindows(guessHit, inZ) {
   }
   // 85차(v0.82): d_eye_2 「풀카운트 장인」 — 2스트라이크(2S·3-2) 타이밍 창 ×1.04 (커리어 + 노드 보유 시에만) → 87차(v0.84): +10% (×1.10)
   if (S.strikes === 2 && typeof careerSkillFullCountMul === "function") { const _fm = careerSkillFullCountMul(); wPerf *= _fm; wGreat *= _fm; wGood *= _fm; wContact *= _fm; }
+  // 89차(v0.86): d_pow_first 「초구 킬러」 — 0-0 초구 타이밍 창 +8% (커리어+노드 시에만 · '바로 한 판' 0-diff)
+  if (typeof careerSkillFirstPitchWinMul === "function") { const _fp = careerSkillFirstPitchWinMul(); if (_fp !== 1) { wPerf *= _fp; wGreat *= _fp; wGood *= _fp; wContact *= _fp; } }
   return { wPerf: wPerf, wGreat: wGreat, wGood: wGood, wContact: wContact };
 }
 
@@ -1588,7 +1597,7 @@ function judgeUserSwing() {
     const dyOut = Math.max(ZONE.yB - py, py - ZONE.yT, 0);
     const outDist = Math.hypot(dxOut, dyOut);
     const _zoneEye = hlBatOn() ? hlStatMul("eye") : 1;   // 7차→8차: 커리어 하이라이트 타석 — 선구안 존 경계 보정(커브)
-    const _zoneEyeA = _zoneEye * ((typeof careerArchOn === "function" && careerArchOn("tablesetter")) ? 1.02 : 1) * ((typeof careerSkillContactEdgeMul === "function") ? careerSkillContactEdgeMul() : 1);   // 83차(v0.80): tablesetter 「끈질긴 눈」 +2% · 85차: d_con_gold 「안타 제조기」 존 경계 파울 커트 +3% → 87차: +10%
+    const _zoneEyeA = _zoneEye * ((typeof careerArchOn === "function" && careerArchOn("tablesetter")) ? 1.02 : 1) * ((typeof careerSkillContactEdgeMul === "function") ? careerSkillContactEdgeMul() : 1) * ((typeof careerSkillBadBallMul === "function") ? careerSkillBadBallMul() : 1);   // 83차: tablesetter 「끈질긴 눈」 +2% · 87차: d_con_gold 「안타 제조기」 존 경계 파울 커트 +10% · 89차: d_con_bad 「배드볼 히터」 커트 폭 +8%(커리어+노드 시에만)
     if (outDist > 0.10 * _zoneEyeA) {   // 40차: 보더라인 허용 폭 0.08→0.10 (그보다 먼 볼은 여전히 헛스윙)
       S.whiffPending = true;
       if (typeof careerXpEvent === "function") careerXpEvent("chase_ball");
@@ -1764,7 +1773,13 @@ function makeBattedBall(opts) {
   if (guessHit) { exit *= 1.03; launch += 1.2; }
   exit *= 1.54;
   if (hlBatOn() && type !== "ai") exit *= hlStatMul("pow");   // 7차→8차: 커리어 하이라이트 타석 — 파워(pow) 커브가 출구속도에 반영(45 ×0.76 · 75 ×1.00 · 90 ×1.09)
+  if (!_ai && inZ && !opts.forceFoul && !opts.foulContact && typeof careerSkillExitMul === "function") { const _em = careerSkillExitMul(); if (_em !== 1) exit *= _em; }   // 89차(v0.86): d_pow_exit 「배럴 강타」 타구 속도 +3%(커리어+노드 시에만)
   launch = clamp(launch, -18, 62);
+  // 89차(v0.86): d_pow_launch 「발사각 마스터」 타구 발사각 +3° · d_spd_infield 「내야 안타 스페셜」 땅볼(launch < 10°) 타구 속도 +4% (커리어+노드 시에만 · '바로 한 판' 0-diff)
+  if (!_ai && inZ && !opts.forceFoul && !opts.foulContact) {
+    if (typeof careerSkillLaunchAdd === "function") { const _la = careerSkillLaunchAdd(); if (_la) launch = clamp(launch + _la, -18, 62); }
+    if (launch < 10 && typeof careerSkillGroundExitMul === "function") { const _ge = careerSkillGroundExitMul(); if (_ge !== 1) exit *= _ge; }
+  }
   let spray;
   if (_aiSpray != null) {
     spray = _aiSpray;   // 46차: AI 타구 모델이 정한 방향(각 구간 실측 보정)
@@ -1780,11 +1795,16 @@ function makeBattedBall(opts) {
     const sprayBase = clamp(-tErr * 110 + (px / ZONE.xR) * -10, -30, 30);
     spray = clamp(sprayBase + (Math.random() - 0.5) * (34 - clamp(q, 0, 1) * 8) * _hlDisp, -42, 42);
   }
-  // 85차(v0.82): d_pow_oppo 「밀어치기 장인」 — 반대 방향(오른쪽, spray ≥ 6°) 타구 질 q +0.02 등가 보정 (커리어 + 노드 보유 시에만) → 87차(v0.84): q +0.08 (+8%)
-  if (!_ai && inZ && !opts.forceFoul && !opts.foulContact && spray >= 6 && typeof careerSkillOppoOn === "function" && careerSkillOppoOn()) {
-    const _q0 = clamp(q, 0, 1), _q1 = clamp(q + 0.08, 0, 1);
-    exit *= (27.0 + Math.pow(_q1, 0.9) * 11.2) / (27.0 + Math.pow(_q0, 0.9) * 11.2);
-    launch = clamp(launch + (_q1 - _q0) * 17.5, -18, 62);
+  // 87차(v0.84): d_pow_oppo 「밀어치기 장인」 — 반대 방향(오른쪽, spray ≥ 6°) 타구 질 q +0.08 (+8%) · 89차(v0.86): d_pow_pull 「당겨치기 강타」 — 당겨친 방향(spray ≤ −6°)도 q +0.08 (+8%)
+  if (!_ai && inZ && !opts.forceFoul && !opts.foulContact) {
+    let _sideQ = 0;
+    if (spray >= 6 && typeof careerSkillOppoOn === "function" && careerSkillOppoOn()) _sideQ += 0.08;
+    if (spray <= -6 && typeof careerSkillPullOn === "function" && careerSkillPullOn()) _sideQ += 0.08;
+    if (_sideQ > 0) {
+      const _q0 = clamp(q, 0, 1), _q1 = clamp(q + _sideQ, 0, 1);
+      exit *= (27.0 + Math.pow(_q1, 0.9) * 11.2) / (27.0 + Math.pow(_q0, 0.9) * 11.2);
+      launch = clamp(launch + (_q1 - _q0) * 17.5, -18, 62);
+    }
   }
   if (S.mode === "rtts" && inZ && !opts.forceFoul && !opts.foulContact) {
     const rb = rttsBiasHit(exit, launch, spray, q, barrel);

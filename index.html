@@ -327,6 +327,7 @@ body.title-mode #rtts-card, body.title-mode #career-result, body.title-mode #fx,
             </div>
           </div>
           <!-- 88차(v0.85): 아키타입 선택 UI 제거 — 이름 → 포지션 → (투수 보직) → 소속 고교 → 입단 -->
+          <!-- 89차(v0.86): 스킬 트리 4보드 76노드(허브) · 투수 도크 7구종(스위퍼 포함) — index 마크업 변경 없음 -->
           <label class="tp-label" for="setup-club">소속 고교 <span id="setup-club-count">2026 제54회 봉황대기 104개교</span></label>
           <select class="tp-input club-select" id="setup-club" aria-label="소속 고교 선택"></select>
           <button class="primary-btn" id="setup-start-btn">고교야구 입단 ▶</button>
@@ -388,13 +389,13 @@ body.title-mode #rtts-card, body.title-mode #career-result, body.title-mode #fx,
     </div>
 
     <!-- 14차: 타이틀 구석 초소형 패치노트 버튼 (flex 흐름 — 메뉴 아래 오른쪽 구석) -->
-    <button class="title-patch-btn" id="title-patch-btn" type="button" aria-label="패치노트 열기"><span class="tpb-ver">v0.85</span><span class="tpb-dot">·</span>패치노트</button>
+    <button class="title-patch-btn" id="title-patch-btn" type="button" aria-label="패치노트 열기"><span class="tpb-ver">v0.86</span><span class="tpb-dot">·</span>패치노트</button>
 
     <!-- 14차: 전체 개발 히스토리 모달 (최신순 · 다크 글래스) -->
     <div id="patch-notes-modal" role="dialog" aria-modal="true" aria-label="패치노트">
       <div class="pn-card">
         <div class="pn-head">
-          <div class="pn-title">패치노트<small>KBO 야구 3D · 전체 개발 히스토리 v0.1 → v0.85</small></div>
+          <div class="pn-title">패치노트<small>KBO 야구 3D · 전체 개발 히스토리 v0.1 → v0.86</small></div>
           <button class="pn-x" id="pn-close-btn" type="button" aria-label="패치노트 닫기">✕</button>
         </div>
         <div class="pn-list" id="pn-list"></div>

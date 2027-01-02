@@ -213,8 +213,9 @@ canvas#fx { position: absolute; inset: 0; display: block; width: 100%; height: 1
 }
 .action-btn:active { transform: translateY(3px); box-shadow: 0 1px 0 #a06a05, 0 6px 14px rgba(0,0,0,0.4); }
 .action-btn.dim { filter: saturate(0.35) brightness(0.72); }
-.pitch-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; }
+.pitch-grid { display: flex; flex-wrap: nowrap; gap: 4px; }   /* 89차: 스위퍼 추가로 7구종 — 보유 구종만 보이므로 flex 1:1 분배 */
 .pitch-btn {
+  flex: 1 1 0;
   min-height: 48px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel);
   color: var(--text); font-family: inherit; font-weight: 800; font-size: 11.5px; padding: 3px 1px 2px;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; cursor: pointer;
@@ -3472,13 +3473,14 @@ body.in-play .callout-sub, body.in-play .banner-sub { flex: 0 1 auto; min-width:
 .hb-sp { flex: none; display: inline-flex; align-items: baseline; gap: 4px; font-size: 10.5px; font-weight: 800; color: #ffe6a6; border: 1px solid rgba(255,209,102,0.45); background: rgba(255,209,102,0.12); border-radius: 999px; padding: 2px 9px; white-space: nowrap; }
 .hb-sp b { font-family: "Barlow Condensed", "Pretendard", sans-serif; font-size: 17px; font-weight: 900; color: #ffd166; line-height: 1; }
 .hb-sp small { font-size: 9px; font-weight: 900; color: #ffd166; }
-.hb-tsubs { flex: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
+.hb-tsubs { flex: none; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
 .hb-tsub { min-width: 0; min-height: 28px; display: flex; align-items: center; justify-content: center; gap: 3px; padding: 0 5px; border-radius: 9px; border: 1px solid rgba(255,255,255,0.14); background: rgba(8,20,34,0.85); color: #a9bfd3; font-family: inherit; font-size: 10.5px; font-weight: 800; cursor: pointer; white-space: nowrap; overflow: hidden; touch-action: manipulation; }
 .hb-tsub i { font-style: normal; }
 .hb-tsub em { font-style: normal; font-family: "Barlow Condensed", sans-serif; font-size: 10px; font-weight: 900; min-width: 13px; padding: 0 4px; border-radius: 999px; background: #2563eb; color: #fff; line-height: 14px; text-align: center; }
 .hb-tsub.on { background: var(--gold); color: #1a1203; border-color: var(--gold); box-shadow: 0 2px 8px rgba(255,209,102,0.3); }
 .hb-tsub.on em { background: #1a1203; color: #ffd166; }
-.hb-tboard { position: relative; flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-template-rows: repeat(3, minmax(0, 1fr)); gap: 4px 9px; padding: 4px 2px; }
+.hb-tboard-scroll { position: relative; flex: 1 1 auto; min-height: 0; overflow-x: auto; overflow-y: hidden; -webkit-overflow-scrolling: touch; }
+.hb-tboard { position: relative; height: 100%; min-height: 0; min-width: 580px; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); grid-template-rows: repeat(3, minmax(0, 1fr)); gap: 4px 8px; padding: 4px 2px; }   /* 89차: 5열 × 3~4행 (행 수는 인라인 grid-template-rows 로) — 390px 모바일은 580px 최소 너비 + 가로 스크롤 */
 .hb-tree-lines { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
 .hb-tline { stroke: #35495e; stroke-width: 2; stroke-linecap: round; opacity: 0.95; }
 .hb-tline.lit { stroke: #ffd166; stroke-width: 2.5; opacity: 1; filter: drop-shadow(0 0 3px rgba(255,209,102,0.85)); }
@@ -3500,6 +3502,13 @@ body.in-play .callout-sub, body.in-play .banner-sub { flex: 0 1 auto; min-width:
 .hb-tnode.gold { border-width: 2px; border-color: rgba(255,209,102,0.85); background: linear-gradient(180deg, rgba(78,58,14,0.95), rgba(30,22,8,0.96)); padding-top: 9px; }
 .hb-tnode.gold .tn-name { color: #ffe066; font-size: 11px; }
 .hb-tnode.gold.s-locked { border-color: rgba(255,209,102,0.35); }
+/* 89차: 👑 스위퍼 최종 보스 — 시안-골드 더블 글로우 */
+.hb-tnode.boss { border-width: 2px; border-color: #22d3ee; background: linear-gradient(180deg, rgba(12,72,92,0.96), rgba(32,24,8,0.97)); box-shadow: inset 0 0 0 1px rgba(255,209,102,0.7), 0 0 10px rgba(34,211,238,0.6), 0 0 20px rgba(255,209,102,0.25); }
+.hb-tnode.boss .tn-name { color: #ffe066; }
+.hb-tnode.boss .tn-ico { color: #22d3ee; }
+.hb-tnode.boss.s-available { border-color: #67e8f9; box-shadow: inset 0 0 0 1px rgba(255,209,102,0.7), 0 0 0 1px rgba(34,211,238,0.6), 0 0 16px rgba(34,211,238,0.85), 0 0 26px rgba(255,209,102,0.35); }
+.hb-tnode.boss.s-locked { opacity: 0.8; border-color: rgba(34,211,238,0.45); }
+.hb-tnode.boss .tn-cost { color: #67e8f9; }
 .hb-tnode .tn-crown { position: absolute; top: 1px; left: 50%; transform: translateX(-50%); font-style: normal; font-size: 10.5px; line-height: 1; }
 .hb-tnode.sel { outline: 2px solid #fff; outline-offset: 1px; }
 .hb-tdetail { flex: none; display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 44px; padding: 5px 7px 5px 9px; border-radius: 11px; border: 1px solid rgba(255,255,255,0.14); background: rgba(255,255,255,0.05); }
@@ -3521,6 +3530,13 @@ body.in-play .callout-sub, body.in-play .banner-sub { flex: 0 1 auto; min-width:
 .hb-treset:active { transform: translateY(1px); }
 .hb-tnote { flex: 1 1 auto; min-width: 0; font-size: 8.5px; font-weight: 700; color: #8fb0cb; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hb-tnote b { color: #ffe6a6; }
+@media (max-width: 560px) {
+  /* 89차: 4보드 서브 탭이 좌우로 잘리지 않게 — 아이콘 숨김 + 글자 축소 (390px에서 4탭 모두 온전히 보임) */
+  .hb-tsubs { gap: 3px; }
+  .hb-tsub { font-size: 9.5px; gap: 2px; padding: 0 3px; }
+  .hb-tsub i { display: none; }
+  .hb-tsub em { min-width: 11px; font-size: 8.5px; padding: 0 3px; line-height: 12px; }
+}
 @media (min-width: 900px) {
   .hb-tree { padding: 12px 15px 12px; border-radius: 18px; gap: 8px; }
   .hb-tree-title b { font-size: 16px; }

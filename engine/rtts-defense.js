@@ -616,7 +616,7 @@ function rttsStepCatcher(dt) {
     c.vx = 0; c.vz = 0; c._rttsMove = false; c.tx = c.x; c.tz = c.z;
     return;
   }
-  const spd = 8.4 * u.mag * careerStatMul("spd");   // 5차: 커리어 주력
+  const spd = 8.4 * u.mag * careerStatMul("spd") * ((typeof careerSkillRunSpdMul === "function") ? careerSkillRunSpdMul() : 1);   // 5차: 커리어 주력 · 89차: d_spd_burst·d_spd_slide·d_spd_gold 이동 속도 보정(커리어+노드 시에만)
   const txv = u.x * spd, tzv = u.z * spd;
   const k = 1 - Math.exp(-dt * 9);
   c.vx += (txv - c.vx) * k; c.vz += (tzv - c.vz) * k;
@@ -728,7 +728,7 @@ function rttsReachOnGround(ent, baseR) {
   const b = S.ball;
   const sb = { x: b.x, y: b.y, z: b.z, vx: b.vx, vy: b.vy, vz: b.vz, backSpin: b.backSpin || 0, sideSpin: b.sideSpin || 0 };
   const step = 0.07; let best = null;
-  const spd = (ent.speed || 8.6) * careerStatMul("spd");   // 5차: 커리어 주력
+  const spd = (ent.speed || 8.6) * careerStatMul("spd") * ((typeof careerSkillRunSpdMul === "function") ? careerSkillRunSpdMul() : 1);   // 5차: 커리어 주력 · 89차: 이동 속도 보정(커리어+노드 시에만)
   // 44차: 기본 글러브 반경 1.4m 는 포수 등 그대로, 투수는 리그별 컴백 반경(pComeR)을 넘겨준다
   const reach0 = (baseR != null) ? baseR : 1.4;
   for (let i = 0; i <= 45; i++) {
@@ -803,7 +803,7 @@ function rttsTryField(play, b, pbx, pby, pbz) {
     const diving = ent.diveT > 0;
     // 24차: 리그별 포구 반경(고교 1.55 / KBO 1.20 / MLB 1.00 · 파울 1.40/1.10/0.92 · 다이빙 2.85/2.60/2.40) — 18차 현실화를 리그별로 단계화 + 다이빙 보상 강화
     const _dt = rttsDefenseTuning();
-    const rad0 = (diving ? _dt.diveAirR : (isFoulBall ? _dt.foulCatchR : _dt.catchR)) * careerStatMul("fld") * ((typeof careerArchReach === "function") ? careerArchReach() : 1) * ((typeof careerSkillReachMul === "function") ? careerSkillReachMul() : 1);   // 5차: 커리어 수비력(포구 범위) · 83차: ironglove 「철벽 반응」 포구/반응 반경 ×1.04
+    const rad0 = (diving ? _dt.diveAirR : (isFoulBall ? _dt.foulCatchR : _dt.catchR)) * careerStatMul("fld") * ((typeof careerArchReach === "function") ? careerArchReach() : 1) * ((typeof careerSkillReachMul === "function") ? careerSkillReachMul() : 1) * ((diving && typeof careerSkillDiveMul === "function") ? careerSkillDiveMul() : 1);   // 5차: 커리어 수비력(포구 범위) · 83차: ironglove 「철벽 반응」 · 87차: d_fld_gold 「철벽 레이저」 +10% · 89차: d_fld_dive 「다이빙 반경 확장」 다이빙 +10%(커리어+노드 시에만)
     // 44차: 투수(P)는 글러브·발밑 컴백 반경(pComeR)으로 축소 — 낮게 날아오는 센터 강습 타구(launch < 15)는 정면 컴백만 잡고 옆으로 빠지는 타구는 내야수에게 통과
     //   · 마운드 위로 떨어지는 팝플라이(launch >= 15)·파울 팝업은 기존 반경(rad0) 유지, 다이빙은 pDiveR 로 제한(사용자가 직접 조작했을 때만)
     const rad = (S.rttsPos === "P" && !isFoulBall) ? (diving ? Math.min(rad0, _dt.pDiveR) : (play.launch >= 15 ? rad0 : Math.min(rad0, _dt.pComeR))) : rad0;
@@ -826,7 +826,7 @@ function rttsTryField(play, b, pbx, pby, pbz) {
     const diving = ent.diveT > 0;
     // 24차: 땅볼도 리그별 포구 반경(일반 1.55/1.20/1.00 · 다이빙 2.70/2.45/2.25)
     const _dt = rttsDefenseTuning();
-    const rad0 = (diving ? _dt.diveGroundR : _dt.catchR) * careerStatMul("fld") * ((typeof careerArchReach === "function") ? careerArchReach() : 1) * ((typeof careerSkillReachMul === "function") ? careerSkillReachMul() : 1);   // 5차: 커리어 수비력(포구 범위) · 83차: ironglove 「철벽 반응」 포구/반응 반경 ×1.04
+    const rad0 = (diving ? _dt.diveGroundR : _dt.catchR) * careerStatMul("fld") * ((typeof careerArchReach === "function") ? careerArchReach() : 1) * ((typeof careerSkillReachMul === "function") ? careerSkillReachMul() : 1) * ((diving && typeof careerSkillDiveMul === "function") ? careerSkillDiveMul() : 1);   // 5차: 커리어 수비력(포구 범위) · 83차: ironglove 「철벽 반응」 · 87차: d_fld_gold 「철벽 레이저」 +10% · 89차: d_fld_dive 「다이빙 반경 확장」 다이빙 +10%(커리어+노드 시에만)
     // 44차: 투수(P) 땅볼도 컴백 반경(pComeR)으로 축소 — 마운드 정면으로 오는 공만 잡고, 마운드 옆으로 빠지는 땅볼은 내야수에게 통과(다이빙은 pDiveR)
     //   · 팝플라이(launch >= 15)가 마운드 옆에 떨어졌을 때는 기존 반경(rad0) 유지 — 43차처럼 정상 포구
     const rad = (S.rttsPos === "P") ? (diving ? Math.min(rad0, _dt.pDiveR) : (play.launch >= 15 ? rad0 : Math.min(rad0, _dt.pComeR))) : rad0;

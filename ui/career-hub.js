@@ -58,14 +58,22 @@ function careerTrainingBonus(pos, key) {
 let skillSelNode = null;   // 하단 상세 바에 표시할 선택 노드 ID (세션 메모리)
 function careerSkillStateLabel(st) { return st === "default" ? "기본 보유" : st === "unlocked" ? "해금됨" : st === "available" ? "해금 가능" : "잠김"; }
 function careerSkillNodeIcon(node) {
+  if (node.boss) return (typeof PITCH_MOVE_ICON !== "undefined" && node.pitch && PITCH_MOVE_ICON[node.pitch]) ? PITCH_MOVE_ICON[node.pitch] : "⤻";   // 89차: 👑 스위퍼 최종 보스 노드 — 무브먼트 아이콘
   if (node.gold) return "👑";
   if (node.pitch) return (typeof PITCH_MOVE_ICON !== "undefined" && PITCH_MOVE_ICON[node.pitch]) ? PITCH_MOVE_ICON[node.pitch] : "⚾";
   if (node.special === "precise") return "🎯";
   if (node.special === "kneel") return "⚡";
   return "✦";
 }
-// SVG 연결선 — 4열 × 3행 셀 중심(50·150·250·350 × 50·150·250) 좌표, viewBox 0 0 400 300 · non-scaling-stroke
+// 보드 행 수 — 89차: 5열 × 3~4행 (보드 노드의 가장 큰 row)
+function careerTreeBoardRows(board) {
+  let r = 3;
+  if (board && Array.isArray(board.nodes)) board.nodes.forEach(function (n) { if (n.row > r) r = n.row; });
+  return r;
+}
+// SVG 연결선 — 5열(50·150·250·350·450) × rows행(50·150·250·350) 셀 중심 좌표, viewBox 0 0 500 (rows*100) · non-scaling-stroke
 function careerTreeLinesSvg(c, board) {
+  const rows = careerTreeBoardRows(board);
   const lines = [];
   board.nodes.forEach(function (n) {
     const links = (Array.isArray(n.links) && n.links.length) ? n.links : ((n.req || []).concat(n.reqAny || []));
@@ -76,15 +84,15 @@ function careerTreeLinesSvg(c, board) {
       lines.push(`<line class="hb-tline${lit ? " lit" : ""}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" vector-effect="non-scaling-stroke"></line>`);
     });
   });
-  return `<svg class="hb-tree-lines" viewBox="0 0 400 300" preserveAspectRatio="none" aria-hidden="true">${lines.join("")}</svg>`;
+  return `<svg class="hb-tree-lines" viewBox="0 0 500 ${rows * 100}" preserveAspectRatio="none" aria-hidden="true">${lines.join("")}</svg>`;
 }
 function careerTreeNodeHtml(c, n) {
   const st = careerSkillNodeState(c, n);
   const sel = (skillSelNode === n.id) ? " sel" : "";
-  const cls = `hb-tnode s-${st}${n.gold ? " gold" : ""}${n.pitch ? " pitch" : ""}${n.special ? " spec" : ""}${sel}`;
+  const cls = `hb-tnode s-${st}${n.gold ? " gold" : ""}${n.boss ? " boss" : ""}${n.pitch ? " pitch" : ""}${n.special ? " spec" : ""}${sel}`;
   const tag = st === "default" ? "기본 보유" : st === "unlocked" ? "해금됨" : st === "available" ? (n.cost + " SP") : "잠김";
   return `<button class="${cls}" data-skill-node="${n.id}" type="button" style="grid-column:${n.col};grid-row:${n.row}" aria-pressed="${skillSelNode === n.id ? "true" : "false"}">` +
-    (n.gold ? `<i class="tn-crown" aria-hidden="true">👑</i>` : "") +
+    (n.gold || n.boss ? `<i class="tn-crown" aria-hidden="true">👑</i>` : "") +
     `<span class="tn-ico" aria-hidden="true">${careerSkillNodeIcon(n)}</span>` +
     `<b class="tn-name">${commEsc(n.name)}</b>` +
     `<small class="tn-fx">${commEsc(n.fx)}</small>` +
@@ -97,7 +105,7 @@ function careerTreeDetailHtml(c) {
     return `<div class="hb-tdetail" id="hb-tree-detail"><div class="td-main">` +
       `<b class="td-name">노드를 선택하세요</b>` +
       `<span class="td-fx">노드를 누르면 효과·필요 SP·해금 버튼이 여기에 표시됩니다.</span>` +
-      `<small class="td-req">SP 획득: 경기 종료 +1 · 시즌 결산 S+4 / A+3 / B+2 / C+2 / D+1 · 승급 +3</small>` +
+      `<small class="td-req">SP 획득: 경기 종료 +1 · 5경기마다 보너스 +1 · 시즌 결산 S+5 / A+4 / B+3 / C+2 / D+1 · 승급 +4</small>` +
       `</div><button class="td-btn" type="button" disabled>해금하기</button></div>`;
   }
   const st = careerSkillNodeState(c, n);
@@ -106,10 +114,11 @@ function careerTreeDetailHtml(c) {
   let btnLabel = st === "default" ? "기본 보유" : st === "unlocked" ? "해금 완료" : st === "available" ? ("해금하기 (−" + n.cost + " SP)") : "🔒 잠김";
   const btn = `<button class="td-btn${st === "available" ? " on" : ""}" data-skill-unlock="${n.id}" type="button"${st === "available" ? "" : " disabled"}>${commEsc(btnLabel)}</button>`;
   const note = st === "default" ? "기본 보유 구종 — 비용 없이 연결이 통과됩니다" : (st === "unlocked" ? ("해금됨 · 초기화하면 " + n.cost + " SP 환불") : (st === "available" ? ("필요 SP " + n.cost) : lock));
+  const bossTag = n.boss ? "👑 최종 보스 · " : "";
   return `<div class="hb-tdetail" id="hb-tree-detail"><div class="td-main">` +
     `<b class="td-name">${n.gold ? "👑 " : ""}${commEsc(n.name)} <em class="td-state s-${st}">${careerSkillStateLabel(st)}</em></b>` +
     `<span class="td-fx">${commEsc(n.fx)}${n.desc ? " — " + commEsc(n.desc) : ""}</span>` +
-    `<small class="td-req">${commEsc(careerSkillReqText(n))} · ${commEsc(note)}</small>` +
+    `<small class="td-req">${bossTag}${commEsc(careerSkillReqText(n))} · ${commEsc(note)}</small>` +
     `</div>${btn}</div>`;
 }
 function careerHubTreeHtml(c) {
@@ -124,18 +133,19 @@ function careerHubTreeHtml(c) {
   }).join("");
   const nodes = board.nodes.map(function (n) { return careerTreeNodeHtml(c, n); }).join("");
   const ownedCount = board.nodes.filter(function (n) { return careerSkillNodeOwned(c, n.id); }).length;
+  const rows = careerTreeBoardRows(board);
   return `<div class="hub-card wide hb-tree" id="hb-tree-card">` +
     `<div class="hb-tree-head">` +
       `<div class="hb-tree-title"><b>🌳 스킬 트리</b><small>${board.icon} ${commEsc(board.name)} · ${commEsc(board.sub)} · ${ownedCount}/${board.nodes.length} 해금</small></div>` +
-      `<div class="hb-sp" id="hb-tree-sp" title="경기 종료 +1 · 시즌 결산 등급 S+4/A+3/B+2/C+2/D+1 · 승급 +3">🌳 스킬 포인트 <b>${sp}</b><small>SP</small></div>` +
+      `<div class="hb-sp" id="hb-tree-sp" title="경기 종료 +1 · 5경기마다 보너스 +1 · 시즌 결산 등급 S+5/A+4/B+3/C+2/D+1 · 승급 +4">🌳 스킬 포인트 <b>${sp}</b><small>SP</small></div>` +
     `</div>` +
     `<div class="hb-tsubs" id="hb-tree-subs">${subs}</div>` +
-    `<div class="hb-tboard" id="hb-tree-board">${careerTreeLinesSvg(c, board)}${nodes}</div>` +
+    `<div class="hb-tboard-scroll" id="hb-tree-scroll"><div class="hb-tboard" id="hb-tree-board" style="grid-template-rows:repeat(${rows},minmax(0,1fr))">${careerTreeLinesSvg(c, board)}${nodes}</div></div>` +
     careerTreeDetailHtml(c) +
     `<div class="hb-tfoot">` +
       `<button class="hb-treset" data-skill-reset="board" type="button" title="현재 보드에서 해금한 노드만 해제 — 사용 SP 100% 환불">↺ 이 트리 초기화</button>` +
-      `<button class="hb-treset all" data-skill-reset="all" type="button" title="3개 보드 전부 해제 — 사용 SP 100% 환불">⟳ 전체 초기화</button>` +
-      `<span class="hb-tnote">초기화는 사용한 <b>SP 100% 환불</b> · 스텟·비기본 구종·특수기 원복 · 기본 3구종 유지</span>` +
+      `<button class="hb-treset all" data-skill-reset="all" type="button" title="4개 보드 전부 해제 — 사용 SP 100% 환불">⟳ 전체 초기화</button>` +
+      `<span class="hb-tnote">초기화는 사용한 <b>SP 100% 환불</b> · 스텟·구종·특수기 원복 · <b>포심</b> 유지</span>` +
     `</div>` +
   `</div>`;
 }
