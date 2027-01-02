@@ -389,13 +389,13 @@ body.title-mode #rtts-card, body.title-mode #career-result, body.title-mode #fx,
     </div>
 
     <!-- 14차: 타이틀 구석 초소형 패치노트 버튼 (flex 흐름 — 메뉴 아래 오른쪽 구석) -->
-    <button class="title-patch-btn" id="title-patch-btn" type="button" aria-label="패치노트 열기"><span class="tpb-ver">v0.87</span><span class="tpb-dot">·</span>패치노트</button>
+    <button class="title-patch-btn" id="title-patch-btn" type="button" aria-label="패치노트 열기"><span class="tpb-ver">v0.88</span><span class="tpb-dot">·</span>패치노트</button>
 
     <!-- 14차: 전체 개발 히스토리 모달 (최신순 · 다크 글래스) -->
     <div id="patch-notes-modal" role="dialog" aria-modal="true" aria-label="패치노트">
       <div class="pn-card">
         <div class="pn-head">
-          <div class="pn-title">패치노트<small>KBO 야구 3D · 전체 개발 히스토리 v0.1 → v0.87</small></div>
+          <div class="pn-title">패치노트<small>KBO 야구 3D · 전체 개발 히스토리 v0.1 → v0.88</small></div>
           <button class="pn-x" id="pn-close-btn" type="button" aria-label="패치노트 닫기">✕</button>
         </div>
         <div class="pn-list" id="pn-list"></div>
@@ -519,6 +519,14 @@ body.title-mode #rtts-card, body.title-mode #career-result, body.title-mode #fx,
     </div>
   </div>
 
+  <!-- 91차(v0.88): 🇰🇷 국가대표 국제대회(아시안게임·프리미어12·WBC·올림픽) 토너먼트 모달 -->
+  <div class="intl-modal" id="intl-modal" role="dialog" aria-modal="true" aria-label="국가대표 국제대회">
+    <div class="intl-card">
+      <div class="intl-head"><span class="intl-kicker" id="intl-kicker">🇰🇷 국가대표</span><button class="intl-x" id="intl-close-btn" type="button" aria-label="닫기">✕</button></div>
+      <div class="intl-body" id="intl-body"></div>
+    </div>
+  </div>
+
   <!-- 4차: 커리어 경기 결과(심사) 카드 · 5차: 시즌 S~F 결산 + 스텟 성장 + 클럽 선택 -->
   <div class="career-result-backdrop" id="career-result">
     <div class="cr-card" role="dialog" aria-label="커리어 경기 결과">
@@ -597,6 +605,7 @@ window.addEventListener("unhandledrejection", function(ev) {
 <script src="data/kbo-full-roster.js"></script> <!-- 18차: KBO 10구단 전체 선수단 1,037명 경량 데이터 (이름·등번호·포지션·그룹·투타) -->
 <script src="data/kbo-stadiums.js"></script> <!-- 19차: KBO 10개 구단 홈구장 프리셋 (실제 규격·색상·랜드마크·전광판 배치) -->
 <script src="data/signature-forms.js"></script> <!-- 33차: KBO 시그니처 타격폼 6종·투구폼 5종 경량 델타 오버레이(실측 팔각도·릴리스 높이 + 선수 자동 매칭) -->
+<script src="data/intl-teams.js"></script> <!-- 91차: 국제대회 4종 국가대표 전력·스타 선수 경량 데이터(25개국 조사 114KB → 6.5KB 추출) -->
 <script src="engine/app-shell.js"></script> <!-- 앱 셸 — DOM 참조·사운드·뷰포트/카메라 공유 상태·기본 상수/수식 -->
 <script src="ui/hud-comm.js"></script> <!-- 인게임 HUD — 배너/콜아웃·KBO 문자 중계·추측 패드·구종 버튼·점수판 갱신 -->
 <script src="engine/gameplay-sim.js"></script> <!-- 야구 시뮬레이션 핵심 — 투구·타격·물리·판정 -->

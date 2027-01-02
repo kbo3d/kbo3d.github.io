@@ -604,6 +604,366 @@ function careerCommAwardPosts(c, awards) {
   }
   return made;
 }
+// ═════════════════════════════════════════════════════════════
+// 91차(v0.88): 🇰🇷 국제대회 4종 — 아시안게임 · WBSC 프리미어12 · WBC · 올림픽
+//   · data/intl-teams.js: INTL_TEAMS(국가별 OVR·티어·스타 투수 최대 2 · 야수 최대 3)
+//   · 캘린더(2026년 = 커리어 1년차 기준 4년 주기): 아시안게임 2026·2030… / P12 2027·2031… / WBC 2026·2030… / 올림픽 2028·2032…
+//   · 발탁: KBO·MLB 소속(고교 제외) · (OVR ≥ cutOvr 또는 직전 시즌 B등급 이상) · 복무 중 제외 · 같은 해 같은 대회 1회
+//   · 대회 진행: 8강(예선 빅매치) → 4강(준결승) → 결승(또는 3위·동메달 결정전) · 6개국 올림픽은 1·2번 시드 4강 직행
+//   · 승률 모델: p = 1 / (1 + 10^(-Δ/16)) · Δ = (한국 팀 OVR + careerIntlUserBoost(c)) − 상대 팀 OVR
+//   · 보상: SP · 병역 면제(AG 금메달 · 올림픽 동메달 이상) · MLB 포스팅 가산점(WBC 우승 +10 / 준우승 +6 / 4강 +3)
+//           · c.intlMedals 통산 기록 · 트로피 진열장 · 커뮤니티 속보·팬 반응(직접 욕설 0)
+//   · '바로 한 판' · 엔진 플레이 0-diff (커리어 허브·결산 UI에서만 읽고 쓴다)
+// ═════════════════════════════════════════════════════════════
+const CAREER_INTL_ORD = ["ag", "p12", "wbc", "olympics"];
+const CAREER_INTL_EVENTS = {
+  ag: {
+    id: "ag", name: "아시안게임", full: "아시안게임 야구", icon: "🥇", cycle: 4, baseYear: 2026, size: 8,
+    cutOvr: 60, cutGrade: "B", field: ["KOR", "JPN", "TPE", "CHN", "PHI", "PLE", "HKG", "THA"],
+    note: "일본은 실업(사회인)야구 대표 — NPB 선수 불참 · 금메달 시 병역 면제",
+    rewards: {
+      champion: { label: "금메달", badge: "아시안게임 금", icon: "🥇", sp: 4, posting: 0, exempt: true, trophy: true },
+      runnerUp: { label: "은메달", badge: "아시안게임 은", icon: "🥈", sp: 2, posting: 0, exempt: false, trophy: true },
+      third:    { label: "동메달", badge: "아시안게임 동", icon: "🥉", sp: 1, posting: 0, exempt: false, trophy: true },
+      fourth:   { label: "4위", badge: "아시안게임 4위", icon: "", sp: 0, posting: 0, exempt: false, trophy: false },
+      out:      { label: "8강 탈락", badge: "아시안게임 8강", icon: "", sp: 0, posting: 0, exempt: false, trophy: false }
+    }
+  },
+  p12: {
+    id: "p12", name: "프리미어12", full: "WBSC 프리미어12", icon: "🏆", cycle: 4, baseYear: 2027, size: 8,
+    cutOvr: 66, cutGrade: "B", field: ["KOR", "JPN", "TPE", "USA", "VEN", "MEX", "DOM", "AUS"],
+    note: "MLB 40인 로스터 제외 — 마이너·FA·자국리그 중심",
+    rewards: {
+      champion: { label: "우승", badge: "프리미어12 우승", icon: "🏆", sp: 4, posting: 0, exempt: false, trophy: true },
+      runnerUp: { label: "준우승", badge: "프리미어12 준우승", icon: "🥈", sp: 2, posting: 0, exempt: false, trophy: true },
+      third:    { label: "3위", badge: "프리미어12 3위", icon: "🥉", sp: 1, posting: 0, exempt: false, trophy: false },
+      fourth:   { label: "4위", badge: "프리미어12 4위", icon: "", sp: 0, posting: 0, exempt: false, trophy: false },
+      out:      { label: "8강 탈락", badge: "프리미어12 8강", icon: "", sp: 0, posting: 0, exempt: false, trophy: false }
+    }
+  },
+  wbc: {
+    id: "wbc", name: "WBC", full: "월드 베이스볼 클래식", icon: "🌍", cycle: 4, baseYear: 2026, size: 8,
+    cutOvr: 70, cutGrade: "B", field: ["KOR", "USA", "JPN", "DOM", "VEN", "PUR", "ITA", "CAN"],
+    note: "최강 풀전력 — MLB 슈퍼스타 총출동 · 우승/준우승/4강 시 MLB 포스팅 가산점",
+    rewards: {
+      champion: { label: "우승", badge: "WBC 우승", icon: "🌍", sp: 6, posting: 10, exempt: false, trophy: true },
+      runnerUp: { label: "준우승", badge: "WBC 준우승", icon: "🥈", sp: 4, posting: 6, exempt: false, trophy: true },
+      third:    { label: "3위 (4강)", badge: "WBC 4강", icon: "🥉", sp: 3, posting: 3, exempt: false, trophy: true },
+      fourth:   { label: "4위 (4강)", badge: "WBC 4강", icon: "", sp: 3, posting: 3, exempt: false, trophy: true },
+      out:      { label: "8강 탈락", badge: "WBC 8강", icon: "", sp: 0, posting: 0, exempt: false, trophy: false }
+    }
+  },
+  olympics: {
+    id: "olympics", name: "올림픽", full: "하계 올림픽 야구", icon: "🏅", cycle: 4, baseYear: 2028, size: 6,
+    cutOvr: 72, cutGrade: "B", field: ["USA", "JPN", "DOM", "VEN", "KOR", "TPE"],
+    note: "2028 LA — 6개국 정예 · MLB 참가 성사 가정 · 동메달 이상 시 병역 면제",
+    rewards: {
+      champion: { label: "금메달", badge: "올림픽 금", icon: "🥇", sp: 6, posting: 0, exempt: true, trophy: true },
+      runnerUp: { label: "은메달", badge: "올림픽 은", icon: "🥈", sp: 4, posting: 0, exempt: true, trophy: true },
+      third:    { label: "동메달", badge: "올림픽 동", icon: "🥉", sp: 3, posting: 0, exempt: true, trophy: true },
+      fourth:   { label: "4위", badge: "올림픽 4위", icon: "", sp: 0, posting: 0, exempt: false, trophy: false },
+      out:      { label: "예선 탈락", badge: "올림픽 예선", icon: "", sp: 0, posting: 0, exempt: false, trophy: false }
+    }
+  }
+};
+function careerIntlEvent(evId) { return (typeof CAREER_INTL_EVENTS !== "undefined" && CAREER_INTL_EVENTS[evId]) ? CAREER_INTL_EVENTS[evId] : null; }
+function careerIntlTeam(code) { return (typeof INTL_TEAMS !== "undefined" && INTL_TEAMS[code]) ? INTL_TEAMS[code] : null; }
+function careerIntlTeamOvr(code, evId) { const t = careerIntlTeam(code); return (t && t.ovr && t.ovr[evId] != null) ? t.ovr[evId] : 0; }
+function careerIntlTierLetter(ovr) { return ovr >= 90 ? "S+" : (ovr >= 86 ? "S" : (ovr >= 80 ? "A" : (ovr >= 75 ? "B" : (ovr >= 70 ? "C" : (ovr >= 65 ? "D" : "E"))))); }
+function careerIntlStars(code, evId) {
+  const t = careerIntlTeam(code); if (!t || !t.stars) return { p: [], b: [] };
+  const s = t.stars[evId] || t.stars.wbc || {};   // 2028 올림픽은 WBC 2026 스타 기준(MLB 참가 가정)
+  return { p: (s.p || []).slice(), b: (s.b || []).slice() };
+}
+function careerIntlYearNum(c) { return 2026 + Math.max(1, Math.floor(Number(c && c.year) || 1)) - 1; }   // 1년차 = 2026년
+function careerIntlOccurs(ev, year) { if (!ev) return false; const off = (((year - ev.baseYear) % ev.cycle) + ev.cycle) % ev.cycle; return off === 0; }
+function careerIntlYearInfo(c, evId) {
+  const ev = careerIntlEvent(evId); if (!ev) return null;
+  const yr = careerIntlYearNum(c);
+  const isHost = careerIntlOccurs(ev, yr);
+  let nextYear = yr;
+  if (!isHost) { let d = 1; while (!careerIntlOccurs(ev, yr + d) && d < 16) d++; nextYear = yr + d; }
+  return { ev: evId, year: yr, isHost: isHost, nextYear: nextYear, toNext: nextYear - yr };
+}
+function careerIntlDoneKey(evId, year) { return String(year) + "|" + String(evId); }
+function careerIntlDone(c, evId, year) { return !!(c && c.intlDone && c.intlDone[careerIntlDoneKey(evId, year)]); }
+// 내 선수 기여도 — 팀 OVR에 더해지는 몫: OVR 60→0 · 72→4 · 80→7 · 90→11 · 99→14 (+ 직전 시즌 S +2 / A +1 · 최대 +15)
+function careerIntlUserBoost(c) {
+  if (!c) return 0;
+  const ovr = careerOvr(c);
+  let b = Math.round((ovr - 60) * 0.35);
+  if (c.lastGrade === "S") b += 2; else if (c.lastGrade === "A") b += 1;
+  b = clamp(b, 0, 15);
+  return b > 0 ? b : 0;
+}
+function careerIntlPowerOvr(c, evId) { const ev = careerIntlEvent(evId); if (!ev) return 0; return careerIntlTeamOvr("KOR", evId) + careerIntlUserBoost(c); }
+function careerIntlWinProb(myOvr, oppOvr) { return 1 / (1 + Math.pow(10, -(myOvr - oppOvr) / 16)); }
+function careerIntlEligible(c, evId) {
+  const ev = careerIntlEvent(evId); if (!c || !ev) return { ok: false, reason: "대회 정보 없음" };
+  const yr = careerIntlYearNum(c);
+  if (c.intlRun && !c.intlRun.done && c.intlRun.year !== yr) c.intlRun = null;   // 해가 바뀐 미완료 토너먼트는 자동 만료
+  const run = c.intlRun;
+  if (run && !run.done && run.ev === evId && run.year === yr) return { ok: true, ongoing: true, year: yr };
+  if (c.league === "hs") return { ok: false, reason: "고교 재학 중에는 국가대표 발탁 제외 — 프로 데뷔 후" };
+  const m = (typeof careerMil === "function") ? careerMil(c) : null;
+  if (m && (m.status === "sangmu" || m.status === "active")) return { ok: false, reason: "복무 중에는 국가대표 합류 불가" };
+  if (!careerIntlOccurs(ev, yr)) return { ok: false, reason: "올해는 " + ev.name + " 개최 해가 아닙니다" };
+  if (careerIntlDone(c, evId, yr)) return { ok: false, reason: "이번 대회는 이미 출전했습니다", done: c.intlDone[careerIntlDoneKey(evId, yr)] };
+  const ovr = careerOvr(c);
+  const gRank = { S: 5, A: 4, B: 3 };
+  const gradeOk = (gRank[c.lastGrade] || 0) >= 3;
+  if (!(ovr >= ev.cutOvr || gradeOk)) {
+    return { ok: false, reason: "발탁 기준 미달 — OVR " + ev.cutOvr + "+ 또는 직전 시즌 B등급 이상 (OVR " + ovr + (c.lastGrade ? " · 직전 " + c.lastGrade + "등급" : " · 직전 시즌 없음") + ")" };
+  }
+  return { ok: true, ongoing: false, year: yr, byGrade: !(ovr >= ev.cutOvr) };
+}
+// 다른 경기(한국 미출전) — 팀 OVR 승률 모델로만 승자 결정
+function careerIntlSimOther(a, b, evId) {
+  const pa = careerIntlWinProb(careerIntlTeamOvr(a, evId), careerIntlTeamOvr(b, evId));
+  return Math.random() < pa ? a : b;
+}
+// 토너먼트 대진 생성 — 8개국: 8강 4경기(0v1·2v3·4v5·6v7) · 6개국(올림픽): 3위v6위 · 4위v5위(한국) → 4강 1위·2위 직행
+function careerIntlBuildRun(c, evId) {
+  const ev = careerIntlEvent(evId); if (!ev) return null;
+  const year = careerIntlYearNum(c);
+  let slots;
+  if (ev.size === 8) {
+    const others = ev.field.filter(function (x) { return x !== "KOR"; });
+    for (let i = others.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); const t = others[i]; others[i] = others[j]; others[j] = t; }
+    slots = ["KOR"].concat(others);
+  } else slots = ev.field.slice();
+  const run = { ev: evId, year: year, slots: slots, round: 0, opp: null, oppOvr: 0, bronze: false, done: false, place: null, opps: [], bronzeOpp: null, log: [], rec: null, ts: Date.now() };
+  if (ev.size === 8) {
+    const w23 = careerIntlSimOther(slots[2], slots[3], evId);
+    const w45 = careerIntlSimOther(slots[4], slots[5], evId);
+    const w67 = careerIntlSimOther(slots[6], slots[7], evId);
+    const wOtherSF = careerIntlSimOther(w45, w67, evId);   // 반대쪽 4강 승자 → 결승 상대
+    run.opps = [slots[1], w23, wOtherSF];
+    run.bronzeOpp = (wOtherSF === w45) ? w67 : w45;         // 반대쪽 4강 패자 → 3위 결정전 상대
+  } else {
+    const wA = careerIntlSimOther(slots[2], slots[5], evId);   // 3위 vs 6위
+    const wOtherSF = careerIntlSimOther(slots[1], wA, evId);   // 2위 vs A승자
+    run.opps = [slots[3], slots[0], wOtherSF];                 // 4위(8강 상대) → 1위(4강 상대) → 반대쪽 4강 승자(결승)
+    run.bronzeOpp = (wOtherSF === slots[1]) ? wA : slots[1];
+  }
+  run.opp = run.opps[0]; run.oppOvr = careerIntlTeamOvr(run.opp, evId);
+  return run;
+}
+function careerIntlRoundLabel(run, ev) {
+  ev = ev || careerIntlEvent(run && run.ev);
+  if (!run || !ev) return "예선";
+  if (run.size === 6 || ev.size === 6) return run.round === 0 ? "예선 (3위 vs 6위 · 4위 vs 5위)" : (run.round === 1 ? "준결승 (4강)" : (run.bronze ? "동메달 결정전" : "결승"));
+  return run.round === 0 ? "8강 (예선 빅매치)" : (run.round === 1 ? "준결승 (4강)" : (run.bronze ? "3위 결정전" : "결승"));
+}
+// 내 선수 1경기 활약 — 포지션·OVR·팀 득점에 맞춘 현실 라인
+function careerIntlUserGame(c, ovr, win, myR, oppR) {
+  const nm = String((c && c.name) || "내 선수");
+  if (c && c.pos === "P") {
+    const inn = 5 + (ovr >= 80 ? 1 : 0) + (ovr >= 88 ? 1 : 0);
+    const k9 = clamp((ovr - 42) / 5.2, 2.5, 11.5);
+    const k = Math.max(1, Math.round(inn * k9 / 9));
+    let runs = win ? (Math.random() < 0.45 ? 0 : 1) : (1 + Math.floor(Math.random() * 3));
+    runs = Math.min(runs, oppR);
+    let hits = Math.max(runs, Math.round(inn * (win ? 0.8 : 1.15)));
+    hits = Math.max(0, Math.min(hits, oppR + 2));
+    const text = "내 선수: " + inn + "이닝 " + runs + "실점 " + hits + "피안타 " + k + "탈삼진 — " + (win ? "승리 투수" : "패전 투수");
+    return { kind: "P", text: text, inn: inn, runs: runs, hits: hits, k: k, win: win };
+  }
+  const ab = 4;
+  let h = 0, hr = 0;
+  if (myR > 0) {
+    const pHit = clamp(0.24 + (ovr - 70) * 0.006, 0.15, 0.52);
+    const pHr = ovr >= 85 ? 0.15 : (ovr >= 75 ? 0.08 : 0.04);
+    for (let i = 0; i < ab; i++) { if (Math.random() < pHit) { h++; if (Math.random() < pHr) hr++; } }
+    if (win && h === 0 && Math.random() < 0.7) h = 1;
+    if (hr > h) hr = h;
+  }
+  const rbi = hr > 0 ? Math.min(myR, hr * 2 + (Math.random() < 0.3 ? 1 : 0)) : (h > 0 ? Math.min(myR, Math.min(h, 2)) : 0);
+  let text = "내 선수: " + ab + "타수 " + h + "안타";
+  if (hr > 0) text += " · " + hr + "홈런 " + rbi + "타점";
+  else if (rbi > 0) text += " · " + rbi + "타점";
+  else if (h === 0) text += " (침묵)";
+  return { kind: "B", text: text, ab: ab, h: h, hr: hr, rbi: rbi, win: win };
+}
+// 1경기 시뮬 — 승률 p로 승패 결정 → 이닝별 스코어 분배 → 이닝별 문자 중계 + 내 선수 활약
+function careerIntlSimMatch(c, evId, oppCode, force) {
+  const oppT = careerIntlTeam(oppCode) || { name: oppCode, short: oppCode, flag: "🏳️" };
+  const koT = careerIntlTeam("KOR") || { name: "대한민국", short: "한국", flag: "🇰🇷" };
+  const myOvr = careerIntlPowerOvr(c, evId), oppOvr = careerIntlTeamOvr(oppCode, evId);
+  const p = careerIntlWinProb(myOvr, oppOvr);
+  const win = force === true ? true : (force === false ? false : Math.random() < p);
+  const low = Math.floor(Math.random() * 4);
+  let myR, oppR;
+  if (win) { oppR = low; myR = oppR + 1 + (Math.random() < 0.32 ? 1 : 0); }
+  else { myR = low; oppR = myR + 1 + (Math.random() < 0.32 ? 1 : 0); }
+  const dist = function (total) {
+    const inn = [0, 0, 0, 0, 0, 0, 0, 0, 0];
+    let left = total, guard = 0;
+    while (left > 0 && guard++ < 300) { const i = Math.floor(Math.random() * 9); if (inn[i] >= 3) continue; inn[i]++; left--; }
+    return inn;
+  };
+  const kInn = dist(myR), oInn = dist(oppR);
+  const nm = String((c && c.name) || "내 선수");
+  const ug = careerIntlUserGame(c, careerOvr(c), win, myR, oppR);
+  const koB = careerIntlStars("KOR", evId).b, opB = careerIntlStars(oppCode, evId).b;
+  const pick = function (arr, fb) { return (arr && arr.length) ? arr[Math.floor(Math.random() * arr.length)] : fb; };
+  const hitPhrase = function (n, hitter) {
+    const r = Math.random();
+    if (n === 1) return r < 0.28 ? (hitter + " 솔로 홈런!") : (r < 0.62 ? (hitter + " 적시타") : (r < 0.82 ? (hitter + " 2루타") : (hitter + " 희생플라이")));
+    if (n === 2) return r < 0.22 ? (hitter + " 2점 홈런!") : (r < 0.6 ? (hitter + " 2타점 적시타") : (hitter + " 싹쓸이 2루타"));
+    return r < 0.2 ? (hitter + " " + n + "점 홈런!") : (hitter + " " + n + "타점 적시타");
+  };
+  const lines = [];
+  let kc = 0, oc = 0, userHrDone = false;
+  for (let i = 0; i < 9; i++) {
+    if (kInn[i] > 0) {
+      kc += kInn[i];
+      let ph;
+      if (ug.kind === "B" && ug.hr > 0 && !userHrDone && kInn[i] <= Math.max(1, ug.hr)) { ph = nm + " " + kInn[i] + "점 홈런! (내 선수)"; userHrDone = true; }
+      else ph = hitPhrase(kInn[i], pick(koB, "중심 타선"));
+      lines.push("▲" + (i + 1) + "회초 — " + koT.flag + " 한국 " + kInn[i] + "점 · " + kc + "-" + oc + " · " + ph);
+    }
+    if (oInn[i] > 0) {
+      oc += oInn[i];
+      lines.push("▼" + (i + 1) + "회말 — " + oppT.flag + " " + oppT.short + " " + oInn[i] + "점 · " + kc + "-" + oc + " · " + hitPhrase(oInn[i], pick(opB, oppT.short + " 타선")));
+    }
+  }
+  if (lines.length < 2) lines.unshift("▲1회초 — 양 팀 선발진이 6회까지 팽팽한 투수전 · 0-0");
+  lines.push("★ " + ug.text);
+  lines.push("🏁 최종 — " + koT.flag + " 대한민국 " + myR + " : " + oppR + " " + oppT.flag + " " + oppT.name + " — " + (win ? "승리!" : "패배"));
+  return { ev: evId, opp: oppCode, oppName: oppT.name, oppShort: oppT.short, oppFlag: oppT.flag, oppOvr: oppOvr, myOvr: myOvr, p: p, win: win,
+    myR: myR, oppR: oppR, score: myR + "-" + oppR, inn: { k: kInn, o: oInn }, lines: lines, user: ug, userLine: ug.text };
+}
+// 대회 마무리 — 보상(SP·병역 면제·포스팅 가산점) + c.intlMedals 기록 + c.intlDone 잠금 + 커뮤니티 글
+function careerIntlFinish(c, run, place) {
+  const ev = careerIntlEvent(run && run.ev); if (!c || !ev) return null;
+  const rw = ev.rewards[place] || { label: place, badge: ev.name, icon: "", sp: 0, posting: 0, exempt: false, trophy: false };
+  run.done = true; run.place = place;
+  if (rw.sp > 0) careerSpEarn(c, rw.sp, "intl:" + run.ev + ":" + place);
+  let exemptNow = false;
+  const m = (typeof careerMil === "function") ? careerMil(c) : null;
+  if (rw.exempt && m && m.status === "none") {
+    m.status = "exempt"; m.defer = false; m.warn = false; m.forced = false;
+    if (typeof careerMilLog === "function") careerMilLog(c, ev.name + " " + rw.label + " — 병역 면제 획득! (만 " + ((typeof careerAge === "function") ? careerAge(c) : 0) + "세)");
+    if (Array.isArray(c.badges)) {
+      const bd = ev.name + " " + rw.label;
+      if (c.badges.indexOf(bd) < 0) c.badges.push(bd);
+      if (c.badges.indexOf("병역 면제") < 0) c.badges.push("병역 면제");
+    }
+    exemptNow = true;
+  }
+  const rec = { ev: run.ev, year: run.year, place: place, label: rw.label, icon: rw.icon || "", badge: rw.badge || (ev.name + " " + rw.label), trophy: !!rw.trophy,
+    sp: rw.sp || 0, posting: rw.posting || 0, exempt: !!rw.exempt, exemptNow: exemptNow, myOvr: careerIntlPowerOvr(c, run.ev), opp: run.opp || "" };
+  if (!Array.isArray(c.intlMedals)) c.intlMedals = [];
+  c.intlMedals.push(rec);
+  if (c.intlMedals.length > 40) c.intlMedals = c.intlMedals.slice(-40);
+  if (!c.intlDone || typeof c.intlDone !== "object") c.intlDone = {};
+  c.intlDone[careerIntlDoneKey(run.ev, run.year)] = place;
+  run.rec = rec;
+  if (typeof careerCommIntlPosts === "function") careerCommIntlPosts(c, rec, run);
+  return rec;
+}
+// 1라운드 진행 — 승리 시 다음 라운드, 4강 패배 시 3위·동메달 결정전, 결승 패배 시 준우승
+function careerIntlPlayRound(c, force) {
+  c = c || career; if (!c || !c.intlRun) return { ok: false, reason: "진행 중인 국가대표 토너먼트가 없습니다" };
+  const run = c.intlRun, ev = careerIntlEvent(run.ev); if (!ev) return { ok: false, reason: "대회 정보 없음" };
+  if (run.done) return { ok: false, reason: "이미 끝난 대회입니다" };
+  const sim = careerIntlSimMatch(c, run.ev, run.opp, force);
+  const rec = { round: run.round, label: careerIntlRoundLabel(run, ev), bronze: !!run.bronze, opp: run.opp, oppName: sim.oppName, oppFlag: sim.oppFlag, oppShort: sim.oppShort,
+    oppOvr: sim.oppOvr, myOvr: sim.myOvr, p: sim.p, win: sim.win, score: sim.score, myR: sim.myR, oppR: sim.oppR, inn: sim.inn, lines: sim.lines, user: sim.user, userLine: sim.userLine };
+  if (!Array.isArray(run.log)) run.log = [];
+  run.log.push(rec);
+  if (sim.win) {
+    if (run.round >= 2) careerIntlFinish(c, run, run.bronze ? "third" : "champion");
+    else { run.round++; run.opp = run.opps[run.round]; run.oppOvr = careerIntlTeamOvr(run.opp, run.ev); }
+  } else {
+    if (run.round === 0) careerIntlFinish(c, run, "out");
+    else if (run.round === 1) { run.round = 2; run.bronze = true; run.opp = run.bronzeOpp; run.oppOvr = careerIntlTeamOvr(run.opp, run.ev); }
+    else careerIntlFinish(c, run, run.bronze ? "fourth" : "runnerUp");
+  }
+  if (typeof saveCareer === "function") saveCareer();
+  return { ok: true, rec: rec, run: run, done: !!run.done, place: run.place || null, sim: sim };
+}
+// MLB 포스팅 가산점 — WBC 우승 +10 / 준우승 +6 / 4강 +3 (여러 번 우승해도 합계 최대 +10)
+function careerIntlPostingBonus(c) {
+  const list = (c && Array.isArray(c.intlMedals)) ? c.intlMedals : [];
+  let n = 0;
+  for (let i = 0; i < list.length; i++) n += Math.max(0, Math.floor(Number(list[i] && list[i].posting) || 0));
+  return Math.min(10, n);
+}
+// 국제대회 커뮤니티 속보·팬 반응 — 병역 면제·우승/준우승/4강·한일전 승리·탈락 (직접 욕설 0)
+function careerCommIntlPosts(c, rec, run) {
+  if (!c || !rec || typeof careerCommAdd !== "function") return [];
+  if (!Array.isArray(c.community)) c.community = [];
+  const nm = String(c.name || "내 선수");
+  const ev = careerIntlEvent(rec.ev) || { name: rec.ev };
+  const made = [];
+  const push = function (key, spec) {
+    if (typeof careerCommFlag === "function" && !careerCommFlag(c, "intl:" + key)) return;
+    const p = careerCommAdd(c, spec); if (p) made.push(p);
+  };
+  const yk = rec.ev + ":" + rec.year;
+  const log = (run && Array.isArray(run.log)) ? run.log : [];
+  const beatJpn = log.some(function (x) { return x && x.win && x.opp === "JPN"; });
+  if (rec.exemptNow) {
+    push("exempt:" + yk, { src: "뉴스", tag: "속보", likes: 252,
+      title: "🎖️ [속보] " + nm + ", " + ev.name + " " + rec.label + "… 병역 면제 확정!",
+      body: nm + "이(가) " + ev.name + "에서 " + rec.label + "을(를) 따내며 병역 면제를 확정했다. 이제 병역 걱정 없는 커리어다. \"야구에만 집중하겠다\" 소감.",
+      comments: ["면제 축하해!!", "국가대표 영웅이다", "이제 야구만 하자", "트로피 진열장에 메달 추가"] });
+  }
+  const trophyPlace = rec.trophy;
+  if (trophyPlace && rec.place === "champion") {
+    push("champ:" + yk, { src: "뉴스", tag: "속보", likes: 236,
+      title: ev.icon + " [속보] " + nm + ", " + ev.name + " " + rec.label + " 이끌었다!!",
+      body: nm + "의 활약 속에 대한민국이 " + ev.name + " 정상에 올랐다. 대회 내내 중심을 잡은 " + nm + "에게 대회 MVP급 찬사가 쏟아지고 있다.",
+      comments: ["이건 영구 명예다", "국가대표 에이스 인정", "트로피 진열장 터지겠다", "다음 대회도 가자"] });
+    push("champfan:" + yk, { src: "야갤", tag: "개념글", likes: 191,
+      title: ev.icon + " " + nm + " " + ev.name + " " + rec.label + " ㄷㄷ — 역대급 국가대표 활약",
+      body: "대회 내내 " + nm + "이(가) 경기를 지배했다. 팬들은 \"국가대표에 이런 선수가 또 나올까\"라는 반응이다.",
+      comments: ["숫자가 말해준다", "대표팀 캡틴감", "트로피 진열장에 하나 추가", "오늘은 다 잊고 축하하자"] });
+  } else if (trophyPlace && rec.place === "runnerUp") {
+    push("runner:" + yk, { src: "뉴스", tag: "속보", likes: 168,
+      title: "🥈 " + nm + ", " + ev.name + " 준우승… 결승서 마지막 한 점이 아쉬웠다",
+      body: "대한민국이 " + ev.name + " 결승에서 아쉽게 패하며 준우승에 만족해야 했다. " + nm + "의 활약은 끝까지 빛났다.",
+      comments: ["준우승도 대단하다", "다음엔 꼭 우승 가자", "수고했다 진짜", "트로피 진열장에 준우승도 추가"] });
+  } else if (trophyPlace && (rec.place === "third" || rec.place === "fourth")) {
+    const isWbc = rec.ev === "wbc";
+    push("four:" + yk, { src: "엠팍", tag: "속보", likes: 142,
+      title: (isWbc ? "🌍 " + nm + ", WBC 4강 이끌었다!" : rec.icon + " " + nm + ", " + ev.name + " " + rec.label + "!") + (isWbc ? " — 대회 최고 성적 도전 마감" : ""),
+      body: (isWbc ? "대한민국이 월드 베이스볼 클래식 4강 무대까지 올랐다. " : "대한민국이 " + ev.name + "에서 " + rec.label + "을(를) 획득했다. ") + nm + "의 활약이 결정적이었다.",
+      comments: ["4강도 대단하다", "역대급 선전", "다음 대회는 결승 가자", "트로피 진열장에 추가"] });
+  } else if (rec.place === "out") {
+    push("out:" + yk, { src: "엠팍", tag: "속보", likes: 92,
+      title: "😢 " + nm + ", " + ev.name + " " + rec.label + "… 다음 대회를 노린다",
+      body: "대한민국이 " + ev.name + "에서 첫 상대에게 막히며 탈락했다. " + nm + "는 다음 대회에서 설욕을 다짐했다.",
+      comments: ["아쉽다 다음엔 되자", "몸 조심하고 와라", "다음 대회 기다린다", "수고했다"] });
+  }
+  if (beatJpn) {
+    push("jpn:" + yk, { src: "야갤", tag: "개념글", likes: 174,
+      title: "⚔️ 한일전 승리! " + nm + " 활약에 일본 격침 — " + ev.name,
+      body: "대한민국이 " + ev.name + "에서 일본을 꺾었다. " + nm + "의 결정적인 활약에 팬들이 열광하고 있다.",
+      comments: ["한일전은 무조건 이긴다", "일본전만큼은 못 참지", "오늘은 다 잊고 축하하자", "일본만 만나면 달라진다"] });
+  }
+  return made;
+}
+// 허브 카드·프로브용 요약 모델 — 올해 대회(발탁 가능/완료/사유) + 진행 중 토너먼트 + 다음 대회
+function careerIntlCardModel(c) {
+  if (!c || typeof CAREER_INTL_EVENTS === "undefined") return null;
+  const year = careerIntlYearNum(c);
+  const items = [];
+  let next = null;
+  CAREER_INTL_ORD.forEach(function (id) {
+    const ev = careerIntlEvent(id), yinfo = careerIntlYearInfo(c, id), el = careerIntlEligible(c, id);
+    const doneRec = (c.intlDone && c.intlDone[careerIntlDoneKey(id, year)]) || null;
+    const row = { ev: id, name: ev.name, icon: ev.icon, year: yinfo.year, isHost: yinfo.isHost, nextYear: yinfo.nextYear, toNext: yinfo.toNext,
+      eligible: !!el.ok, ongoing: !!el.ongoing, reason: el.reason || "", done: doneRec, cutOvr: ev.cutOvr, korOvr: careerIntlTeamOvr("KOR", id), field: ev.field.slice(), size: ev.size };
+    items.push(row);
+    const ny = yinfo.isHost ? yinfo.year : yinfo.nextYear;
+    if (!next || ny < next.year || (ny === next.year && row.isHost)) next = { ev: id, name: ev.name, icon: ev.icon, year: ny, toNext: ny - year };
+  });
+  const run = (c.intlRun && !c.intlRun.done && c.intlRun.year === year) ? c.intlRun : null;
+  return { year: year, items: items, thisYear: items.filter(function (x) { return x.isHost; }), run: run, next: next, boost: careerIntlUserBoost(c), ovr: careerOvr(c) };
+}
 // ── 스킬 패시브 발동 여부 — 커리어 경기(S.careerOn && S.career.skillNodes)에서만 true ('바로 한 판' 0-diff) ──
 function careerSkillOn(id) { return !!(typeof S !== "undefined" && S.careerOn && S.career && S.career.skillNodes && S.career.skillNodes[id] === true); }
 // ═════════════════════════════════════════════════════════════
@@ -766,6 +1126,7 @@ function newCareer(name, pos, club, pRole, arch) {
     preciseTrain: 0, preciseUnlocked: false,   // 51차: 정밀(레이저) 송구 훈련 0→3 · 해금 — MLB에서만 훈련 가능(고교·KBO 잠김)
     popularity: 50, chemistry: 50, rings: [], postHistory: [], postStats: zeroCareerStats(), postseason: null, interviews: {},
     awards: [],   // 90차(v0.87): 통산 시즌 어워드 [{ id, name, icon, league, year, club, bonusSp, statText }]
+    intlMedals: [], intlDone: {}, intlRun: null,   // 91차(v0.88): 국제대회 통산 메달/기록 · 같은 해 같은 대회 중복 출전 방지 · 진행 중 토너먼트
     community: [], commFlags: [], standings: null, streak: { type: null, n: 0 }, lastGame: null,
     kboLeague: null, messages: [],   // 30차: KBO 연승·연패 분위기 기록(kboLeague.streaks) · 카톡/메시지 이벤트(messages)
     xp: {},   // 20차: 스텟별 실시간 XP 게이지(0~100) — 100 도달 시 스텟 +1
@@ -904,6 +1265,22 @@ function careerSanitize(c) {
       bonusSp: Math.max(0, Math.floor(Number(a.bonusSp != null ? a.bonusSp : def.bonusSp) || 0)),
       statText: String(a.statText || "").slice(0, 90) };
   });
+  // ── 91차(v0.88): 국제대회 마이그레이션 — 옛 세이브는 intlMedals [] · intlDone {} · intlRun null 로 초기화(다른 필드 무손실) ──
+  if (!Array.isArray(c.intlMedals)) c.intlMedals = [];
+  c.intlMedals = c.intlMedals.filter(function (m) { return m && typeof m === "object" && m.ev && CAREER_INTL_EVENTS[m.ev] && m.place && CAREER_INTL_EVENTS[m.ev].rewards[m.place]; }).slice(-40).map(function (m) {
+    const ev = CAREER_INTL_EVENTS[m.ev], rw = ev.rewards[m.place];
+    return { ev: m.ev, year: Math.max(1, Math.floor(Number(m.year) || 1)), place: m.place, label: rw.label || String(m.label || ""), icon: rw.icon || "", badge: rw.badge || ev.name, trophy: !!rw.trophy,
+      sp: Math.max(0, Math.floor(Number(m.sp != null ? m.sp : rw.sp) || 0)), posting: Math.max(0, Math.floor(Number(m.posting != null ? m.posting : rw.posting) || 0)),
+      exempt: !!rw.exempt, exemptNow: !!m.exemptNow, myOvr: Math.max(0, Math.min(99, Math.floor(Number(m.myOvr) || 0))), opp: String(m.opp || "") };
+  });
+  if (!c.intlDone || typeof c.intlDone !== "object" || Array.isArray(c.intlDone)) c.intlDone = {};
+  const _idOut = {};
+  for (const _ik in c.intlDone) {
+    const _v = String(c.intlDone[_ik] || ""), _pp = _ik.split("|");
+    if (_pp.length === 2 && CAREER_INTL_EVENTS[_pp[1]] && CAREER_INTL_EVENTS[_pp[1]].rewards[_v]) _idOut[_ik] = _v;
+  }
+  c.intlDone = _idOut;
+  if (!c.intlRun || typeof c.intlRun !== "object" || !CAREER_INTL_EVENTS[c.intlRun.ev] || !Array.isArray(c.intlRun.opps) || !Array.isArray(c.intlRun.slots) || !c.intlRun.opp || !Array.isArray(c.intlRun.log)) c.intlRun = null;
   if (!Array.isArray(c.postHistory)) c.postHistory = [];
   c.postHistory = c.postHistory.filter(function (r) { return r && typeof r === "object"; }).slice(-20);
   c.postStats = fill(zeroCareerStats(), c.postStats || {});
@@ -1653,7 +2030,7 @@ function careerReqs(league, pos, s, ovr, extra) {
     const head = [];
     head.push({ label: "KBO 연차", cur: kboNo + "년차", target: "≥ " + CAREER_MLB_SEASONS + "시즌", ok: kboNo >= CAREER_MLB_SEASONS, pct: clamp(kboNo / CAREER_MLB_SEASONS, 0, 1) });
     // 18차: 한국시리즈 우승 반지 가산점 (OVR +1 per ring · 최대 +2)
-    const _rb = careerRingBonus(cRef);
+    const _rb = careerRingBonus(cRef) + ((typeof careerIntlPostingBonus === "function") ? careerIntlPostingBonus(cRef) : 0);
     const orowK = (orow && _rb > 0) ? careerOvrReqRow("kbo", ovr, _rb) : orow;
     if (orowK) head.push(orowK);
     head.push({ label: "시즌 등급", cur: gr, target: "S / A", ok: CAREER_MLB_GRADES.indexOf(gr) >= 0, pct: CAREER_MLB_GRADES.indexOf(gr) >= 0 ? 1 : (gr === "B" ? 0.6 : (gr === "C" ? 0.4 : 0.2)) });
@@ -1839,7 +2216,9 @@ function careerCompleteSeasonBlock(c, out) {
     const okStat = statReqs.every((r) => r.ok);
     const ringBonus = careerRingBonus(c);
     out.ringBonus = ringBonus;
-    const okOvr = (out.ovrAfter + ringBonus) >= out.ovrReq;
+    const intlBonus = careerIntlPostingBonus(c);   // 91차(v0.88): WBC 우승 +10 / 준우승 +6 / 4강 +3 (합계 최대 +10)
+    out.intlBonus = intlBonus;
+    const okOvr = (out.ovrAfter + ringBonus + intlBonus) >= out.ovrReq;
     const kboNo = careerKboSeasons(c) + 1;                     // 이번 시즌 포함 KBO 연차
     const okYears = kboNo >= CAREER_MLB_SEASONS;
     const okGrade = CAREER_MLB_GRADES.indexOf(out.grade) >= 0;
@@ -1847,7 +2226,7 @@ function careerCompleteSeasonBlock(c, out) {
     out.reqs = careerReqs("kbo", c.pos, out.snapshot, out.ovrAfter, { kboNo: kboNo, grade: out.grade, career: c });
     const reasons = [];
     if (!okYears) reasons.push("KBO " + CAREER_MLB_SEASONS + "시즌 이상 필요 (" + kboNo + "년차)");
-    if (!okOvr) reasons.push("OVR " + out.ovrReq + "+ 미달 (OVR " + out.ovrAfter + (ringBonus > 0 ? " + 🏆반지 " + ringBonus : "") + ")");
+    if (!okOvr) reasons.push("OVR " + out.ovrReq + "+ 미달 (OVR " + out.ovrAfter + (ringBonus > 0 ? " + 🏆반지 " + ringBonus : "") + (intlBonus > 0 ? " + 🌍국제 " + intlBonus : "") + ")");
     if (!okGrade) reasons.push("시즌 등급 S/A 미달 (" + out.grade + "등급)");
     if (!okStat) reasons.push("시즌 세부 지표 미달");
     out.mlbReasons = reasons;
@@ -2204,6 +2583,7 @@ function showCareerResult() {
   } else if (se && !o.settleOnly) {
     if (o.regularRank != null && o.from === "kbo") tip = "정규시즌 " + o.regularRank + "위 (" + (o.regularRecord || "") + ") · " + tip;
     if (o.ringBonus > 0) tip += " · 🏆 우승 반지 가산점 OVR +" + o.ringBonus;
+    if (o.intlBonus > 0) tip += " · 🌍 국제대회 포스팅 가산점 OVR +" + o.intlBonus;
   }
   if (se && o.postseasonSummary) {
     const psx = o.postseasonSummary;

@@ -507,25 +507,15 @@ function careerMilSettleHtml(c, ctx, force) {
   const ovr = careerOvr(c), age = careerAge(c);
   const agInfo = careerMilAGYearInfo(c);
   const sangmuOk = ovr >= CAREER_MIL.SANGMU_OVR;
-  let agBtn = "";
-  if (agInfo.isHost) {
-    const tried = m.agLastYear === agInfo.year;
-    const proOk = careerProYear(c) >= CAREER_MIL.AG_YEAR;
-    const ovrOk = ovr >= CAREER_MIL.AG_OVR;
-    const agOk = !tried && proOk && ovrOk;
-    let agSub;
-    if (tried) agSub = "이번 아시안게임 이미 출전 — 다음 대회까지 " + CAREER_MIL.AG_CYCLE + "년";
-    else if (!proOk || !ovrOk) agSub = "발탁 조건 미달: " + careerProYear(c) + "/" + CAREER_MIL.AG_YEAR + "년차 · 종합치 " + ovr + "/" + CAREER_MIL.AG_OVR;
-    else agSub = "개최 해(" + agInfo.year + "년) · 우승 확률 ≈ " + Math.round(careerMilAGChance(c) * 100) + "% · 우승 시 면제";
-    agBtn = `<button class="hbm-btn ag${agOk ? "" : " off"}" data-mil-settle="ag" type="button"${agOk ? "" : " disabled"}><b>🏅 아시안게임 도전</b><small>${commEsc(agSub)}</small><em>${agInfo.year}년</em></button>`;
-  }
+  // 91차(v0.88): 아시안게임·올림픽 병역 면제는 허브 홈 🇰🇷 국가대표 토너먼트로 통합 — 결산의 확률형 AG 버튼 제거
+  const agNote = agInfo.isHost ? `<div class="hbm-intl-note">🏅 아시안게임은 허브 홈 <b>🇰🇷 국가대표 발탁</b>에서 도전 — 금메달 시 병역 면제 (91차 통합)</div>` : "";
   return `<div class="hub-mil-settle" id="${idAttr}" data-ctx="${commEsc(ctx || "hub")}">` +
     `<div class="hbm-head">🎖️ 병역 이행 — 아직 미필 (만 ${age}세 · 유예 ${careerMilRemain(c)}년)</div>` +
     `<div class="hbm-btns">` +
       `<button class="hbm-btn" data-mil-settle="sangmu" type="button"${sangmuOk ? "" : " disabled"}><b>🪖 상무 입대</b><small>${sangmuOk ? "2년 · 야구 지속 · 전 스텟 +1 → 군필" : "종합치 " + CAREER_MIL.SANGMU_OVR + " 이상 필요 (현재 " + ovr + ")"}</small><em>야구 지속</em></button>` +
       `<button class="hbm-btn active" data-mil-settle="active" type="button"><b>⚔️ 현역 입대</b><small>1.5년 · 1시즌 공백 · 전 스텟 −1 → 군필</small><em>공백 1시즌</em></button>` +
-      agBtn +
     `</div>` +
+    agNote +
     `<div class="hbm-note">선택은 자유 — 다음 시즌 결산에서도 다시 고를 수 있어요. 만 ${CAREER_MIL.MAX_AGE}세를 넘기면 미필은 강제 입대됩니다.</div>` +
   `</div>`;
 }
@@ -569,6 +559,7 @@ function careerTrophyCaseHtml(c) {
   if (typeof CAREER_AWARDS === "undefined") return "";
   const aw = (c && Array.isArray(c.awards)) ? c.awards : [];
   const rings = (c && Array.isArray(c.rings)) ? c.rings : [];
+  const im = (c && Array.isArray(c.intlMedals)) ? c.intlMedals.filter(function (x) { return x && x.trophy; }) : [];   // 91차(v0.88): 국제대회 메달·4강
   const order = Object.keys(CAREER_AWARDS).sort(function (x, y) { return CAREER_AWARDS[x].order - CAREER_AWARDS[y].order; });
   const groups = {};
   for (let i = 0; i < aw.length; i++) {
@@ -585,16 +576,27 @@ function careerTrophyCaseHtml(c) {
     }).join(" · ");
     return `<span class="tcp-badge${d.mvp ? " mvp" : (d.title ? " title" : "")}" data-award="${commEsc(id)}" title="${commEsc(d.name + " ×" + g.n + (yr ? " · " + yr : ""))}"><b>${d.icon}</b><span>${commEsc(d.short)}</span><em>×${g.n}</em></span>`;
   }).join("");
+  const intlGroups = {}, intlOrder = [];
+  for (let ii = 0; ii < im.length; ii++) {
+    const x = im[ii], key = String(x.badge || ((x.ev || "") + "|" + (x.place || "")));
+    if (!intlGroups[key]) { intlGroups[key] = { key: key, icon: x.icon || "🌍", badge: x.badge || "국제대회", ev: x.ev || "", n: 0, years: [] }; intlOrder.push(key); }
+    intlGroups[key].n++; if (intlGroups[key].years.indexOf(x.year) < 0) intlGroups[key].years.push(x.year);
+  }
+  const intlBadges = intlOrder.map(function (k) {
+    const g = intlGroups[k];
+    const yr = g.years.slice().sort(function (a, b) { return a - b; }).join(" · ");
+    return `<span class="tcp-badge intl" data-intl="${commEsc(g.ev)}" title="${commEsc(g.badge + " ×" + g.n + (yr ? " · " + yr + "년" : ""))}"><b>${g.icon}</b><span>${commEsc(g.badge)}</span><em>×${g.n}</em></span>`;
+  }).join("");
   const ringBadge = rings.length ? `<span class="tcp-badge ring" title="한국시리즈 우승 반지 ×${rings.length}"><b>💍</b><span>우승 반지</span><em>×${rings.length}</em></span>` : "";
   const last = aw.length ? aw[aw.length - 1] : null;
   const lastD = last ? CAREER_AWARDS[last.id] : null;
   const lastYr = last ? (last.league === "hs" ? "고교 " + Math.min(CAREER_HS_YEARS, last.year) + "학년" : ((last.league === "mlb" ? "MLB " : "") + last.year + "년차")) : "";
   const lastTxt = last ? `<div class="tcp-last"><span>최근 수상</span><b>${lastD ? lastD.icon : "🏆"} ${commEsc(lastYr)} ${commEsc(last.name)}</b>${last.statText ? `<small>${commEsc(last.statText)}</small>` : ""}<em>+${Number(last.bonusSp) || 0} SP</em></div>` : "";
-  const body = (total || rings.length)
-    ? `<div class="tcp-badges">${badges}${ringBadge}</div>${lastTxt}`
-    : `<div class="tcp-empty">아직 트로피가 없어요 — 시즌을 잘 마무리하면 MVP·타이틀 같은 <b>시즌 어워드</b>와 <b>+SP 보너스</b>가 이 진열장에 쌓입니다.</div>`;
+  const body = (total || rings.length || im.length)
+    ? `<div class="tcp-badges">${badges}${intlBadges}${ringBadge}</div>${lastTxt}`
+    : `<div class="tcp-empty">아직 트로피가 없어요 — 시즌을 잘 마무리하면 MVP·타이틀 같은 <b>시즌 어워드</b>와 <b>+SP 보너스</b>, 국제대회 <b>메달</b>이 이 진열장에 쌓입니다.</div>`;
   return `<div class="hub-card wide hb-trophy" id="hub-trophy-case">` +
-    `<div class="hub-card-title"><span>🏆 트로피 진열장</span><small>통산 ${total}관왕${rings.length ? " · 우승 반지 " + rings.length + "개" : ""}</small></div>` +
+    `<div class="hub-card-title"><span>🏆 트로피 진열장</span><small>통산 ${total}관왕${rings.length ? " · 우승 반지 " + rings.length + "개" : ""}${im.length ? " · 국제대회 메달 " + im.length + "개" : ""}</small></div>` +
     body + `</div>`;
 }
 
@@ -614,6 +616,7 @@ function careerHubHomeHtml(c) {
       (careerMilSettleApplies(c) || (p.seasonEnd && c.league !== "hs" && careerAge(c) >= 19) ? careerMilSettleHtml(c, "hub") : "") +
       `</div>`;
   }
+  out += careerIntlCardHtml(c);   // 91차(v0.88): 🇰🇷 국제대회 — 국가대표 발탁 배너 / 다음 대회 D-N년
   if (!c.pending) out += careerNextCardHtml(c);   // 30차: 다음 경기 매치업 2줄 심플 카드
   const keys = careerStatKeys(c.pos);
   const bars = keys.map((k) => { const v = c.stats[k]; const pct = Math.round(clamp((v - CAREER_STAT_MIN) / (CAREER_STAT_MAX - CAREER_STAT_MIN), 0, 1) * 100);
@@ -907,6 +910,180 @@ function careerHubCommHtml(c) {
     `<div class="hub-card hb-hot hb-comm-note"><div class="hub-card-title"><span>📌 게시판 안내</span><small>야갤 · 엠팍 · 에펨코 · 뉴스</small></div>` +
     `<div class="cs-note">커뮤니티 글은 실제 경기 기록(홈런·호수비·실책·고타율·슬럼프)과 팀 순위/연승·병역·계약 떡밥에 맞춰 새로 올라옵니다. 글을 누르면 본문과 댓글 창이 열리고, 👍 추천을 누르면 추천수가 올라갑니다.</div></div>`;
 }
+// ── 91차(v0.88): 🇰🇷 국제대회 — 허브 홈 골든 배너(#hub-intl-card) + 토너먼트 모달(#intl-modal) ──
+//   · careerIntlCardHtml: 진행 중 토너먼트(이어서 출전) / 올해 대회 발탁(국가대표 출전) / 완료 / 다음 대회 D-N년
+//   · careerIntlOpen(evId) → careerIntlPlay(force) → [경기 시뮬 진행] → 이닝별 문자 중계 + 내 선수 활약 → 결승/3위 결정전 → 보상
+let intlModalEv = null;
+function intlModalClose() {
+  const m = (typeof document !== "undefined") ? document.getElementById("intl-modal") : null;
+  if (m) m.classList.remove("show");
+  intlModalEv = null;
+  if (career && career.intlRun && career.intlRun.done) { career.intlRun = null; if (typeof saveCareer === "function") saveCareer(); }
+  if (typeof hubOpenFlag !== "undefined" && hubOpenFlag && typeof renderCareerHub === "function") renderCareerHub();
+}
+function careerIntlOpen(evId) {
+  if (typeof document === "undefined") return null;
+  const c = career; if (!c) return null;
+  const ev = careerIntlEvent(evId); if (!ev) return null;
+  if (c.intlRun && c.intlRun.done) c.intlRun = null;   // 끝난 대회의 잔여 런 정리
+  if (c.intlRun && !c.intlRun.done && c.intlRun.ev !== evId) return { ok: false, reason: "다른 국제대회 토너먼트가 진행 중입니다" };
+  const el = careerIntlEligible(c, evId);
+  if (!el.ok) return el;
+  if (!el.ongoing) {
+    c.intlRun = careerIntlBuildRun(c, evId);
+    if (typeof saveCareer === "function") saveCareer();
+  }
+  intlModalEv = evId;
+  renderIntlModal();
+  const m = document.getElementById("intl-modal"); if (m) m.classList.add("show");
+  if (typeof playSound === "function") playSound("ui");
+  return { ok: true, ev: evId, run: c.intlRun };
+}
+function careerIntlPlay(force) {
+  const c = career; if (!c || !c.intlRun) return null;
+  const r = careerIntlPlayRound(c, force);
+  if (!r || !r.ok) return r;
+  if (typeof playSound === "function") playSound(r.done ? ((r.place === "champion" || r.place === "third") ? "nice" : "ui") : (r.rec && r.rec.win ? "nice" : "boo"));
+  if (typeof refreshTitleUI === "function") refreshTitleUI();
+  if (typeof updateCareerHUD === "function") updateCareerHUD();
+  renderIntlModal();
+  if (typeof hubOpenFlag !== "undefined" && hubOpenFlag) renderCareerHub();
+  return r;
+}
+function intlMatchHtml(lg) {
+  const lines = (lg.lines || []).map(function (t) {
+    const cls = t.indexOf("★") === 0 ? " star" : (t.indexOf("🏁") === 0 ? " fin" : "");
+    return `<div class="intl-line${cls}">${commEsc(t)}</div>`;
+  }).join("");
+  const sc = String(lg.score || "0-0").split("-");
+  return `<div class="intl-result ${lg.win ? "w" : "l"}">` +
+    `<div class="intl-res-head"><span>${commEsc(lg.label)}${lg.bronze ? " · 3위 결정전" : ""}</span><b>${lg.win ? "승리" : "패배"} ${commEsc(lg.score)}</b></div>` +
+    `<div class="intl-scorebar"><span>🇰🇷 대한민국 <em>OVR ${lg.myOvr}</em></span><b>${commEsc(sc[0] || "0")} : ${commEsc(sc[1] || "0")}</b><span>${lg.oppFlag || "🏳️"} ${commEsc(lg.oppName || lg.opp)} <em>OVR ${lg.oppOvr}</em></span></div>` +
+    `<div class="intl-lines">${lines}</div>` +
+    `<div class="intl-prob-line">예상 승률 ${Math.max(1, Math.min(99, Math.round((Number(lg.p) || 0) * 100)))}% (팀 OVR ${lg.myOvr} vs ${lg.oppOvr})</div>` +
+  `</div>`;
+}
+function renderIntlModal() {
+  if (typeof document === "undefined") return;
+  const c = career; const run = c && c.intlRun; if (!c || !run) return;
+  const ev = careerIntlEvent(run.ev); if (!ev) return;
+  const body = document.getElementById("intl-body"); if (!body) return;
+  const koT = careerIntlTeam("KOR") || { flag: "🇰🇷", name: "대한민국", short: "한국" };
+  const myBase = careerIntlTeamOvr("KOR", run.ev), boost = careerIntlUserBoost(c), myPwr = myBase + boost;
+  const kick = document.getElementById("intl-kicker");
+  if (kick) kick.textContent = ev.icon + " " + ev.name + " " + run.year + " — 🇰🇷 대한민국 국가대표";
+  const log = Array.isArray(run.log) ? run.log : [];
+  const stageNames = ev.size === 8 ? ["8강", "준결승", "결승"] : ["예선", "준결승", "결승"];
+  let html = `<div class="intl-stages">`;
+  for (let i = 0; i < 3; i++) {
+    const lg = log.filter(function (x) { return x.round === i; })[0];
+    const cur = !run.done && run.round === i;
+    const nm = (i === 2 && run.bronze) ? (ev.id === "olympics" ? "동메달전" : "3위전") : stageNames[i];
+    const cls = lg ? (lg.win ? " win" : " lose") : (cur ? " cur" : "");
+    const mark = lg ? (lg.win ? "✓" : "✗") : (cur ? "▶" : "·");
+    html += `<span class="intl-stage${cls}"><i>${mark}</i>${nm}${lg ? " <em>" + commEsc(lg.score) + "</em>" : ""}</span>`;
+  }
+  html += `</div>`;
+  log.forEach(function (lg, idx) {
+    if (idx < log.length - 1) {
+      html += `<div class="intl-past"><span>${commEsc(lg.label)} · ${lg.oppFlag || "🏳️"} ${commEsc(lg.oppName || lg.opp)}</span><b class="${lg.win ? "w" : "l"}">${lg.win ? "승" : "패"} ${commEsc(lg.score)}</b></div>`;
+    } else html += intlMatchHtml(lg);
+  });
+  if (!run.done) {
+    const oppCode = run.opp;
+    const oppT = careerIntlTeam(oppCode) || { flag: "🏳️", name: oppCode, short: oppCode };
+    const oppOvr = careerIntlTeamOvr(oppCode, run.ev);
+    const st = careerIntlStars(oppCode, run.ev);
+    const tier = (oppT.tier && oppT.tier[run.ev]) || careerIntlTierLetter(oppOvr);
+    const prob = careerIntlWinProb(myPwr, oppOvr);
+    const rl = careerIntlRoundLabel(run, ev);
+    const starRow = function (label, arr) {
+      if (!arr || !arr.length) return "";
+      return `<div class="intl-stars"><span>${label}</span>` + arr.map(function (nm) { return `<i>${commEsc(nm)}</i>`; }).join("") + `</div>`;
+    };
+    html += `<div class="intl-match">` +
+      `<div class="intl-match-head"><span class="intl-round">${commEsc(rl)}</span><span class="intl-vs-tag">${ev.icon} ${commEsc(ev.name)} ${run.year}</span></div>` +
+      `<div class="intl-teams">` +
+        `<div class="intl-team me"><span class="intl-flag">${koT.flag}</span><b>${commEsc(koT.name)}</b><em>OVR ${myPwr}</em><small>팀 ${myBase} + 내 선수 +${boost}</small></div>` +
+        `<span class="intl-vs">VS</span>` +
+        `<div class="intl-team opp"><span class="intl-flag">${oppT.flag}</span><b>${commEsc(oppT.name)}</b><em>OVR ${oppOvr}</em><small>${commEsc(tier)} 티어</small></div>` +
+      `</div>` +
+      `<div class="intl-opp-card"><div class="intl-opp-title">${oppT.flag} ${commEsc(oppT.name)} 대표 스타</div>${starRow("투수", st.p)}${starRow("야수", st.b)}<div class="intl-note">${commEsc(ev.note || "")}</div></div>` +
+      `<div class="intl-prob"><span>예상 승률 <b>${Math.max(1, Math.min(99, Math.round(prob * 100)))}%</b></span><small>p = 1 / (1 + 10^(−Δ/16)) · Δ = ${(myPwr - oppOvr >= 0 ? "+" : "") + (myPwr - oppOvr)}</small></div>` +
+      `<button class="intl-sim-btn" id="intl-sim-btn" type="button">⚾ 경기 시뮬 진행 ▶</button>` +
+    `</div>`;
+  } else {
+    const rec = run.rec || {};
+    const rw = ev.rewards[run.place] || {};
+    const rwTxt = [];
+    if (rec.sp > 0) rwTxt.push("🌳 스킬 포인트 +" + rec.sp);
+    if (rec.exemptNow) rwTxt.push("🎖️ 병역 면제 획득!");
+    else if (rec.exempt && !rec.exemptNow) rwTxt.push("🎖️ 병역은 이미 해결됨");
+    if (rec.posting > 0) rwTxt.push("🇺🇸 MLB 포스팅 가산점 +" + rec.posting);
+    if (rec.trophy) rwTxt.push("🏆 트로피 진열장 등록");
+    const good = (run.place === "champion" || run.place === "third");
+    html += `<div class="intl-final${good ? " good" : ""}">` +
+      `<div class="intf-title"><b>${rw.icon || ev.icon} ${commEsc(ev.name)} ${commEsc(rw.label || "")}</b></div>` +
+      `<div class="intf-sub">${run.year}년 · 내 선수 기여도 +${boost} · 팀 OVR ${myPwr}</div>` +
+      `<div class="intf-rewards">` + rwTxt.map(function (t) { return `<span>${commEsc(t)}</span>`; }).join("") + `</div>` +
+      `<button class="intl-ok-btn" id="intl-ok-btn" type="button">확인</button>` +
+    `</div>`;
+  }
+  body.innerHTML = html;
+  const sb = document.getElementById("intl-sim-btn");
+  if (sb) sb.addEventListener("click", function (e) { if (e && e.preventDefault) e.preventDefault(); if (sb.disabled) return; sb.disabled = true; careerIntlPlay(); });
+  const okb = document.getElementById("intl-ok-btn");
+  if (okb) okb.addEventListener("click", function (e) { if (e && e.preventDefault) e.preventDefault(); intlModalClose(); });
+  const xb = document.getElementById("intl-close-btn");
+  if (xb) xb.onclick = function (e) { if (e && e.preventDefault) e.preventDefault(); intlModalClose(); };
+}
+// 허브 홈 골든 배너 — 대회 시즌이면 '🇰🇷 국가대표 발탁!', 아니면 다음 대회 D-N년
+function careerIntlCardHtml(c) {
+  if (typeof INTL_TEAMS === "undefined" || typeof CAREER_INTL_EVENTS === "undefined") return "";
+  const md = careerIntlCardModel(c); if (!md) return "";
+  const koT = careerIntlTeam("KOR") || { flag: "🇰🇷", name: "대한민국" };
+  const run = md.run;
+  let inner = "";
+  let mode = "idle";
+  if (run) {
+    mode = "live";
+    const ev = careerIntlEvent(run.ev), oppT = careerIntlTeam(run.opp) || { flag: "🏳️", name: run.opp, short: run.opp };
+    const rl = careerIntlRoundLabel(run, ev);
+    inner = `<div class="hbi-kicker">🇰🇷 ${commEsc(ev.name)} ${commEsc(rl)} 진행 중!</div>` +
+      `<div class="hbi-vs"><span>${koT.flag} 대한민국 <em>OVR ${careerIntlPowerOvr(c, run.ev)}</em></span><i>VS</i><span>${oppT.flag} ${commEsc(oppT.name)} <em>OVR ${run.oppOvr}</em></span></div>` +
+      `<button class="hbi-btn" data-intl-open="${commEsc(run.ev)}" type="button">🇰🇷 토너먼트 이어서 ▶</button>`;
+  } else if (md.thisYear.length) {
+    const parts = md.thisYear.map(function (it) {
+      const ev = careerIntlEvent(it.ev);
+      if (it.done) {
+        const rec = (c.intlMedals || []).filter(function (x) { return x && x.ev === it.ev && x.year === it.year; }).pop() || {};
+        return `<div class="hbi-row done"><b>${ev.icon} ${commEsc(ev.name)}</b><span>${commEsc((rec.icon ? rec.icon + " " : "") + (rec.badge || rec.label || "출전 완료"))}${rec.sp ? " <em>+" + rec.sp + " SP</em>" : ""}</span></div>`;
+      }
+      if (it.eligible) {
+        mode = "hot";
+        const flags = ev.field.filter(function (x) { return x !== "KOR"; }).map(function (x) { return (careerIntlTeam(x) || {}).flag || x; }).join(" ");
+        return `<div class="hbi-row hot"><b>🎉 ${ev.icon} ${commEsc(ev.name)} — 국가대표 발탁!</b>` +
+          `<span>내 선수 기여도 <em>+${md.boost}</em> · 팀 OVR <em>${it.korOvr} → ${it.korOvr + md.boost}</em> · 출전국 ${flags}</span>` +
+          `<button class="hbi-btn" data-intl-open="${commEsc(it.ev)}" type="button">🇰🇷 국가대표 출전 ▶</button></div>`;
+      }
+      return `<div class="hbi-row off"><b>${ev.icon} ${commEsc(ev.name)}</b><span>${commEsc(it.reason)}</span></div>`;
+    }).join("");
+    inner = `<div class="hbi-kicker">🇰🇷 국가대표 발탁 시즌 — ${md.year}년</div>${parts}`;
+  } else {
+    const nx = md.next;
+    const chips = md.items.map(function (it) {
+      const cls = it.eligible || (md.ovr >= it.cutOvr) ? " on" : "";
+      return `<span class="hbi-chip${cls}">${it.icon} ${commEsc(it.name)} <em>${it.nextYear}</em></span>`;
+    }).join("");
+    inner = `<div class="hbi-kicker">🇰🇷 국가대표 — 다음 국제대회 <b>${nx.icon} ${commEsc(nx.name)}</b>까지 <em>D-${nx.toNext}년</em> (${nx.year}년)</div>` +
+      `<div class="hbi-chips">${chips}</div>` +
+      `<div class="hbi-note">발탁 기준: KBO·MLB 소속 · 대회별 OVR 컷오프(아시안게임 60 / 프리미어12 66 / WBC 70 / 올림픽 72) 또는 직전 시즌 B등급 이상 · 고교생 제외</div>`;
+  }
+  return `<div class="hub-card wide hb-intl${mode === "live" ? " live" : (mode === "hot" ? " hot" : "")}" id="hub-intl-card">` +
+    `<div class="hub-card-title"><span>${run ? "🇰🇷 국가대표 토너먼트" : "🇰🇷 국제대회 — 국가대표"}</span><small>${md.year}년 · ${commEsc((CAREER_LEAGUES[c.league] || {}).short || "")} ${c.year || 1}년차</small></div>` +
+    inner + `</div>`;
+}
+
 function renderCareerHub() {
   const c = career; if (!c) return;
   if (typeof document === "undefined") return;
@@ -945,6 +1122,11 @@ function renderCareerHub() {
     fc.querySelectorAll(".hbf-chip[data-bat-form]").forEach(function (b) { b.addEventListener("click", function (e) { if (e && e.preventDefault) e.preventDefault(); const r = careerSetForm("bat", b.dataset.batForm); if (r && typeof playSound === "function") playSound("ui"); renderCareerHub(); }); });
     fc.querySelectorAll(".hbf-chip[data-pitch-form]").forEach(function (b) { b.addEventListener("click", function (e) { if (e && e.preventDefault) e.preventDefault(); const r = careerSetForm("pitch", b.dataset.pitchForm); if (r && typeof playSound === "function") playSound("ui"); renderCareerHub(); }); });
   }
+  // 91차(v0.88): 🇰🇷 국제대회 카드 — [국가대표 출전 ▶] / [토너먼트 이어서 ▶]
+  const ic = document.getElementById("hub-intl-card");
+  if (ic) ic.querySelectorAll("[data-intl-open]").forEach(function (b) {
+    b.addEventListener("click", function (e) { if (e && e.preventDefault) e.preventDefault(); careerIntlOpen(b.dataset.intlOpen); });
+  });
   // 75차: 투수 보직 토글(SP/RP/CP) — 누르면 슬롯에 즉시 저장되고 허브를 다시 그린다
   const pr = document.getElementById("hb-prole-row");
   if (pr) pr.querySelectorAll(".hbp-chip[data-prole]").forEach(function (b) {

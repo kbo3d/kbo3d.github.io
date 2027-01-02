@@ -2940,3 +2940,56 @@ CSS 2건 (HTML/JS 어디에도 등장하지 않는 셀렉터): `.dock-top`(1줄)
 - `uiflow90.py` → `uiflow90.json`: 시작 화면에서 SS 입단 → 빈 진열장(0관왕) → 3경기째 `careerApplyGame` 결산 S 98점 → MVP+타격상+수비상 3관왕 `+7 SP` 배너 · sp 6→19(경기 +1 · 등급 +5 · 어워드 +7) → 새로고침 후 배지 3개 유지 · 커뮤니티 축하 글 3건.
 - `nodiff90.py`: before(v0.86) = after(v0.87) — `pitch_take` 620 · `bat_mode` 520 · `rtts_ss_ground` 320 · `rtts_cf_fly` 800프레임 상태·카메라 완전 동일(SAME×4). `verify17_fly.py` 8시나리오 0 FAIL.
 - `verify90.py`: esprima 0(전 .js + 인라인 2블록) · `scope_check` 0 · pageerrors/consoleErrors 0 · 실명 0건 · `new THREE.` 0줄 · 변경 파일 6개 · 패치노트 v0.87 · index v0.87 · ARCHITECTURE 78장.
+
+## 79. 91차(v0.88) — 🇰🇷 국제대회 4종 (아시안게임 · 프리미어12 · WBC · 올림픽 + 실제 국가대표 전력/스타 로스터 + 메달 병역 특례 + 국제 트로피/SP 보상)
+
+> 사용자 요청: “이제 슬슬 아시안 게임 같은것들 추가해줘” · “올림픽에 야구 있나?” → “ㅇㅇ” · “그 다른 나라들 WBC랑 아시안 게임 나오는 나라들 선수들 뭐 얼마나 센지 누가 센지 다 서칭하고 있어”
+> 커리어 허브의 독립 토너먼트 체험 모드 — `engine/` **0줄 변경** · ‘바로 한 판’·엔진 플레이 0-diff · 변경 파일 7개(`data/intl-teams.js` 신규 · `ui/career-core.js` · `ui/career-hub.js` · `assets/styles.css` · `data/patch-notes.js` · `index.html` · `ARCHITECTURE.md`).
+
+### ① 경량 데이터 모듈 — `data/intl-teams.js` (6.5 KB · 조사 114 KB → 핵심만 추출)
+
+- 원천: `tmp/intl-research/intl-rosters.json`(25개국 · 5개 대회 · 출처 42건 조사). 저장소에는 게임이 쓰는 핵심만 담은 `INTL_TEAMS` 17개국만 넣는다(114 KB 통째 복사 없음 · `tmp/task91/gen_intl_teams.py` 로 재생성 가능).
+- `INTL_TEAMS[국가코드] = { name, short, flag(국기 이모지), ovr:{ wbc, ag, p12, olympics }, tier:{…}, stars:{ wbc|ag|p12: { p:[대표 투수 최대 2], b:[대표 야수 최대 3] } } }`
+- 2028 LA 올림픽은 MLB 참가 성사 가정 전력 → 별도 로스터 대신 `careerIntlStars(code, "olympics")` 가 WBC 2026 스타로 fallback.
+- 데이터 예: WBC 일본 91(야마모토·다카하시 / 오타니·무라카미·스즈키) vs 아시안게임 일본 **75**(실업야구 — 히구치 신·곤도 가즈키 / 아이자와 료스케·구마다 도요·사토 유키) · WBC 미국 92(폴 스킨스·타릭 스쿠발 / 에런 저지·보비 위트 주니어·브라이스 하퍼) · 도미니카 90(산디 알칸타라·크리스토퍼 산체스 / 후안 소토·타티스·게레로) · 대만 P12 80(린위민·천관위 / 천제시엔·천천웨이·장전위) · 올림픽 미국 93 · 한국 82.
+- 로드 순서: `data/signature-forms.js` 뒤 · `ui/career-core.js` 앞 (`index.html`).
+
+### ② 대회 4종 캘린더 · 발탁 규칙 — `CAREER_INTL_EVENTS` (`ui/career-core.js`)
+
+- 2026년 = 커리어 1년차 기준 4년 주기: **🥇 아시안게임** 2026·2030… (`cutOvr 60` · 한국 78 vs 일본 75 · 대만 74 · 중국 67 · 필리핀 61 · 팔레스타인 57 · 홍콩 55 · 태국 53) · **🏆 WBSC 프리미어12** 2027·2031… (`cutOvr 66` · 일본 87 · 대만 80 · 미국 79 · 베네수엘라 79 · 한국 78 · 멕시코 77 · 도미니카 74 · 호주 74) · **🌍 WBC** 2026·2030… (`cutOvr 70` · 미국 92 · 일본 91 · 도미니카 90 · 베네수엘라 89 · 푸에르토리코 85 · 이탈리아 84 · 캐나다 83 · 한국 81 — 8강 대진은 2026 실제 8강 8개국) · **🏅 올림픽** 2028·2032… (`cutOvr 72` · 6개국 정예: 미국 93 · 일본 92 · 도미니카 91 · 베네수엘라 90 · 한국 82 · 대만 80).
+- 발탁 (`careerIntlEligible(c, evId)`): KBO/MLB 소속(고교생 제외) · 복무 중(상무·현역) 제외 · 개최 해에만 · 같은 해 같은 대회 1회(`c.intlDone["연도|대회"]`) · **OVR ≥ cutOvr 또는 직전 시즌 B등급 이상**.
+- 기존 30차 시즌 결산의 확률형 ‘🏅 아시안게임 도전’ 버튼은 제거하고 `hbm-intl-note`(“허브 홈 🇰🇷 국가대표 발탁에서 도전”)로 통합(`careerMilAct("ag")` 함수는 호환용으로 유지).
+- 타임라인 실측: 2026 WBC·AG / 2027 P12 / 2028 올림픽 / 2030 WBC·AG / 2031 P12 / 2032 올림픽 — 고교 1~3년차(2026~2028)는 전 대회 발탁 제외, KBO 2년차 2030년이 첫 무대.
+
+### ③ 토너먼트 진행 — `careerIntlBuildRun` · `careerIntlPlayRound` · `careerIntlSimMatch`
+
+- **3라운드 토너먼트**: 8강(예선 빅매치) → 준결승(4강) → 결승(또는 4강 패배 시 3위·동메달 결정전). 8개국 대회는 8강 대진을 매 대회 추첨(한국 고정 · 나머지 셔플), 6개국 올림픽은 1·2번 시드 4강 직행(4위 vs 5위 한국 → 1위 vs 승자 → 결승). 한국 밖의 경기는 팀 OVR 승률 모델로 run 생성 시점에 시뮬.
+- **승률 모델**: `p = 1 / (1 + 10^(-Δ/16))` · `Δ = (한국 팀 OVR + careerIntlUserBoost(c)) − 상대 팀 OVR` · `careerIntlWinProb(myOvr, oppOvr)`.
+  - `careerIntlUserBoost(c)`: 내 선수 OVR·직전 시즌 성적 기여도 — `round((OVR − 60) × 0.35)` (60→0 · 72→4 · 80→7 · 90→11 · 99→14) + 직전 시즌 S +2 / A +1 · 최대 +15.
+  - 실측: p(90 vs 75)=0.896 · p(84 vs 75)=0.785 · p(93 vs 90)=0.606 · p(87 vs 92)=0.327. 400회 몬테카를로: OVR 87 S 야수 AG 우승 83% · WBC 우승 25% · 올림픽 우승 19%(메달 54%) · OVR 69 B 야수 WBC 우승 5%.
+- **이닝별 문자 중계**: 9회 스코어보드 분배 → “▲N회초 — 🇰🇷 한국 n점 · 점수 · {히터} 적시타/홈런”, “▼N회말 — 상대 …, ★ 내 선수: 4타수 2안타 · 1홈런 2타점(또는 6이닝 1실점 9탈삼진 — 승리 투수), 🏁 최종 — 대한민국 x : y 상대 — 승리!”. `[⚾ 경기 시뮬 진행 ▶]` 버튼은 `#intl-sim-btn` → `careerIntlPlay()`.
+- 모달: `#intl-modal` (`ui/career-hub.js` `renderIntlModal`) — 단계 타임라인(✓/✗/▶) · 상대 국가 카드(국기·이름·OVR·티어·대표 스타 투수/야수) · 예상 승률(1~99% 표시) · 지난 경기 결과(이닝별 중계 + 내 선수 활약) · 최종 결과(보상 칩 + 확인).
+- 허브 홈 골든 배너: `#hub-intl-card` (`careerIntlCardHtml`) — 진행 중이면 ‘🇰🇷 토너먼트 이어서 ▶’, 대회 시즌이면 ‘🎉 {대회} — 국가대표 발탁!’ + `[🇰🇷 국가대표 출전 ▶]`, 이미 마쳤으면 완료 행, 비시즌이면 ‘다음 국제대회 {대회}까지 D-N년’ + 4개 대회 연도 칩.
+
+### ④ 보상 · 기록 · 병역 특례 · MLB 포스팅 가산점 — `careerIntlFinish` · `careerIntlPostingBonus`
+
+- 보상표 (`CAREER_INTL_EVENTS[id].rewards`):
+  - **아시안게임**: 금 🥇 **병역 면제 + 4 SP** · 은 +2 SP · 동 +1 SP · 4위 0 · 8강 탈락 0.
+  - **올림픽**: 금 +6 SP · 은 +4 SP · 동 **+3 SP** — **동메달 이상 모두 병역 면제** · 4위 0.
+  - **WBC**: 우승 +6 SP · 준우승 +4 SP · 4강(3·4위) +3 SP + **MLB 포스팅 가산점 +10 / +6 / +3**(합계 최대 +10).
+  - **프리미어12**: 우승 +4 SP · 준우승 +2 SP · 3위 +1 SP.
+- 병역 면제: `military.status === "none"` 이면 `"exempt"` 즉시 전환(‘병역 면제’·‘{대회} {메달}’ 배지 · `careerMilLog` 기록) · 이미 군필·면제면 유지.
+- `c.intlMedals = [{ ev, year, place, label, icon, badge, trophy, sp, posting, exempt, exemptNow, myOvr, opp }]`(최대 40) · `c.intlDone["연도|대회"] = place` · `c.intlRun` (진행 중 토너먼트 · 해가 바뀌면 만료).
+- MLB 포스팅: `careerCompleteSeasonBlock` KBO 분기에서 `okOvr = (ovrAfter + ringBonus + intlBonus) >= 82` · `out.intlBonus` · `careerReqs` OVR 요구 행에 합산 표시(`실력(OVR) +🏆반지 77+10 ≥ 82`) · 미달 사유에 `+ 🌍국제 N`. 실측: OVR 77 + WBC 우승 +10 → `okOvr true`(가산점 없으면 `OVR 82+ 미달 (OVR 77)`), OVR 77 + 준우승 +6 → 통과, OVR 77 + 4강 +3 → 미달(80 < 82), 우승 3회 합계 상한 10.
+- 커뮤니티 속보·팬 반응(`careerCommIntlPosts`): 병역 면제 속보 · 우승/준우승/4강/탈락 1건 + 한일전 승리 야갤 개념글 · `careerCommFlag("intl:…")` 중복 0 · **직접 욕설 0**.
+- 트로피 진열장(`careerTrophyCaseHtml`) 통합: 제목 ‘통산 N관왕 · 우승 반지 M개 · **국제대회 메달 K개**’ + `.tcp-badge.intl`(🥇 아시안게임 금 ×1 · 🌍 WBC 우승 ×1 · 🥈 프리미어12 준우승 ×1 · 🥉 올림픽 동 ×1). 90차 시즌 어워드·우승 반지 배지 순서·문구는 국제대회 기록이 없으면 그대로.
+
+### ⑤ 마이그레이션 · 검증 (`tmp/task91/` · pageerrors 0 · consoleErrors 0)
+
+- `newCareer`: `intlMedals: [], intlDone: {}, intlRun: null` · `careerSanitize`: 옛 세이브는 `[] / {} / null` 초기화(다른 필드 무손실 · 멱등) · 깨진 항목 필터 · `intlDone` 키 검증.
+- 실측(`probe91_intl.py` → `probe91.json`): AG 금메달 force 3승 → `military.status === "exempt"` · sp 10→14(+4) · `intlMedals` 기록 · 같은 해 재도전 차단 · 올림픽 은/동메달 +4/+3 SP + 면제 · 올림픽 4위 0(면제 없음) · WBC 우승/준우승/4강 +6/+4/+3 SP + 포스팅 10/6/3 · P12 우승/준우승 +4/+2 · 투수 라인(7이닝 1실점 7K 승리 투수) · 고교·복무 중·컷오프 미달 차단 · 옛 세이브 마이그레이션 · 트로피 진열장 통합 · 허브 배너(발탁/완료/대기/고교) · 모달 실제 버튼 클릭 완주.
+- `shots91.py` → `shots/shots91.json`: `intl_card_1024.png`(허브 홈 발탁 배너 — 잘림 0 · 겹침 0) · `intl_modal_wbc_1024.png`(WBC 8강 vs 일본 — 오타니·야마모토 등 5명 스타 카드) · `intl_medal_hub_1024.png`(트로피 진열장 국제대회 메달 4개 통합) · `intl_modal_390.png`(모바일 세로 — 예선 승리 결과 + 준결승 상대 카드). 가로 넘침 0 · pageerrors 0.
+- `flow91.py` → `flow91.json`: 시작 화면 SS 입단 → KBO 5년차(2030) 저장 → 새로고침 → 허브 배너 `[국가대표 출전 ▶]` 클릭 → 모달 `[경기 시뮬 진행]` 3클릭 → AG 금메달(면제 · sp 12→16) → 닫기 → 새로고침 후 `intlDone["2030|ag"]="champion"` · 메달 🥇 아시안게임 금 · WBC 발탁 배너 유지.
+- **0-diff**: `engine/` 0줄 변경 · `nodiff91` = `tmp/task90/nodiff90_after.json`(v0.87) 대비 4시나리오(pitch_take 620 · bat_mode 520 · rtts_ss_ground 320 · rtts_cf_fly 800) 완전 SAME · `verify17_fly.py` 8시나리오 0 FAIL.
+- `verify91.py`: esprima 0(전 .js 28개 + index 인라인 2블록) · `scope_check` 0 · 실명 0건 · `new THREE.` 0줄 · 변경 파일 7개 · 패치노트 v0.88 · index v0.88 · ARCHITECTURE 79장.
+- 릴리스: 백업 `/workspace/backups/baseball-3d_91st_stable` · 커밋 + 태그 **`v0.88-stable`** · origin 푸시 · 미러 `kbo3d/kbo3d.github.io` 배포 · 라이브 3곳 HTTP 200 · v0.88 · SHA-256 일치. 되돌리기는 `v0.87-stable`(ab6223c) 또는 백업 폴더.
