@@ -1350,6 +1350,9 @@ function aiBatterDecideCore(info, mind) {
   const dyOut = Math.max(ZONE.yB - py, py - ZONE.yT, 0);
   const borderDist = Math.hypot(dxOut, dyOut);
   const insideEdge = inZ ? Math.min(px - ZONE.xL, ZONE.xR - px, py - ZONE.yB, ZONE.yT - py) : 0;
+  // 86차(v0.83): 존 중심 정규화 거리 cd — 0 = 존 한가운데(실투), 1 = 존 가장자리(모서리). 한가운데 실투 스윙 보정에 쓴다
+  const _zcx = (ZONE.xL + ZONE.xR) / 2, _zcy = (ZONE.yB + ZONE.yT) / 2;
+  const cd = Math.hypot((px - _zcx) / ((ZONE.xR - ZONE.xL) / 2), (py - _zcy) / ((ZONE.yT - ZONE.yB) / 2));
   // 타자 성향(초구 공략형/신중한 유형/적극 공격형/컨택형/장타형)을 볼카운트 성향에 곱한다
   const app = S.aiApproach || (S.aiApproach = approachForBatter(currentBatter()));
   const first = S.balls === 0 && S.strikes === 0;
@@ -1364,6 +1367,15 @@ function aiBatterDecideCore(info, mind) {
     else if (S.balls === 2 && S.strikes === 1) swingProb = 0.74;
     else if (S.balls === 1 && S.strikes === 2) swingProb = 0.86;
     if (insideEdge < 0.045) swingProb -= 0.08;
+    // 86차(v0.83): 투수가 존 한가운데로 몰린 실투를 던지면 AI 타자도 적극적으로 휘두른다 (사용자 "너무 정 가운데 같애 그러면 휘두르게 해줘")
+    //   · 데드센터(cd <= 0.35): 거의 확실히 스윙 — 0-0 초구는 성향별 0.85~0.94, 그 외 카운트는 0.92~0.95(상한 clamp 0.95)
+    //   · 중심 근접(0.35 < cd <= 0.58): 가장자리로 갈수록 매끄럽게 기존 확률로 되돌아간다 (cd 0.58 경계에서 정확히 기존값 = 계단 0)
+    //   · 가장자리·코너(cd > 0.58): 완전 0-diff · 3-0 은 제외(기존 그린라이트/takeZone 규칙 유지) · 타구 질 q·contactProb 무변경
+    if (!(S.balls === 3 && S.strikes === 0) && cd < 0.58) {
+      const _mt = cd <= 0.35 ? 1 : (0.58 - cd) / (0.58 - 0.35);
+      const _peak = first ? lerp(0.85, 0.94, app.aggro) : Math.max(swingProb + 0.24, 0.92);
+      if (_peak > swingProb) swingProb += (_peak - swingProb) * _mt;
+    }
   } else {
     // 46차(v0.44): AI 타자 유인구 추격 현실화 — 기존 0.13(너무 소극적) → 0.25 · 2스트라이크 경계 0.36/0.14 → 0.44/0.24
     //   · KBO 2.7% · MLB 0.6% 로 무너져 있던 볼넷률을 7~9% 대로 정상화(리그 존 비율이 낮은 고교는 더 적극적으로)
@@ -1435,9 +1447,7 @@ function aiBatterDecideCore(info, mind) {
   else if (info.grade === "great") q = 0.15 + Math.random() * 0.45;
   else q = 0.04 + Math.random() * 0.36;
   if (inZ) {
-    const cx = (ZONE.xL + ZONE.xR) / 2, cy = (ZONE.yB + ZONE.yT) / 2;
-    const cd = Math.hypot((px - cx) / ((ZONE.xR - ZONE.xL) / 2), (py - cy) / ((ZONE.yT - ZONE.yB) / 2));
-    q += 0.14 * (1 - Math.min(1, cd));
+    q += 0.14 * (1 - Math.min(1, cd));   // cd 는 86차부터 함수 상단에서 공용 계산(수식·값 동일)
     if (fast) q += 0.04;
     if (app.key === "power") q += 0.05;
     if (_sb) q += _sb.pow;

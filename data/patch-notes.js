@@ -1,5 +1,5 @@
 /**
- * data/patch-notes.js — 패치노트 히스토리 데이터 (v0.1 ~ v0.82) + 타이틀 패치노트 모달(#pn-list) 렌더
+ * data/patch-notes.js — 패치노트 히스토리 데이터 (v0.1 ~ v0.83) + 타이틀 패치노트 모달(#pn-list) 렌더
  *   · PATCH_NOTES: 최신순 배열. 각 항목 { v, date, latest, newLabel, items[] } — items는 <li> 안에 들어가는 HTML.
  *   · 새 차수 추가: PATCH_NOTES 맨 앞에 항목을 넣고 이전 항목의 latest를 지운다.
  *   · index.html의 #patch-notes-modal > #pn-list 에 로드 직후 innerHTML로 그려진다.
@@ -8,7 +8,30 @@
 "use strict";
 const PATCH_NOTES = [
   {
-    v: "v0.82", date: "2027.01.02", latest: true, newLabel: "최신",
+    v: "v0.83", date: "2027.01.02", latest: true, newLabel: "최신",
+    items: [
+      "<b>⚾🎯 86차(v0.83) — 한가운데 실투에는 AI 타자도 적극 스윙: 투수가 존 정중앙으로 몰린 공을 던지면 AI 타자가 거의 확실하게 방망이를 냅니다. 가장자리·코너·존 밖은 v0.82와 완전 동일합니다.</b> 요청: \"투수가 공 던질때 막 너무 정 가운데 같애 그러면 휘두르게 해줘\"",
+      "<b>① 존 중심 거리 <code>cd</code> (<code>engine/gameplay-sim.js</code> · <code>aiBatterDecideCore</code>)</b>: <code>cd = hypot((px − 중심x) / (존 반폭 0.25m), (py − 중심y) / (존 반높이 0.40m))</code> — 0 = 존 한가운데(<code>px 0 · py 0.90</code>), 1 = 존 가장자리(모서리). 함수 상단에서 한 번만 계산하고, 타구 질 <code>q</code> 의 중복 <code>cd</code> 계산은 이 값으로 통일(수식·값 동일).",
+      "<b>② 데드센터(<code>cd ≤ 0.35</code>) — 실투는 거의 무조건 스윙</b>: 0-0 초구는 성향별 <code>lerp(0.85, 0.94, aggro)</code>(신중 0.85 → 초구 공략 0.94), 그 외 카운트는 <code>max(기존 + 0.24, 0.92)</code>. 상한 <code>clamp 0.95</code> 는 기존 그대로. <b>3-0 은 제외</b> — 기존 그린라이트(<code>cd &lt; 0.45</code>)와 <code>takeZone</code>(3-0 코너 지켜보기) 규칙을 그대로 유지합니다.",
+      "<b>③ 중심 근접(<code>0.35 &lt; cd &lt; 0.58</code>) — 매끄러운 램프</b>: <code>t = (0.58 − cd) / 0.23</code> 로 데드센터 목표값까지 선형 보간, <code>cd 0.58</code> 경계에서 정확히 기존 확률(계단 0). 가장자리·코너(<code>cd ≥ 0.58</code>)와 존 밖 유인구는 완전 0-diff. <b>타구 질 <code>q</code> · 헛스윙/컨택(<code>contactProb</code>)은 무변경</b> — 휘두르는지만 바뀝니다.",
+      "<b>🔬 한가운데 실투 실측 — <code>tmp/task86/probe86_meatball.py</code> (각 1,000회 · seed 8601 · before v0.82 백업 vs after v0.83 · pageerrors 0 · consoleErrors 0)</b>",
+      "<b>· 0-0 초구 한가운데(cd 0.0) 스윙률</b>: 신중 47.8→<b>89.0%</b> · 컨택 56.7→<b>90.8%</b> · 장타 62.7→<b>92.2%</b> · 적극 66.7→<b>91.3%</b> · 초구 공략 72.6→<b>93.9%</b> (평균 swingProb 0.468→0.881 … 0.744→0.938).",
+      "<b>· 한가운데 그 외 카운트 스윙률</b>: 0-1 67.5~71.5→<b>91.8~93.6%</b> · 1-0 67.5~70.8→<b>92.6~94.3%</b> · 1-1 65.4~69.6→<b>89.8~91.9%</b> · 2-0 79.4~80.8→<b>95.1~95.8%</b> · 2-1 71.5~75.3→<b>93.5~95.5%</b> · 3-1 78.4~81.4→<b>94.8~96.5%</b> · 0-2/1-2/2-2/3-2 88.3~92.2→<b>94.0~96.4%</b> (상한 clamp 0.95).",
+      "<b>· 램프 연속성(1-1 신중 · swingProb 평균)</b>: cd 0~0.35 <b>0.923</b> 고원 → 0.36 0.914 → 0.40 0.872 → 0.45 0.820 → 0.50 0.767 → 0.55 0.715 → 0.57 0.694 → 0.58 <b>0.683</b>(v0.82와 동일) → 0.65/0.75/0.90/0.95 완전 동일. 0-0 신중도 0.880 → 0.866 → 0.793 → 0.703 → 0.613 → 0.523 → 0.487 → 0.469(동일) — 절벽 없이 매끄럽게 이어집니다.",
+      "<b>· 0-diff 65시나리오</b>: 코너 18(cd 0.90 insideEdge 0.025 · insideEdge 0.02 좌우 2방향) · 존 밖 유인구 25 · 가장자리(cd&gt;0.58) 18 · 3-0 4(한가운데 78.3% · 코너 16.8% 그대로) — 시그니처(스윙·컨택·파울·q·swingProb·contactProb 합계) 100% 동일.",
+      "<b>🔬 시즌 밸런스 — <code>tmp/task86/sim86.py</code> (2시드 20261231·20261232 × 1,500 PA = 3,000 PA/리그 · before v0.82 → after v0.83)</b>",
+      "<b>· 고교</b> K% 17.33→<b>16.87</b>(−0.47pp) · BB% 5.00→5.00 · 타율 .2821→<b>.2835</b> · HR/PA 0.93→<b>0.93%</b>(28홈런 동일) / <b>KBO</b> K% 21.20→<b>20.87</b>(−0.33pp) · BB% 7.30→7.17 · 타율 .2657→<b>.2689</b> · HR/PA 2.83→<b>2.83%</b>(85홈런 동일) / <b>MLB</b> K% 22.67→<b>22.20</b>(−0.47pp) · BB% 6.27→6.20 · 타율 .2322→<b>.2317</b> · HR/PA 3.07→<b>3.07%</b>(92홈런 동일). 스윙% +0.29~+0.45pp · 헛스윙% −0.13~−0.18pp.",
+      "<b>· 단일 시드 20270102 · 2,000 PA/리그</b>: 고교 K 16.55→16.30 · 타율 .3059→.3065 · HR 20→20 / KBO K 19.75→19.30 · 타율 .2728→.2757 · HR 62→63 / MLB K 21.70→21.50 · 타율 .2478→.2485 · HR 61→61 — 모두 현실 밴드 안(K 15~27% · BB 4~12% · 타율 .225~.305 · HR/PA 고교 0.6~1.4% · KBO/MLB 2~3.5%).",
+      "<b>🔁 0-diff 회귀 · 보호 — <code>tmp/task86/nodiff86.py</code> (before v0.82 = after v0.83)</b>: 타자 모드 520 · RTTS 유격수 땅볼 320 · RTTS 중견수 뜬공 800 · 투수 모드 비접촉 루킹 620프레임 상태·카메라 완전 동일. <code>verify17_fly.py</code> 8시나리오 0 FAIL · v0.82와 100% 동일. <code>probe85_tree.py</code> — 스킬 트리 구조·해금·초기화·마이그레이션·SP·패시브 헬퍼(<code>fx</code>)·<code>bat</code>·<code>gauge</code>·<code>chase</code>·<code>breakPreview</code>·<code>breakQuick</code> 동일, <code>engine.ai</code> 는 0-0 한가운데 스윙 수만 증가(포심 2,958→3,763)하고 패시브 비율은 그대로(포심 contactProb ×0.9800 · q −0.0185 · 투심 ×0.9803 · q −0.0212 · 슬라이더/커브 on==off · 추격 1658/1619 동일). <code>unlockVel</code>/<code>pitch</code>/<code>def</code> 의 차이는 wall-clock <code>t</code> 필드뿐.",
+      "<b>· 참고(릴리스 산포)</b>: <code>probe85</code> 의 <code>engine.scatter</code> 는 <code>releaseUserPitch()</code> 안에서 <code>decideAiBatter()</code> 를 호출해 공용 시드 난수 스트림을 소비하므로, 한가운데 스윙이 늘어난 만큼 표본이 달라집니다(단독 재현 <code>diag86_scatter.py</code> — 첫 4표본 완전 동일 · 5번째에서 분기 · 득점권/비득점권 sd 비 0.945 ≈ ×0.94). 산포 공식·계수 자체는 무변경.",
+      "<b>⑩ 검증 수치 (<code>tmp/task86/verify86.py</code>)</b>: esprima 0(전 .js 27개 + index 인라인 2블록) · <code>scope_check</code> 0 · pageerrors/consoleErrors 0 · 실명 0건 · <code>new THREE.</code> 0줄 · 변경 파일 4개 · 패치노트 v0.83 · index v0.83 · ARCHITECTURE 74장.",
+      "<b>보호(85차 그대로) —</b> 85차 스킬 트리(6보드 38노드 · SP 경제 · 100% 초기화) · 84차 PERFECT+ 정중앙 초정밀 릴리스·고교 AI 타자 밸런스 · 83차 신입 아키타입 6종+기본 패시브 · 82차 포수 사인·walkup · 75차 투수 하이라이트 · 42차 실명 제거(저장소 전체 0건) 모두 유지.",
+      "<b>백업·릴리스</b> — 기존 <b>v0.82-stable</b>(61377fb) 태그는 그대로 두었고, 작업 후 <b>/workspace/backups/baseball-3d_86th_stable</b> 백업 · 커밋 + 태그 <b>v0.83-stable</b> · origin 푸시 · 미러 <code>kbo3d/kbo3d.github.io</code> 배포 · 라이브 3곳(kbo3d.github.io · kbo-baseball-3d.vercel.app · ierem123.github.io/baseball-3d) HTTP 200 · v0.83 · SHA-256 일치 확인."
+    ]
+  },
+
+  {
+    v: "v0.82", date: "2027.01.02", latest: false, newLabel: "",
     items: [
       "<b>🌳⚾ 85차(v0.82) — FC 25 스타일 멀티 마인드맵 스킬 트리: 집중 훈련을 없애고 그 자리에 스킬 트리를 넣었습니다. 스킬 포인트(SP)로 스텟·구종·특수기를 해금하고, 버튼 한 번으로 100% 초기화(SP 환불)할 수 있습니다.</b> 요청: \"그 f25같은 축구 게임 하면 스킬 포인트로 그 스킬 마인드맵 같은 곳에서 고르면서 스텟이랑 뭐 약발 이나 그런거 스텟 올리거든? 그렇게 만들어줘\" · \"그 지금 집중 훈련 그런거 없애주고\" · \"지금 집중 훈련 자리를 그걸로 비꾸고, 그 안에 또 여러 마인드맵을 넣어서 거기서 구종 얻을 수 있게\" · \"버튼 누르면 그 선택한거 초기화 할 수 있게도 골라줘 포인드 돌려주고\"",
       "<b>① 집중 훈련 제거 → 🌳 스킬 트리 탭 (<code>index.html</code> · <code>ui/career-hub.js</code>)</b>: 허브 상단 탭이 <code>홈/요약</code> · <b>🌳 스킬 트리</b>(배지에 미사용 SP 표시 — 예: <code>4</code>) · <code>순위/일정</code> · <code>커뮤니티</code> 4개로 바뀌었습니다. 기존 집중 훈련 카드·훈련 실행·구종/특수기 훈련 버튼(<code>trainPts</code> 직접 훈련 UI)은 모두 제거했습니다. 스킬 트리 화면은 <b>상단 서브 탭 3개(마인드맵 보드 전환)</b> + <b>SVG 연결선 트리(4열×3행)</b> + <b>하단 상세 바(노드명 · 효과 · 필요 SP · <code>[해금하기]</code>)</b> + <b>하단 초기화 버튼 2개</b> 구성입니다.",
