@@ -104,8 +104,19 @@ function poseLeg(rig, side, hx, hy, hz, fx, fy, fz, hintX, hintY, hintZ, footYaw
   return kn;
 }
 
+// ── 92차: 투수 엉덩이↔상체 연동 — hip-shoulder separation 소프트 상한(최대 0.42 rad ≈ 24°)
+//   · pelvis(hipMesh)는 골반 yaw 그대로, 벨트(beltGroup)는 골반↔상체 사이를 35%만 따라가 이음새가 찢어져 보이지 않는다.
+//   · soft knee: 0.30 rad 까지는 원래 값 그대로(미분 연속) → 초과분만 지수 포화로 0.42 에 점근.
+const PITCH_SEP_KNEE = 0.30, PITCH_SEP_MAX = 0.42, PITCH_BELT_BLEND = 0.35;
+function pitchSepSoft(d) {
+  const s = d < 0 ? -1 : 1, x = Math.abs(d);
+  if (x <= PITCH_SEP_KNEE) return d;
+  const span = PITCH_SEP_MAX - PITCH_SEP_KNEE;
+  return s * (PITCH_SEP_KNEE + span * (1 - Math.exp(-(x - PITCH_SEP_KNEE) / span)));
+}
+
 // torso placement with yaw + forward lean; returns world-local shoulder points
-function poseTorso(rig, hipX, hipY, hipZ, torsoYaw, lean, roll, hipsYaw) {
+function poseTorso(rig, hipX, hipY, hipZ, torsoYaw, lean, roll, hipsYaw, beltBlend) {
   rig.torsoGroup.position.set(hipX, hipY, hipZ);
   quatYX(rig.torsoGroup.quaternion, torsoYaw || 0, lean || 0, roll || 0);
   rig.torsoGroup.scale.set(1, 1, 1);
@@ -119,7 +130,8 @@ function poseTorso(rig, hipX, hipY, hipZ, torsoYaw, lean, roll, hipsYaw) {
   rig.hipMesh.rotation.set(0, pelvisYaw, 0);
   rig.hipMesh.scale.set(0.116, 0.062, 0.064);
   rig.beltGroup.position.set(hipX, hipY + 0.026, hipZ);
-  rig.beltGroup.rotation.y = pelvisYaw;
+  // 92차: beltBlend(투수 0.35) — 벨트는 골반과 가슴 사이를 부드럽게 이어 받아 허리 이음새가 끊겨 보이지 않는다 (기본 0 = 기존 그대로)
+  rig.beltGroup.rotation.y = pelvisYaw + ((torsoYaw || 0) - pelvisYaw) * (beltBlend || 0);
   // shoulder points in root-local space
   _Q2.copy(rig.torsoGroup.quaternion);
   _V3.set(0.170, 0.462, 0.0).applyQuaternion(_Q2);
@@ -955,7 +967,10 @@ function posePitcher(rig, a, opts) {
   let hipY = kfP(a, PITCH_HIP_Y);
   const hipZ = kfP(a, PITCH_HIP_Z);
   const hipsYaw = kfP(a, PITCH_HIPS_YAW);
-  const torsoYaw = kfP(a, PITCH_TORSO_YAW);
+  let torsoYaw = kfP(a, PITCH_TORSO_YAW);
+  // 92차: 골반이 먼저 열리고 상체가 뒤따르는 키네틱 체인은 유지하되, 분리각이 0.42 rad 을 넘지 않도록 소프트 클램프
+  //   (77차 전신 후면 카메라에서 엉덩이와 상체가 따로 노는 것처럼 보이던 것 수정 — 뒤에서 봐도 한 몸으로 회전)
+  torsoYaw = hipsYaw + pitchSepSoft(torsoYaw - hipsYaw);
   let lean = kfP(a, PITCH_LEAN);
   const roll = kfP(a, PITCH_ROLL);
   let armKeyR = null;
@@ -977,7 +992,7 @@ function posePitcher(rig, a, opts) {
       }
     }
   }
-  poseTorso(rig, hipX, hipY, hipZ, torsoYaw, lean, roll, hipsYaw);
+  poseTorso(rig, hipX, hipY, hipZ, torsoYaw, lean, roll, hipsYaw, PITCH_BELT_BLEND);
 
   // ── head: looks to the 3B side (~+60°) in the set → turns to home plate by 0.50 and stares 0–3° through release → slight drift (−13°) with the fold → returns to the 3B side (2.20 ≡ 0.00) ──
   const headYaw = kfP(a, PITCH_HEAD_YAW);
@@ -1034,7 +1049,8 @@ function pitcherReleaseHand(form) {
   const hipX = kf(a, PITCH_HIP_X);
   let hipY = kf(a, PITCH_HIP_Y);
   const hipZ = kf(a, PITCH_HIP_Z);
-  const torsoYaw = kf(a, PITCH_TORSO_YAW);
+  const hipsYaw = kf(a, PITCH_HIPS_YAW);
+  const torsoYaw = hipsYaw + pitchSepSoft(kf(a, PITCH_TORSO_YAW) - hipsYaw);   // 92차: posePitcher 와 같은 분리각 소프트 클램프(릴리스 a=0.80 은 분리각 0.015 → 값 동일)
   let lean = kf(a, PITCH_LEAN);
   const roll = kf(a, PITCH_ROLL);
   let armKeyR = null;
@@ -1739,13 +1755,57 @@ function poseFielder(rig, pose, opts) {
   let gloveRot = [-0.3, 0.1, 0.2];
   let hipSepLim = 0.20;   // 힙-숄더 분리 한도(ground_throw만 0.85로 키운다 — 기존 포즈는 0.20 그대로)
 
+  // ── 92차: 관성 기울기 (Momentum Lean) — 루트의 실제 이동(로컬 전진·횡)과 회전(턴)에서 가속도를 구해
+  //   출발·가속·감속·턴할 때 상체가 진행 방향으로 살짝 쏠렸다가 스프링처럼 되돌아온다. 비용 ~0.004ms/frame.
+  //   opts.dt 를 넘기는 렌더 경로에서만 계산한다(정지 프레임 · 테스트 훅의 now 고정 레퍼런스 0-diff).
+  let momLean = 0, momRoll = 0;
+  if (opts.dt != null && rig.root) {
+    const dtM = clamp(opts.dt, 0.001, 0.05);
+    const rx = rig.root.position.x, rz = rig.root.position.z, ryaw = rig.root.rotation.y;
+    if (rig._momX != null) {
+      const sx = rx - rig._momX, sz = rz - rig._momZ;
+      const cf = Math.cos(ryaw), sf = Math.sin(ryaw);
+      const vf = (sx * sf + sz * cf) / dtM;                       // 로컬 전진 속도 (m/s)
+      const vr = (sx * cf - sz * sf) / dtM;                       // 로컬 오른쪽 속도 (m/s)
+      const yr = Math.atan2(Math.sin(ryaw - rig._momYaw), Math.cos(ryaw - rig._momYaw)) / dtM;   // 요 레이트 (rad/s)
+      if (rig._momVF != null && Math.hypot(sx, sz) / dtM < 25) {   // 순간이동(배치 전환·리셋, 25 m/s 초과) 프레임은 관성을 0 으로 리셋
+        const af = clamp((vf - rig._momVF) / dtM, -60, 60);
+        const ar = clamp((vr - rig._momVR) / dtM, -60, 60) + clamp(vf, -12, 14) * clamp(yr, -6, 6);   // 직선 가감속 + 구심(턴)
+        const kA = 1 - Math.exp(-dtM * 7);
+        rig._momAf = (rig._momAf || 0) + (af - (rig._momAf || 0)) * kA;
+        rig._momAr = (rig._momAr || 0) + (ar - (rig._momAr || 0)) * kA;
+        rig._momVF = vf; rig._momVR = vr;
+      } else if (rig._momVF != null) {
+        rig._momVF = 0; rig._momVR = 0; rig._momAf = 0; rig._momAr = 0;
+      } else { rig._momVF = 0; rig._momVR = 0; }
+    } else { rig._momVF = 0; rig._momVR = 0; rig._momAf = 0; rig._momAr = 0; }
+    rig._momX = rx; rig._momZ = rz; rig._momYaw = ryaw;
+    const tl = clamp((rig._momAf || 0) * 0.0075, -0.080, 0.105);      // 가속 → 앞으로 쏠림 · 감속 → 살짝 젖힘
+    const tr = clamp(-(rig._momAr || 0) * 0.0035, -0.055, 0.055);     // 턴·횡가속 → 안쪽으로 기울기
+    const kS = 1 - Math.exp(-dtM * 6.0);
+    rig._momLean = (rig._momLean || 0) + (tl - (rig._momLean || 0)) * kS;
+    rig._momRoll = (rig._momRoll || 0) + (tr - (rig._momRoll || 0)) * kS;
+    if (pose === "run" || pose === "idle" || pose === "ready" || pose === "ready_field" || pose === "wait_catch") { momLean = rig._momLean; momRoll = rig._momRoll; }
+  }
+
   if (pose === "idle") {
-    const br = Math.sin(T * 1.7 + seed) * 0.006;
-    hipY = 0.94 + br; lean = 0.09 + br; handL = [-0.27, 0.86, 0.09]; handR = [0.27, 0.86, 0.11];
-    torsoYaw = 0.08 * Math.sin(T * 0.9 + seed);
+    // 92차: 대기 생동감(Idle Life) — 선수마다(seed) 호흡 속도·위상·느린 무게 중심 이동·시야 훑기가 조금씩 달라 같은 박자로 서 있지 않는다.
+    //   T=0 · seed=0 에서 모든 항이 0 → 기존 포즈 레퍼런스 0-diff.
+    const hr = 1.55 + seed * 0.055;
+    const br = Math.sin(T * hr + seed) * 0.007;
+    const ws = Math.sin(T * (0.51 + seed * 0.023) + seed * 2.1);
+    hipY = 0.94 + br; lean = 0.09 + br; hipZ = 0.014 * ws; roll = 0.020 * ws;
+    handL = [-0.27 + 0.012 * ws, 0.86 + Math.sin(T * hr + seed * 1.3) * 0.008, 0.09];
+    handR = [0.27 + 0.012 * ws, 0.86 + Math.sin(T * hr + seed * 1.7) * 0.008, 0.11];
+    torsoYaw = 0.08 * Math.sin(T * (0.82 + seed * 0.04) + seed);
+    headYaw = 0.07 * Math.sin(T * (0.37 + seed * 0.031) + seed * 1.4);
+    headPitch = -0.04 + 0.02 * Math.sin(T * (0.29 + seed * 0.027) + seed * 2.6);
   } else if (pose === "ready") {
     // pre-pitch set position: knees bent, weight on the balls of the feet, glove ready
-    hipY = 0.85 + Math.sin(T * 2.0 + seed) * 0.005; lean = 0.30; hipZ = 0.02;
+    // 92차: 선수마다 호흡 주기·위상이 다르게 + 느린 무게 중심 이동 (T=0 · seed=0 0-diff)
+    const rr = 1.85 + seed * 0.06;
+    hipY = 0.85 + Math.sin(T * rr + seed) * 0.006; lean = 0.30 + Math.sin(T * rr + seed * 1.2) * 0.005;
+    hipZ = 0.02 + 0.010 * Math.sin(T * (0.62 + seed * 0.021) + seed * 2.3);
     footL = [-0.16, 0.085, 0.08]; footR = [0.16, 0.085, 0.0];
     handL = [-0.17, 0.86, 0.36]; handR = [0.20, 0.90, 0.26];
     eHintL = [-0.9, -0.2, -0.5]; eHintR = [0.9, -0.2, -0.5];
@@ -2498,6 +2558,9 @@ function poseFielder(rig, pose, opts) {
     handL = [rig.shL.x + relL[0], rig.shL.y + relL[1], rig.shL.z + relL[2]];
     handR = [rig.shR.x + relR[0], rig.shR.y + relR[1], rig.shR.z + relR[2]];
   }
+
+  // ── 92차: 관성 기울기 적용 — fade 전에 더해 자세 전환 블렌드가 관성까지 함께 섞는다 ──
+  if (momLean !== 0 || momRoll !== 0) { lean += momLean; roll += momRoll; }
 
   // 팔로스루 종료 후 다음 자세로의 cross-fade (opts.fadeFrom = 직전 팔로스루 로컬 포즈 스냅샷, opts.fadeW 0→1)
   if (opts.fadeFrom && opts.fadeW < 1) {

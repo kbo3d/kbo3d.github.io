@@ -471,8 +471,10 @@ function syncFielders(now, dt) {
         const wdur = (p && p.windupDur) || 0.42;
         let tdur;
         if (isThrowWind) tdur = (pose === "throw_seated") ? Math.min(0.12, wdur * 0.45) : Math.min(0.12, wdur * 0.62);
-        else if (pose === "receive_glove" || pose === "dive" || pose === "wait_catch") tdur = 0.10;
-        else tdur = 0.12;
+        else if (pose === "receive_glove" || pose === "dive") tdur = 0.10;
+        // 92차: 자세 전환 cross-fade 를 0.12 → 0.16초로 — 대기↔달리기·달리기→포구대기(wait_catch)/정지 경계에서
+        //   상체 기울기(lean)·무게 중심(hipY/hipZ) 스냅과 각가속도(저크)를 줄인다 (포구·다이빙·송구 윈드업은 기존 그대로).
+        else tdur = 0.16;
         tdur = Math.max(0.04, tdur);
         if (isThrowWind && S.throwAnim > 0.70) tdur = 0;   // 이미 릴리스 가드 구역이면 시작하지 않는다
         if (tdur > 0) { f._trSnap = rig._localPose; f._trT = 0; f._trDur = tdur; f._trWind = isThrowWind; }
@@ -849,7 +851,7 @@ function syncRunners(now, dt) {
     const rig = RIGS.runners[slot];
     const team = TEAMS[r.team];
     const ent = team.lineup[(r.isBatter ? S.orderIdx[r.team] : (r.orig * 3)) % 9];
-    if (rig.teamKey !== team.key + ":" + ent.num + ":" + ent.name) dressRig(rig, team, ent.num, ent.name);
+    if (rig.teamKey !== team.key + ":" + ent.num + ":" + ent.name) { dressRig(rig, team, ent.num, ent.name); r._cfSnap = null; r._cfT = null; r._cfTo = null; }
     let pose = "idle", yaw = Math.PI, runPhase = null, slideVal = null, slideRise = 0, sprintVal = 0, slideEntry = 1, slideRun = null;
     let drawX = r.x, drawZ = r.z;
     if (r.state === "run") {
@@ -957,7 +959,25 @@ function syncRunners(now, dt) {
     rig.root.rotation.set(0, yaw, 0);
     rig.root.scale.setScalar(1);
     rig.root.visible = true;
-    poseFielder(rig, pose, { now: now, seed: i * 2.3, runPhase: runPhase, dt: dt, showGlove: false, carryLoose: true, slide: slideVal, rise: slideRise, sprint: sprintVal, slideEntry: slideEntry, slideRun: slideRun });
+    // 92차: 주자 자세 전환 cross-fade — 달리기 시작(idle→run)·정지(run→idle/ready)·기립(slide→idle) 경계에서
+    //   직전 프레임 로컬 포즈 스냅샷으로 0.14초 부드럽게 이어 상체 기울기·무게 중심 스냅을 없앤다.
+    //   (슬라이딩 진입은 poseFielder 내부 slideEntry·slideRun 블렌드를 그대로 쓰므로 제외 — 이중 보간 0. 시각 전용)
+    let rFadeFrom = null, rFadeW;
+    if (rig._poseName && rig._localPose) {
+      if (rig._poseName !== pose) {
+        if (r._cfTo !== pose || r._cfFromName !== rig._poseName) {
+          if (pose !== "slide") { r._cfSnap = rig._localPose; r._cfT = 0; r._cfDur = 0.14; r._cfTo = pose; r._cfFromName = rig._poseName; }
+          else { r._cfSnap = null; r._cfT = null; r._cfTo = null; r._cfFromName = null; }
+        }
+      }
+      if (r._cfSnap && r._cfTo === pose) {
+        r._cfT = (r._cfT || 0) + (dt || 0.016);
+        const kCf = clamp(r._cfT / (r._cfDur || 0.14), 0, 1);
+        if (kCf >= 1) { r._cfSnap = null; r._cfT = null; r._cfTo = null; r._cfFromName = null; }
+        else { rFadeFrom = r._cfSnap; rFadeW = kCf * kCf * (3 - 2 * kCf); }
+      }
+    }
+    poseFielder(rig, pose, { now: now, seed: i * 2.3, runPhase: runPhase, dt: dt, showGlove: false, carryLoose: true, slide: slideVal, rise: slideRise, sprint: sprintVal, slideEntry: slideEntry, slideRun: slideRun, fadeFrom: rFadeFrom, fadeW: rFadeW, fadeLegs: pose !== "run" });
     hideGlove(rig);
     if (rig.glove) rig.glove.visible = false;
     if (r.state === "run" || r.state === "lead" || r.state === "retreat") {

@@ -2993,3 +2993,66 @@ CSS 2건 (HTML/JS 어디에도 등장하지 않는 셀렉터): `.dock-top`(1줄)
 - **0-diff**: `engine/` 0줄 변경 · `nodiff91` = `tmp/task90/nodiff90_after.json`(v0.87) 대비 4시나리오(pitch_take 620 · bat_mode 520 · rtts_ss_ground 320 · rtts_cf_fly 800) 완전 SAME · `verify17_fly.py` 8시나리오 0 FAIL.
 - `verify91.py`: esprima 0(전 .js 28개 + index 인라인 2블록) · `scope_check` 0 · 실명 0건 · `new THREE.` 0줄 · 변경 파일 7개 · 패치노트 v0.88 · index v0.88 · ARCHITECTURE 79장.
 - 릴리스: 백업 `/workspace/backups/baseball-3d_91st_stable` · 커밋 + 태그 **`v0.88-stable`** · origin 푸시 · 미러 `kbo3d/kbo3d.github.io` 배포 · 라이브 3곳 HTTP 200 · v0.88 · SHA-256 일치. 되돌리기는 `v0.87-stable`(ab6223c) 또는 백업 폴더.
+
+## 80. 92차(v0.89) — 전신 움직임 집중 개편 (투수 엉덩이↔상체 연동 · 골반→상체→어깨 키네틱 체인 · 동작 크로스페이드 · 관성 기울기 · 대기 생동감) + 투수 시점 뜬공 카메라 앙각 상한
+
+> 사용자 요청: “투수 시점에서 던지는거 볼때 엉덩이가 따로 놀아 던지는 폼 수정해줘” · “투수 시점에서 뜬 공에 화면 너무 많이 올라가” · “애들 움직임에 ai 추가하고 싶은데 더 자연스럽게 움직이라고” · “그 몸의 움직임을 자연스럽게 해줘” · “몸의 움직임에 집중해”
+> `engine/poses-anim.js` · `engine/scene-sync.js` · `engine/objects-camera.js` 최소 diff · 60fps 초경량 유지(추가 비용 poseFielder +2.4 µs/call = 0.0024ms) · 변경 파일 6개(`engine/poses-anim.js` · `engine/scene-sync.js` · `engine/objects-camera.js` · `data/patch-notes.js` · `index.html` · `ARCHITECTURE.md`) · 백업 `/workspace/backups/baseball-3d_92nd_stable` · 태그 `v0.89-stable`.
+
+### ① 투수 엉덩이↔상체 연동 — `poseTorso` · `posePitcher` (`engine/poses-anim.js`)
+
+- **원인**: `poseTorso(rig, hipX, hipY, hipZ, torsoYaw, lean, roll, hipsYaw)` 에서 `hipMesh`(골반)·`beltGroup`(벨트)은 `hipsYaw`, `torsoGroup`(가슴)은 `torsoYaw` 로 **따로 회전**했다. 77차 투수 전신 후면(pitch 카메라)에서 골반이 먼저 열리고 가슴이 뒤에 남는 구간(a 0.50~0.76)에 **분리각이 최대 1.2509 rad(71.7°)**까지 벌어져, 딱딱한 골반 블록·벨트가 저지 밖으로 돌아 나와 허리에서 몸이 두 동강 나 보였다.
+- **수정 1 — 소프트 상한 `pitchSepSoft(d)`**: `const PITCH_SEP_KNEE = 0.30, PITCH_SEP_MAX = 0.42, PITCH_BELT_BLEND = 0.35;`
+  - `|d| ≤ 0.30 rad` 이면 원래 값 그대로(미분 연속 · C1) → 초과분만 `knee + span·(1 − exp(−(x−knee)/span))` 로 지수 포화해 **0.42 rad(24.1°)에 점근**한다.
+  - `posePitcher`: `torsoYaw = hipsYaw + pitchSepSoft(torsoYaw − hipsYaw)` — 골반이 먼저 열리고 상체가 따라오는 키네틱 체인(hip leads, chest follows)은 유지하면서 분리각만 해부학적 범위로 묶는다.
+  - `pitcherReleaseHand(form)` 도 같은 `pitchSepSoft` 를 적용해 미리보기·실제 자세가 어긋나지 않는다.
+- **수정 2 — 벨트 완충**: `poseTorso(..., hipsYaw, beltBlend)` 9번째 인자(기본 0 = 기존 그대로 0-diff). `hipMesh` 는 골반 yaw 그대로, `beltGroup.rotation.y = pelvisYaw + (torsoYaw − pelvisYaw)·beltBlend` — 투수는 `PITCH_BELT_BLEND = 0.35` 로 골반과 가슴 사이를 35%만 따라가 **허리 이음새가 찢어져 보이지 않는다**.
+- **실측 (`tmp/task92/probe92_motion.py` → `motion_before.json` / `motion_after.json`)**:
+  - `|torsoYaw − hipsYaw|` 최대 **1.2509 rad(71.7°) → 0.4200 rad(24.1°)**(−66%) · a 0.60/0.64/0.68/0.72/0.76 분리각 1.082/1.137/1.174/1.023/0.605 → **0.420/0.420/0.420/0.420/0.411**.
+  - 벨트 블렌드 비율 오차 0.00000 · 60fps 프레임 간 벨트 yaw 점프 0.1971 → 0.1968(이음새 불연속 0) · 상체 각속도 피크 18.28 → 16.61 rad/s · 분리각 각속도 피크 16.71 → 15.04 rad/s.
+- **보호(0-diff)**: a = 0.80(릴리스)은 분리각 0.015 rad(소프트 knee 안) → torsoYaw −0.485 · hipsYaw −0.500 · **handR [0.13004, 1.7276, 0.75966] · releaseY 1.7276 이 v0.88 과 비트 동일**. `posePitcher` 는 a **0.474~0.777** 구간만 달라지고 0.778~0.85(릴리스·팔로우스루) 완전 동일 · `pitcherReleaseHand(null)` 동일 · `batterPoseAt` 222점 격자 0-diff · `poseFielder` 테스트훅 now:0 10자세 0-diff.
+
+### ② 동작 전환 cross-fade — `engine/scene-sync.js`
+
+- **수비수**: 61차 전환 fade 의 기본 지속시간을 0.12 → **0.16초** 로(`else tdur = 0.16;` · `receive_glove`·`dive` 0.10 · 송구 윈드업 상한 그대로). idle↔run·run↔ready_field·run↔wait_catch 등에서 `lean`·`roll`·`hipY/hipZ`·`torsoYaw/hipsYaw` 스냅이 줄어든다. 달리기 중에는 17차 규칙대로 `fadeLegs=false`(상체·팔만 블렌드 · 다리는 새 사이클).
+- **주자 (신규 `syncRunners`)**: `rig._poseName` 이 바뀌면 `rig._localPose` 스냅샷을 떠서 **0.14초 smoothstep** cross-fade(`r._cfSnap/r._cfT/r._cfDur/r._cfTo`, `poseFielder` 의 `fadeFrom/fadeW` 로 전달). 대상은 **달리기 시작(idle→run) · 정지(run→idle/ready) · 기립(slide→idle)** — 슬라이딩 진입은 기존 `slideEntry`/`slideRun` 블렌드를 그대로 쓰므로 제외(이중 보간 0). 달리기 중 다리는 `fadeLegs: pose !== "run"` 로 즉시 사이클. 새 주자가 슬롯에 들어오면(`dressRig`) 스냅샷 초기화. **시각 전용** — 판정·물리 불변.
+
+### ③ 관성 기울기 Momentum Lean — `poseFielder` (`engine/poses-anim.js`)
+
+- `opts.dt` 를 넘기는 렌더 경로에서만 계산(테스트훅 `now` 고정 호출은 0-diff). `rig.root.position`·`rotation.y` 의 프레임 델타로 **로컬 전진 속도 vf · 횡 속도 vr · 요 레이트 yr** 를 구해
+  - `af = (vf − vf_prev)/dt`(가속·감속) → 저역통과(0.14초) → `lean += clamp(momAf·0.0075, −0.080, +0.105)`
+  - `ar = (vr − vr_prev)/dt + vf·yr`(횡가속 + 구심=턴) → `roll += clamp(−momAr·0.0035, ±0.055)`
+  - 스프링 감쇠 `1 − exp(−dt·6.0)` 로 따라가고 힘이 사라지면 0 으로 복귀. 순간이동(프레임 이동속도 25 m/s 초과 — 배치 전환·리셋) 프레임은 관성을 0 으로 리셋한다. 적용 자세는 run·idle·ready·ready_field·wait_catch(정지 후에도 여운이 남아 상체가 살짝 젖혔다 돌아온다).
+- 합성 실측(정지→0→9 m/s 가속 18프레임→정속→1.3 rad/s 턴→감속→정지): 가속 시 lean **0.34 → 0.43(+0.092 rad = 5.3°)** 앞으로 · 감속 시 0.086 → 0.043(−0.043 rad 젖힘) · 턴 구간 roll −0.025 → −0.049(안쪽 기울기) · 정지 후 약 0.4초에 걸쳐 원래 자세(0.09)로 복귀.
+
+### ④ 대기 생동감 Idle Life — `poseFielder` idle·ready
+
+- `idle`: 선수별 호흡 주기 `hr = 1.55 + seed·0.055` · 위상 `seed`, 느린 **무게 중심 이동** `ws = sin(T(0.51+seed·0.023) + seed·2.1)` → `hipZ = 0.014·ws` · `roll = 0.020·ws` · 양손 x/y 미세 흔들림 · **시야 훑기** `headYaw = 0.07·sin(T(0.37+seed·0.031)+seed·1.4)` · `headPitch` 미세 변화.
+- `ready`: 호흡 주기 `1.85 + seed·0.06` · `lean = 0.30 + 0.005·sin(…)` · `hipZ = 0.02 + 0.010·sin(… 느린 주기)`.
+- 실측(수비수 7명 · seed = i·1.7): idle 진폭 roll 0 → 0.012~0.035 rad · hipZ 0 → 0.008~0.024 m · headYaw 0 → 0.025~0.111 rad · 선수 0↔3 상관 hip 0.594 · roll 0.872 · head −0.26 (같은 박자 아님). T=0·seed=0 에서 모든 항 0 → 레퍼런스 0-diff.
+
+### ⑤ 투수 시점 뜬공 카메라 앙각 상한 — `computeCameraGoal` foul·track (`engine/objects-camera.js`)
+
+- **원인**: `foul`·`track` 분기의 auto-frame 이 `b.y` 를 그대로 프레이밍해, 높은 팝플라이(정점 32.6m)에서 `midA` 가 6.8°까지 치솟고 fov 가 53°까지 벌어지며 **화면 대부분이 하늘**이 되고 그라운드·내야수·추격수가 화면 아래로 사라졌다.
+- **수정**: `const PITCH_FLY_FRAME_Y = 16.0, PITCH_FLY_MIDA = 0.22, PITCH_FLY_FOV_MAX = 50; const pitcherPov = (S.mode === "pitch") || (typeof isRttsP === "function" && isRttsP()); const frameY = pitcherPov ? Math.min(b.y, 16.0) : b.y;`
+  - `camGoal.py` 상승분·`topA` 를 `frameY` 기준으로 → `midA` 는 사실상 수평(`Math.min(midA, 0.22)`).
+  - `fov` 는 실제 공 높이 각까지 담되 `midA + 0.46` 을 넘기지 않고 `[30, 50]` 으로 클램프(`pitcherPov` 만 · 그 외 모드는 기존 식 그대로 0-diff).
+- **실게임 실측 (`tmp/task92/probe92_flycam.py` — `BB.startMode('pitch')` → `startBattedBall` → tick/syncEngine 60fps, `flycam_before.json` / `flycam_after.json`)**:
+
+| 시나리오(정점) | 카메라 앙각 최대 | 평균 | fov 최대 | 공 화면 안 | 추격수 화면 안 | 지면(15m) 화면 안 |
+|---|---|---|---|---|---|---|
+| 높은 팝플라이 32.6m@38.4m | 6.81° → **0.38°** | 3.03° → −0.44° | 53.3° → 50° | 229 → 211 / 229 (정점 ±0.15초만 상단 가장자리) | 212/212 | 31 → **169** / 229 |
+| 짧은 팝플라이 24.8m@25.2m | 4.90° → **0.63°** | 1.32° → −0.64° | 54.0° → 50° | 194 → 194 / 194 | 177/177 | 148 → **163** / 194 |
+| 파울 팝플라이 25.1m@33.2m | 5.57° → **1.15°** | 1.84° → −0.34° | 54.0° → 50° | 198 → 198 / 198 | 191/191 | 70 → **130** / 198 |
+| 외야 뜬공 17.7m@37.9m | 0.64° → 0.15° | −1.32° → −1.45° | 41.1° → 41.1° | 167/167 | 150/150 | 27/167 동일 |
+| 땅볼(주자 1루) | −4.77° 동일 | 동일 | 30.0° 동일 | 149/149 | 132/132 | 149/149 동일 |
+| 타자 모드 bat 2시나리오 | **0-diff** | — | — | — | — | — |
+
+### ⑥ 저크 실측 · 성능 · 캡처 · 검증 (`tmp/task92/`)
+
+- **전환 경계 저크** (`probe92_flycam.py`, 6개 투수 플레이 · 7야수+주자 로컬 포즈 60fps · 자세 이름이 바뀌는 프레임 ±5프레임의 가속도 크기 합): **lean 6,816 → 2,956(−56.6%) · roll 695 → 381(−45.2%) · hipY 1,797 → 933(−48.1%) · torsoYaw 4,063 → 2,522(−37.9%)**. 주자 idle→run 경계 lean 저크 **110,056 → 4,581(−95.8%)** · roll 10,934 → 870 · hipY 17,615 → 933 · run→idle 110,570 → 4,955 · roll 10,934 → 717 · hipY 17,615 → 933.
+- **성능** (`probe92_motion.py` 3,000회 평균): `poseFielder('run', dt)` 5.9 → 6.0~8.3 µs/call(**최대 +2.4 µs = 0.0024ms ≪ 0.05ms**) · `poseFielder('idle', dt)` 4.5 → 4.1~5.1 µs · `posePitcher` 5.9 → 5.0~5.9 µs(측정 잡음 내) · `new THREE.`·`new T3.` 추가 **0줄**.
+- **캡처** (`shots92.py` → `shots/`): `before92_pitcher_a056/a066/a074/a080.png` · `after92_pitcher_a056/a066/a074/a080.png` · `cmp92_pitcher_rear_mid.png`(BEFORE/AFTER 3단 비교 — BEFORE a=0.66 에서 상체가 골반보다 71.7° 앞서 등번호가 옆으로 돌아가고, AFTER 는 등번호가 골반과 한 몸으로 정면을 향한다) · `before92_pitcher_fly.png`(하늘·담장만) / `after92_pitcher_fly.png`(외야 잔디·내야 흙·수비수·전광판이 한 화면).
+- **검증** (`verify92.py`): esprima 0(전 .js + index 인라인 2블록) · `scope_check` 0 · `verify17_fly.py` 8시나리오 **0 FAIL** · pageerrors 0 · consoleErrors 0 · 실명 0건 · 변경 파일 6개 · 패치노트 v0.89 · index v0.89 · ARCHITECTURE 80장(80장 = 이 장).
+- **보호(91차 그대로)**: 국제대회 4종·국가대표 스타 로스터·병역 특례·포스팅 가산점·트로피 진열장 · 시즌 어워드 21종 · 스킬 트리 4보드 76노드 · 스위퍼 · 77차 투수 전신 프레이밍 · 79차 투구 임팩트 홀드 · 타격폼 시그니처 · 실명 0건.
+- **릴리스**: 기존 `v0.88-stable`(1f570d4) 태그는 그대로 · `/workspace/backups/baseball-3d_92nd_stable` 백업 · 커밋 + 태그 **`v0.89-stable`** · origin 푸시 · 미러 `kbo3d/kbo3d.github.io` 배포 · 라이브 3곳 HTTP 200 · v0.89 · SHA-256 일치. 되돌리기는 `v0.88-stable`(1f570d4) 또는 위 백업 폴더.

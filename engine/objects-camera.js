@@ -377,6 +377,12 @@ function computeCameraGoal() {
   const inPlay = S.phase === "play" && p && p.kind === "hit";
   // 파울 타구 카메라: 포구되지 않은 파울 타구가 날아가는 동안 + 파울 콜(dead) 구간에 공 자체를 따라간다
   const foulCam = !!(p && p.kind === "hit" && !p.caught && (p.foulContact || p.foul) && (S.phase === "play" || S.phase === "dead"));
+  // 92차: 투수 시점(pitch 모드 · RTTS 투수) 뜬공/팝플라이 카메라 앙각 상한 — 높은 공을 따라 하늘로 치솟아
+  //   그라운드·수비수가 화면 아래로 사라지던 것 수정. 프레이밍용 공 높이는 16m 상한(→ 앙각 사실상 수평, 최대 12.6°),
+  //   화각은 실제 공 높이까지 담되 50° 를 넘기지 않게 안정화. (타자 모드 bat · 야수 RTTS 는 기존 그대로 0-diff)
+  const PITCH_FLY_FRAME_Y = 16.0, PITCH_FLY_MIDA = 0.22, PITCH_FLY_FOV_MAX = 50;
+  const pitcherPov = (S.mode === "pitch") || (typeof isRttsP === "function" && isRttsP());
+  const frameY = pitcherPov ? Math.min(b.y, PITCH_FLY_FRAME_Y) : b.y;
   let cat = "";
   if (pitchHold) {
     // 79차: 투수 시점 타격 임팩트 홀드 — 맞는 순간부터 0.24초까지 마운드 투수 시점 그대로(임팩트·팔로스루 노출)
@@ -455,20 +461,23 @@ function computeCameraGoal() {
     const tt = clamp(dist / 92, 0, 1);
     // stay on the home side of the play: slide a little with the ball, rise, and never back up past the backstop
     camGoal.px = clamp(b.x * 0.18, -8, 8);
-    camGoal.py = 7.1 + clamp(b.y * 0.12, 0, 2.6) + tt * 1.4;
+    camGoal.py = 7.1 + clamp(frameY * 0.12, 0, 2.6) + tt * 1.4;
     camGoal.pz = clamp(-13.6 + tt * 5.2, -13.6, -6.0);
     // home-stands / backstop fouls: keep the look point in front of the plate bowl so the camera never swings behind the backstop
     const fx = b.x;
     const fz = Math.max(b.z, -3.5);
     const d3 = Math.max(10, Math.hypot(fx - camGoal.px, fz - camGoal.pz));
     // auto-frame: ball near the top of the frame, foul ground & the fielder reaction at the bottom
-    const topA = Math.atan2((b.y + 3.2) - camGoal.py, d3);
+    const topA = Math.atan2((frameY + 3.2) - camGoal.py, d3);
     const botA = Math.atan2(0.0 - camGoal.py, d3);
-    const midA = topA * 0.52 + botA * 0.48;
+    let midA = topA * 0.52 + botA * 0.48;
+    if (pitcherPov) midA = Math.min(midA, PITCH_FLY_MIDA);
     camGoal.tx = fx;
     camGoal.ty = camGoal.py + Math.tan(midA) * d3;
     camGoal.tz = fz;
-    camGoal.fov = clamp(((topA - botA) * 180 / Math.PI) / 0.68, 30, 54);
+    camGoal.fov = pitcherPov
+      ? clamp(((Math.max(topA, Math.min(Math.atan2((b.y + 3.2) - camGoal.py, d3), midA + 0.46)) - botA) * 180 / Math.PI) / 0.68, 30, PITCH_FLY_FOV_MAX)
+      : clamp(((topA - botA) * 180 / Math.PI) / 0.68, 30, 54);
   } else if (inPlay && p.t >= 0.22) {
     // ── live ball tracking broadcast camera (after a crisp glimpse of contact & swing!) ──
     cat = "track";
@@ -479,17 +488,20 @@ function computeCameraGoal() {
     const focusX = ch ? lerp(b.x, ch.x, gk) : b.x;
     const focusZ = ch ? lerp(b.z, ch.z, gk) : b.z;
     camGoal.px = clamp(focusX * 0.11, -5, 5);
-    camGoal.py = 7.3 + clamp(b.y * 0.13, 0, 2.8) + t * 1.5;
+    camGoal.py = 7.3 + clamp(frameY * 0.13, 0, 2.8) + t * 1.5;
     camGoal.pz = -13.6 + t * 5.2;
     camGoal.tz = focusZ;
     const d3 = Math.max(10, Math.hypot(focusX - camGoal.px, focusZ - camGoal.pz));
     // auto-frame: ball height on top, the play on the ground at the bottom (kept from over-zooming)
-    const topA = Math.atan2((b.y + 4.2) - camGoal.py, d3);
+    const topA = Math.atan2((frameY + 4.2) - camGoal.py, d3);
     const botA = Math.atan2(0.0 - camGoal.py, d3);
-    const midA = topA * 0.50 + botA * 0.50;
+    let midA = topA * 0.50 + botA * 0.50;
+    if (pitcherPov) midA = Math.min(midA, PITCH_FLY_MIDA);
     camGoal.tx = focusX;
     camGoal.ty = camGoal.py + Math.tan(midA) * d3;
-    camGoal.fov = clamp(((topA - botA) * 180 / Math.PI) / 0.66, 30, 54);
+    camGoal.fov = pitcherPov
+      ? clamp(((Math.max(topA, Math.min(Math.atan2((b.y + 4.2) - camGoal.py, d3), midA + 0.46)) - botA) * 180 / Math.PI) / 0.66, 30, PITCH_FLY_FOV_MAX)
+      : clamp(((topA - botA) * 180 / Math.PI) / 0.66, 30, 54);
   } else if (S.mode === "bat") {
     // ── batting broadcast lens: closer & centered on the strike zone, pulls back on contact to show the full swing ──
     cat = "mode";
