@@ -2513,3 +2513,52 @@ CSS 2건 (HTML/JS 어디에도 등장하지 않는 셀렉터): `.dock-top`(1줄)
 - **검증 (`tmp/task80/verify80.py` · probe80.py · sim80.py · soak80.py · nodiff80.py)**: esprima 0(전 .js 27개 + index 인라인 2블록) · `scope_check` 미정의 참조 0 · pageerrors 0 · consoleErrors 0 · 실명 0건 · `new THREE.` 0줄 · UI 문구/힌트 추가 0건 · 패치노트 v0.77 · index v0.77 · ARCHITECTURE 68장.
 - **보호**: 72차 고속 직구 FOV 펀치·미트 포구 킥 · 73차 투구 중 하얀 줄 제거 · 74차 `WALKUP_FAR ±9.2m` · 75차 커리어 투수 하이라이트(SP·RP·CP) · 76차 외야 플라이 아웃 즉시 마운드 컷(`PITCH_CAM_SPD 1.8`) · 77차 투수 전신 프레이밍(`PITCH_Z0 42.0`) · 78차 `hairBack.visible = false` · 79차 `PITCH_CONTACT_HOLD = 0.24` · 46차 AI 타자 스윙률(존 0.68) · 47차 리그 존 비율 — 전부 무변경.
 - **릴리스**: 커밋 + 태그 `v0.77-stable` · 백업 `/workspace/backups/baseball-3d_80th_stable` · 미러 `/workspace/tmp/kbo3d_deploy` → `kbo3d/kbo3d.github.io` · 라이브 3곳 HTTP 200 · `v0.77` · SHA-256 일치.
+
+## 69. 81차 — AI 타자 구속 변화 심리 + 승부 유인구 추격(레버리지) (v0.78)
+
+- **요청**: 사용자 "타자가 갑자기 느린공 와도 당황하고 계속 빠른공 와도 당황하게 ㅇㅋ?" · "타자가 막 유인구 같은거에 따라오게 막 높은 직구나 빠지는 슬라이더, 포크나" · "특히 뭐 주루 선수가 많거나 역전 기회거나 아니면 불리한 카운트일때 그렇게 되게 해줘"
+- **범위**: `engine/gameplay-sim.js` · `data/patch-notes.js` · `index.html` · `ARCHITECTURE.md` 4파일 — 새 3D 메시·머티리얼·드로우콜 0(`new THREE.` 0줄), UI 문구·토스트·배지 0개, `aiMindBegin` ③·④ 블록 최소 diff.
+- **원인 (`engine/gameplay-sim.js` `aiMindBegin` ③)**: 80차 ③은 `dkmh ≥ 14 && upDownOpp`(상하 반대 코스까지 충족)일 때만 `tunnel` 이 걸려 같은 높이/중간 높이의 갑자기 느린 공에는 반응이 없었고, 빠른 공이 계속되면 `samePitchRun` 으로 오히려 유리해졌다. 유인구(존 바깥) 추격도 카운트·주자·점수 상황과 무관하게 일정했다.
+- **설계 (`engine/gameplay-sim.js` `aiMindBegin`)**:
+  - **상수**: `AI_MIND_KMH_FAST = 140`(실제 빠른 공 최소 구속) · `AI_MIND_KMH_SLOW = 12`(갑자기 느린 공 낙폭) · `AI_MIND_KMH_SLOW_SET = 10`(연속 빠른 공 뒤 느린 공 낙폭) · `AI_MIND_CHASE_BD = 0.22`(존 바로 바깥 한계) · `AI_MIND_SWINGOUT_CAP = 1.55`(유인구 추격 상한).
+  - **구속 변화 심리 ③**:
+    - `fastRun` = 현재 공 포함 연속 실제 빠른 공(`four`/`two` · `kmh ≥ 140`) 수 · `prevFastRun` = 직전까지의 연속 수.
+    - `tunnel`(≥14km/h + 상하 반대) 최우선 그대로 → `sudden_slow_set`(prevFastRun ≥ 2 && prev.kmh − kmh ≥ 10): `contactProb ×0.97 · q −0.01 · 유인구 swingOut ×1.18` → `sudden_slow`(prev.kmh − kmh ≥ 12): `contactProb ×0.985 · q −0.006 · 유인구 swingOut ×1.12` → `same`(±6km/h · 같은 높이 · 다른 구종)은 `fastRun < 3` 일 때만.
+    - `fast_rush`(fastRun ≥ 3 · `tTag === "none"` · `!sameSpot3`): `contactProb ×0.985 · q −0.006 · 존 안 스윙 ×1.04` · `fast_rush4`(fastRun ≥ 4): `×0.97 · q −0.01 · 스윙 ×1.06`. `sameSpot3 = run ≥ 2 && prev.key === info.key && prev.h === course.h` → 같은 구종·같은 높이 3연속은 기존 `read3` 간파 유지. 140km/h 미만 직구(고교급)는 `fastRun` 에 세지 않는다.
+  - **승부 유인구 추격 ④**: `!inZ && !(balls === 3 && strikes <= 1)`(3-0·3-1 OFF) 에서 `borderDist ≤ 0.22` 일 때 —
+    - 높은 직구(`four`/`two`, `py > ZONE.yT`): `swingOut ×1.18`(2스트라이크 `×1.25`) · 바깥 슬라이더(`px < xL || px > xR`): `×1.20`(2K `×1.28`) · 떨어지는 포크·체인지업·커브(`py < ZONE.yB`): `×1.22`(2K `×1.30`).
+    - 레버리지: 직전 공과 상하/좌우 반대(터널링) `×1.06` · 0-2 `×1.08` · 1-2 `×1.04`(2-2 는 2K 기본값) · 득점권 또는 주자 2명+ `×1.10`(득점권+2명+ `×1.14`) · 주자 출루 + 공격 팀 기준 동점·1~3점 차 추격(또는 `S.inning ≥ 7 && |diff| ≤ 3`) `×1.12` — 점수는 `S.runs`(home/away) · `battingTeam()` 기준. 최종 `swingOut` 1.55 상한.
+    - `S.aiMind.last` 에 `fastRun` · `chase` 태그 추가(내부 상태 전용, UI 0).
+  - **계수 조정(밸런스)**: 설계 원안(0.87/−0.08 · 0.82/−0.11 · 0.89/−0.07 · 0.85/−0.10)은 9,000 PA에서 MLB 타율이 ~.226까지 떨어져(밴드 하한 .240) 빈도(MLB sudden_slow 19% · fast_rush 13% · tunnel 14%)에 비해 과했다 — 제거 실험(MLB seed1) sudden_slow 계열 −0.0107 · fast_rush 계열 −0.0070 · 유인구 추격 −0.0003. 단계 조정(D 0.94/0.965 → E 0.955/0.975 → 모두 MLB .23996) 후 최종 F(0.985/−0.006 · 0.97/−0.01)로 확정. 스윙 계열(swingOut 1.12/1.18 · swingIn 1.04/1.06)과 유인구 추격·레버리지는 설계값 그대로.
+- **시나리오 실측 — `tmp/task81/probe81.py` (before v0.77 → after v0.78 · 1,000회 × 시나리오 · 시드 8101 · pageerrors 0 · consoleErrors 0)**:
+
+| 시나리오 | before (v0.77) | after (v0.78) |
+|---|---|---|
+| 갑자기 느린 공 — 포심 152 → 같은 높이 체인지업 131 | cp 0.685 · q 0.621 | `sudden_slow`, cp **0.678** · q **0.617** |
+| 연속 빠른 공 2구 뒤 체인지업 | cp 0.687 · q 0.623 | `sudden_slow_set`, cp **0.666** · q **0.607** |
+| 존 밖 같은 높이 체인지업 | 스윙 24.8% | `sudden_slow`, 스윙 **30.7%** (swingProb 0.256→0.287) |
+| 빠른 공 3연속(코스 섞음) | 스윙 68.1% · cp 0.808 · q 0.759 | `fast_rush`, 스윙 **72.1%** · cp **0.796** · q **0.744** |
+| 빠른 공 4연속 | 스윙 67.9% · cp 0.810 · q 0.670 | `fast_rush4`, 스윙 **70.8%** · cp **0.761** · q **0.661** |
+| 같은 자리 같은 포심 3연속 | cp 0.880 · q 0.810 (`read3`) | **동일** (`tTag none`, `read3` 유지) |
+| 137/135/137 저속 직구 3연속 | cp 0.840 | **동일** (`fast_rush` 미발동) |
+| 높은 직구 유인구 (1-1 / 0-2 / 2-2) | 0.256 / 0.246 / 0.246 | **0.302 / 0.332 / 0.307** |
+| 바깥 슬라이더 유인구 (1-1 / 0-2 / 2-2) | 0.256 / 0.246 / 0.246 | **0.307 / 0.340 / 0.315** |
+| 떨어지는 포크 유인구 (1-1 / 0-2 / 2-2) | 0.256 / 0.246 / 0.246 | **0.313 / 0.345 / 0.320** |
+| 3-0 / 3-1 · 너무 먼 공(bd 0.30) | 7.0~8.5% / 24.2% | **동일** (`chase none`) |
+| 레버리지 — 평범한 0-0 무주자 vs 0-2 만루·8회 역전 기회 | 14.3% vs 23.8% | **16.0% vs 40.3%** (swingProb 0.141→0.169 vs 0.246→0.381) |
+
+- **80차 회귀 — `probe80.py` 재실행(v0.78)**: 슬라이더 3연속 `0.702 → 0.730 → 0.806` · q 0.771 · 2-0 노림수 적중 0.869 / 역수 0.703 · 3-0 코너 17.2% · 가운데 78.7% · 유인구 6.4% · 3루 득점권 0.724 vs 0.696 — v0.77과 동일. 터널링 cp 0.273 유지, 유인구 스윙 29.9% → 37.3%(터널링 + 유인구 추격).
+- **시즌 밸런스 회귀 — `tmp/task81/sim81.py` (1,500 PA × 2시드 = 3,000 PA/리그 · 총 9,000 PA · 하네스는 80차 sim80.py 동일 · before v0.77 → after v0.78)**:
+
+| 리그 | 타율 | K% | BB% | HR/PA | 배럴% |
+|---|---|---|---|---|---|
+| 고교 | .2799 → **.2708** | 24.07 → **25.70** | 7.47 → **6.70** | 0.93 → 1.00 | 4.92 → 4.98 |
+| KBO | .2737 → **.2709** | 19.17 → **20.63** | 7.70 → **6.97** | 3.20 → 3.30 | 8.34 → 8.38 |
+| MLB | .2445 → **.2418** | 20.97 → **22.07** | 7.43 → **7.07** | 2.83 → 2.93 | 12.76 → 12.84 |
+
+  - 3리그 전부 현실 밴드(타율 .240~.290 · K% 15~27 · BB% 5~12) 안. 통합 타율 **.2661 → .2611** · K% **21.40 → 22.80** · BB% **7.53 → 6.91**.
+- **소크 — `tmp/task81/soak81.py` (실제 투수 모드 10타석 + RTTS 투수 4타석 + RTTS 유격수)**: 슬라이더 3연속 `read2 → read3` · 포심·투심 교차 2연속 뒤 체인지업 `sudden_slow_set` · 포크 뒤 커브 `sudden_slow` · 새 경기 `startMode` 후 `S.aiMind = null` · RTTS 투수 동작 · RTTS 야수(SS) `aiMind` 생성 0 — 위반 0 · pageerrors 0 · consoleErrors 0.
+- **0-diff 회귀 — `tmp/task81/nodiff81.py` (before v0.77 = after v0.78)**: 투수 모드 루킹 620프레임 · 타자 모드 520프레임 · RTTS 유격수 땅볼 800프레임 · RTTS 중견수 뜬공 800프레임 — 상태·카메라 차이 0행. `verify17_fly.py` 8시나리오 0 FAIL.
+- **검증 (`tmp/task81/verify81.py` · probe81.py · sim81.py · soak81.py · nodiff81.py)**: esprima 0(전 .js 27개 + index 인라인 2블록) · `scope_check` 미정의 참조 0 · pageerrors 0 · consoleErrors 0 · 실명 0건 · `new THREE.` 0줄 · 화면 문구/힌트 UI 추가 0건 · 패치노트 v0.78 · index v0.78 · ARCHITECTURE 69장.
+- **보호**: 80차 `S.aiMind`(기억·노림수·터널링·상황 판단) · 79차 `PITCH_CONTACT_HOLD 0.24` · 78차 `hairBack.visible=false` · 77차 `PITCH_Z0 42.0` · 76차 즉시 컷(`PITCH_CAM_SPD 1.8`) · 72차 고속 직구 FOV 펀치 · 46차 AI 타자 스윙률(존 0.68) · 47차 리그 존 비율 — 전부 무변경.
+- **릴리스**: 커밋 + 태그 `v0.78-stable` · 백업 `/workspace/backups/baseball-3d_81st_stable` · 미러 `/workspace/tmp/kbo3d_deploy` → `kbo3d/kbo3d.github.io` · 라이브 3곳 HTTP 200 · `v0.78` · 변경 파일 SHA-256 일치 확인.

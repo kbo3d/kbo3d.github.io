@@ -1032,6 +1032,11 @@ function approachForBatter(bat) {
 const AI_MIND_HIST_MAX = 12;
 const AI_MIND_KMH_TUNNEL = 14;
 const AI_MIND_KMH_SAME = 6;
+const AI_MIND_KMH_FAST = 140;      // 81차(v0.78): 계속 빠른 공 압박은 140km/h 이상 실제 빠른 공(포심·투심)만
+const AI_MIND_KMH_SLOW = 12;       // 81차(v0.78): 직전 공보다 갑자기 느려진 낙폭(km/h) → sudden_slow
+const AI_MIND_KMH_SLOW_SET = 10;   // 81차(v0.78): 연속 빠른 공 뒤 느린 공 낙폭(km/h) → sudden_slow_set
+const AI_MIND_CHASE_BD = 0.22;     // 81차(v0.78): 승부 유인구 추격 — 존 바로 바깥(이보다 멀리 빠진 공은 제외)
+const AI_MIND_SWINGOUT_CAP = 1.55; // 81차(v0.78): 유인구 추격 배율 과중첩 방지 상한(볼넷이 사라지지 않게)
 function aiMindFresh() { return { gen: S.gen, hist: {}, atBat: null, last: null }; }
 function aiMindState() {
   if (!S.aiMind || S.aiMind.gen !== S.gen) S.aiMind = aiMindFresh();
@@ -1112,18 +1117,69 @@ function aiMindBegin(info) {
   else { ctMul *= 0.87; qAdd -= 0.09; gTag = "miss"; }   // 구종 역수(직구↔변화구) 또는 코스 반대 → 타이밍 붕괴
 
   // ③ 완급 & 볼배합(터널링) — 구속 차 ≥14km/h + 상하 반대 코스면 시선·타이밍 붕괴, 같은 높이·비슷한 구속 반복은 맞추기 쉬움
-  let swingOut = 1, tTag = "none";
+  //    81차(v0.78): 같은 높이에서도 갑자기 느린 공(sudden_slow)에 타이밍이 앞서 당황 · 3구+ 계속 빠른 공(fast_rush)에 타이밍이 밀려 조급
+  let swingOut = 1, tTag = "none", chaseTag = "none";
+  // 실제 빠른 공(포심/투심 · 140km/h 이상) 연속 — 느린 공 연투는 해당 없음 · prevFastRun 은 직전까지의 연속 빠른 공 수
+  let fastRun = 0, prevFastRun = 0;
+  if (fast && kmh >= AI_MIND_KMH_FAST) {
+    fastRun = 1;
+    for (let i = hist.length - 1; i >= 0; i--) { if (hist[i].fast && (hist[i].kmh || 0) >= AI_MIND_KMH_FAST) fastRun++; else break; }
+  }
+  for (let i = hist.length - 1; i >= 0; i--) { if (hist[i].fast && (hist[i].kmh || 0) >= AI_MIND_KMH_FAST) prevFastRun++; else break; }
   if (prev) {
     const dkmh = Math.abs(kmh - (prev.kmh || 0));
     const upDownOpp = (prev.h === "high" && course.h === "low") || (prev.h === "low" && course.h === "high");
+    const slowDrop = (prev.kmh || 0) - kmh;
     if (dkmh >= AI_MIND_KMH_TUNNEL && upDownOpp) {
       ctMul *= 0.82; qAdd -= 0.10; if (!inZ) swingOut *= 1.18; tTag = "tunnel";
-    } else if (dkmh < AI_MIND_KMH_SAME && prev.h === course.h && prev.key !== info.key) {
+    } else if (prevFastRun >= 2 && slowDrop >= AI_MIND_KMH_SLOW_SET) {
+      // 81차: 연속 빠른 공 뒤 갑자기 느린 공 — 눈이 빠른 공에 굳어 타이밍이 크게 앞선다
+      ctMul *= 0.97; qAdd -= 0.01; if (!inZ) swingOut *= 1.18; tTag = "sudden_slow_set";
+    } else if (slowDrop >= AI_MIND_KMH_SLOW) {
+      // 81차: 직전 공에서 −12km/h 이상 갑자기 느려진 공 — 같은 높이/중간 높이여도 타이밍이 앞으로 쏠려 당황
+      ctMul *= 0.985; qAdd -= 0.006; if (!inZ) swingOut *= 1.12; tTag = "sudden_slow";
+    } else if (fastRun < 3 && dkmh < AI_MIND_KMH_SAME && prev.h === course.h && prev.key !== info.key) {
       ctMul *= 1.03; tTag = "same";
     }
   }
+  // 81차: 계속 빠른 공 압박 — 같은 구종·같은 높이 3연속(read3 간파)이 아닌 빠른 공 3구+ 부터 타이밍이 밀려 조급(늦을까 봐)
+  const sameSpot3 = (run >= 2 && prev && prev.key === info.key && prev.h === course.h);
+  if (tTag === "none" && fastRun >= 3 && !sameSpot3) {
+    if (fastRun >= 4) { ctMul *= 0.97; qAdd -= 0.01; swingIn *= 1.06; tTag = "fast_rush4"; }
+    else { ctMul *= 0.985; qAdd -= 0.006; swingIn *= 1.04; tTag = "fast_rush"; }
+  }
+  // ④ 승부 유인구 추격 — 존 바로 바깥(borderDist ≤ 0.22)의 높은 직구 · 바깥으로 빠지는 슬라이더 · 낮게 떨어지는 포크/체인지업/커브
+  //    81차(v0.78): 압박(불리한 카운트 — 특히 0-2 최대 · 주자 많음/득점권 · 역전·동점 기회)에 비례해 더 잘 속는다
+  //    3-0·3-1 타자 유리 카운트는 여유가 있으므로 OFF · 과중첩 방지 위해 최종 swingOut 은 1.55 상한
+  if (!inZ && !(S.balls === 3 && S.strikes <= 1)) {
+    const dxo = Math.max(ZONE.xL - px, px - ZONE.xR, 0), dyo = Math.max(ZONE.yB - py, py - ZONE.yT, 0);
+    if (Math.hypot(dxo, dyo) <= AI_MIND_CHASE_BD) {
+      const k2 = (S.strikes === 2);
+      let ch = 0;
+      if (fast && py > ZONE.yT) { ch = k2 ? 1.25 : 1.18; chaseTag = "high_fast"; }                                              // 높은 직구(포심·투심)
+      else if (info.key === "slider" && (px < ZONE.xL || px > ZONE.xR)) { ch = k2 ? 1.28 : 1.20; chaseTag = "out_slider"; }     // 바깥으로 빠지는 슬라이더
+      else if ((info.key === "fork" || info.key === "change" || info.key === "curve") && py < ZONE.yB) { ch = k2 ? 1.30 : 1.22; chaseTag = "low_drop"; }  // 낮게 떨어지는 포크·체인지업·커브
+      if (ch > 0) {
+        let lever = ch;
+        // 직전 공과 상하/좌우 반대(터널링)면 한 단계 더 속는다
+        if (prev && ((prev.h === "high" && py < ZONE.yB) || (prev.h === "low" && py > ZONE.yT) || (prev.v === "in" && px > ZONE.xR) || (prev.v === "out" && px < ZONE.xL))) lever *= 1.06;
+        // ① 불리한 카운트 — 쫓기는 2스트라이크에서 가장 강하게, 특히 0-2 최대
+        if (k2) lever *= (S.balls === 0 ? 1.08 : (S.balls === 1 ? 1.04 : 1));
+        // ② 주자 많을 때 — 득점권 또는 주자 2명+
+        const runnerCount = S.bases ? ((S.bases[0] ? 1 : 0) + (S.bases[1] ? 1 : 0) + (S.bases[2] ? 1 : 0)) : 0;
+        const rispOn = !!(S.bases && (S.bases[1] || S.bases[2]));
+        if (rispOn && runnerCount >= 2) lever *= 1.14;
+        else if (rispOn || runnerCount >= 2) lever *= 1.10;
+        // ③ 역전/동점 기회 — 주자 출루 + 동점·1~3점 차 추격(또는 7회 이후 3점 차 이내)
+        const diff = S.runs ? (battingTeam() === "away" ? S.runs.away - S.runs.home : S.runs.home - S.runs.away) : 0;
+        if (runnerCount >= 1 && ((diff >= -3 && diff <= 0) || (S.inning >= 7 && Math.abs(diff) <= 3))) lever *= 1.12;
+        swingOut *= lever;
+      }
+    }
+  }
+  if (swingOut > AI_MIND_SWINGOUT_CAP) swingOut = AI_MIND_SWINGOUT_CAP;
 
-  // ④ 상황 판단 — 3-0 코너 지켜보기 · 2스트라이크 컨택 보호(커트/파울↑) · 3루 득점권 컨택·발사각
+  // ⑤ 상황 판단 — 3-0 코너 지켜보기 · 2스트라이크 컨택 보호(커트/파울↑) · 3루 득점권 컨택·발사각
   let cd = 0;
   if (inZ) {
     const cx = (ZONE.xL + ZONE.xR) / 2, cy = (ZONE.yB + ZONE.yT) / 2;
@@ -1142,7 +1198,7 @@ function aiMindBegin(info) {
 
   return { st: st, key: key, hist: hist, atBat: st.atBat, app: app, inZ: inZ, course: course, fast: fast, kmh: kmh,
     run: run, memTag: memTag, guess: guess, kindHit: kindHit, courseHit: courseHit, courseOpp: courseOpp, gTag: gTag,
-    tTag: tTag, takeZone: takeZone, protect2k: protect2k, risp3: risp3, cutAdd: cutAdd,
+    tTag: tTag, fastRun: fastRun, chaseTag: chaseTag, takeZone: takeZone, protect2k: protect2k, risp3: risp3, cutAdd: cutAdd,
     ctMul: ctMul, qAdd: qAdd, swingIn: swingIn * swingInGuess, swingOut: swingOut };
 }
 function aiMindEnd(m, info, plan) {
@@ -1151,7 +1207,7 @@ function aiMindEnd(m, info, plan) {
   m.atBat.n++;
   m.st.last = { key: m.key, atBatN: m.atBat.n, course: m.course, guess: m.guess,
     hit: { kind: m.kindHit, course: m.courseHit, opp: m.courseOpp, tag: m.gTag },
-    memTag: m.memTag, run: m.run, tunnel: m.tTag, takeZone: m.takeZone, protect2k: m.protect2k, risp3: m.risp3,
+    memTag: m.memTag, run: m.run, tunnel: m.tTag, fastRun: m.fastRun || 0, chase: m.chaseTag || "none", takeZone: m.takeZone, protect2k: m.protect2k, risp3: m.risp3,
     swingProb: m.spUsed != null ? m.spUsed : null, contactProb: m.ctUsed != null ? m.ctUsed : null,
     swing: !!(plan && plan.swing), contact: !!(plan && plan.contact), foul: !!(plan && plan.foul), q: (plan && plan.q != null) ? +plan.q.toFixed(4) : null };
 }
