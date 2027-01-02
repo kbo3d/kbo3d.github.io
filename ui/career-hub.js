@@ -380,9 +380,9 @@ function careerHubTopHtml(c) {
   set("hub-ovr", String(ovr));
   { const tb = $("hub-tree-badge"); if (tb) { const spn = (typeof careerSkillOn === "function") ? Math.max(0, Math.floor(Number(c.sp) || 0)) : 0; tb.textContent = String(spn); tb.classList.toggle("hidden", spn <= 0); } }   // 85차: 스킬 트리 탭 숫자 뱃지(미사용 SP)
   const ogEl = $("hub-ovr-grade"); if (ogEl) { ogEl.textContent = og; ogEl.className = "g-" + og.toLowerCase(); }
-  // 83차: 헤더 아키타입 배지(💥 클린업 히터 등) — 기존 세이브는 careerSanitize 기본값
+  // 83차: 헤더 아키타입 배지(💥 클린업 히터 등) — 88차(v0.85): archetype 이 null 인 새 커리어는 깔끔하게 숨김(빈 박스·여백 0)
   { const ac = $("hub-arch-chip"); const aa = (typeof careerArchOf === "function") ? careerArchOf(c) : null;
-    if (ac) { if (aa) { ac.textContent = aa.icon + " " + aa.name; ac.classList.remove("hidden"); } else ac.classList.add("hidden"); } }
+    if (ac) { if (aa) { ac.textContent = aa.icon + " " + aa.name; ac.classList.remove("hidden"); } else { ac.textContent = ""; ac.classList.add("hidden"); } } }
   // 30차: 안 읽은 카톡/메시지 뱃지
   { const mb = $("hub-msg-badge"); const un = (typeof careerMsgUnread === "function") ? careerMsgUnread(c) : 0;
     if (mb) { mb.textContent = String(un); mb.classList.toggle("hidden", un <= 0); } }
@@ -547,7 +547,7 @@ function careerPRoleRowHtml(c) {
     `<span class="hb-prole-note" id="hb-prole-note">${commEsc(CAREER_PROLE_DESC[cur] || "")}</span></div>`;
 }
 
-// ── 83차(v0.80): 허브 프로필 아키타입 배지 + 기본 패시브 1줄 ──
+// ── 83차(v0.80): 허브 프로필 아키타입 배지 + 기본 패시브 1줄 — 88차(v0.85): archetype 없으면 빈 문자열(빈 박스·여백 0) ──
 function careerArchBadgeHtml(c) {
   const a = (typeof careerArchOf === "function") ? careerArchOf(c) : null;
   if (!a) return "";

@@ -2794,3 +2794,39 @@ CSS 2건 (HTML/JS 어디에도 등장하지 않는 셀렉터): `.dock-top`(1줄)
 - `shots87.py` → `shots87.json` · `shots/tree_p_vel_v84.png` · `shots/tree_d_pow_v84.png`(1024×640): `%` 문구가 노드 카드(`.tn-fx`)·상세 바(`.td-fx`)에 잘림/겹침 0 · 390×844 추가 2장도 카드 잘림 0(상세 바 클램프는 v0.83과 동일) · pageerrors 0 · consoleErrors 0.
 - `nodiff87.py`: before(v0.83) = after(v0.84) — `pitch_take` 620 · `bat_mode` 520 · `rtts_ss_ground` 320 · `rtts_cf_fly` 800프레임 상태·카메라 완전 동일. `verify17_fly.py` 8시나리오 0 FAIL.
 - `verify87.py`: esprima 0(27파일 + 인라인 2블록) · `scope_check` 0 · pageerrors/consoleErrors 0 · 실명 0건 · `new THREE.` 0줄 · 변경 파일 6개 · 패치노트 v0.84 · index v0.84 · ARCHITECTURE 75장.
+
+
+## 76. 88차(v0.85) — 커리어 시작 화면 아키타입 선택 제거 · 새 커리어는 포지션 기본 균형 스텟으로 시작
+
+> 커밋: 88차(v0.85) · 태그 `v0.85-stable` · 이전 기준선 `v0.84-stable`(8b0a6a9) · 백업 `/workspace/backups/baseball-3d_88th_stable`
+> 사용자 요청: "이제 맨 처음에 능력치 있는거 정하는거 그거 없애" → 선택 카드 답변 "아키타입 선택은 빼고, 능력치만 포지션 균형으로 시작"
+> 변경 파일 6개: `index.html` · `ui/title-ui.js` · `ui/career-core.js` · `ui/career-hub.js` · `data/patch-notes.js` · `ARCHITECTURE.md` — `new THREE.` 0줄.
+
+### ① 시작 화면 — `index.html` `#panel-setup` · `ui/title-ui.js`
+- 포지션 그리드 아래 '신입 아키타입' 라벨 + `#setup-arch-grid` 삭제 → 패널 DOM 에 `setup-arch-grid` · 아키타입 문구 0건.
+- 흐름: **선수 이름 → 포지션 → (투수 P 선택 시 보직 SP 선발 · RP 계투 · CP 마무리) → 소속 고교 → 고교야구 입단 ▶**.
+- `syncSetupArchUI()`: `#setup-arch-grid` 가 없으면 그리드 렌더 없이 안전하게 반환(no-op · 에러 0). `openTitlePanel("setup")` 의 `setupArch` 보정 제거 · `setup-start-btn` → `careerCreateInSlot(..., null)`.
+- `setupArch` 변수는 null(미사용 · 기존 호환용) — `__BB.career83.setupState().arch === null`.
+
+### ② 새 커리어 생성 — `ui/career-core.js`
+- `newCareer(name, pos, club, pRole, arch)`: `arch` 가 명시적 문자열이면 기존처럼 `careerArchSanitize` 적용(기존 호환·테스트), 없거나 null 이면 `c.archetype = null` · `defaultCareerStats(pos, null)` → **포지션 기본값(`CAREER_START_STATS`) 100% 동일(아키타입 ±편차 0)**.
+- 기본 스텟/OVR: SS `{con 56, pow 51, spd 57, arm 58, fld 58, eye 53}` OVR 55 · CF `{con 53, pow 52, spd 59, arm 54, fld 56, eye 52}` OVR 54 · 1B `{con 56, pow 58, spd 48, arm 54, fld 54, eye 53}` OVR 54 · P `{vel 56, ctl 54, brk 52, sta 55}` OVR 54.
+- 시작 SP 4(`CAREER_SP_START` · 85차) · `skillScaleVer: 2`(87차) 그대로.
+- `careerSanitize(c)`: 유효한 `c.archetype` 문자열(그룹 일치)은 **그대로 유지**(무손실 호환) · null/없음/그룹 불일치는 **null 유지**(기본값 `cleanup`/`fireballer` 강제 채움 제거).
+- `careerArchOn(id)` 는 `c.archetype === id` 이라 null 세이브에서 6종 전부 false → 아키타입 기본 패시브 오발동 0. `careerArchOf(c)` → null.
+
+### ③ 허브 표시 — `ui/career-hub.js` · `index.html`
+- `archetype === null` 새 커리어: 헤더 `#hub-arch-chip` 숨김(`hidden` · `display:none` · 0×0, index.html 기본 칩도 `hidden` + 빈 텍스트) · `careerArchBadgeHtml(c)` 빈 문자열 → `#hb-arch-badge` 미렌더(빈 박스·여백 0).
+- 기존 세이브(`archetype` 존재)는 기존대로 아이콘·이름 칩 + '기본 패시브 「이름」 설명' 1줄 표시.
+
+### ④ 검증·실측 (`tmp/task88/probe88_setup.py` → `probe88.json` · pageerrors 0 · consoleErrors 0)
+- **시작 화면 DOM**: `panel-setup` 안 `setup-arch-grid` 0건 · "신입 아키타입" 문구 0건 · 카드 0장 · 가시 순서 `tp-head → tp-desc → tp-label → setup-name → tp-label → setup-pos-grid → tp-label → setup-club → setup-start-btn → modal-switch` · SS 선택 시 `#setup-prole` `display:none`.
+- **새 커리어 6종(UI 입단 플로우 · SS · CF · 1B · P(SP) · P(RP) · P(CP))**: 모두 `archetype === null` · `careerArchOf === null` · `stats === defaultCareerStats(pos)`(기본과 100% 일치) · `sp 4` · `spEarned 4` · `skillScaleVer 2` · `hubOpen true` · `#hub-arch-chip` hidden·0×0 · `#hb-arch-badge` 없음 · 가시 아키타입 요소 0 · 새로고침 후에도 `archetype null` · 스텟·SP 불변.
+- **기존 세이브 호환(UI 로드)**: `fireballer` 옛 투수(vel 63 · ctl 49 · brk 48 · sta 57) → `archetype fireballer` 유지 · 스텟 동일 · 칩 '🔥 파이어볼러'(84×19.1) · 배지 '기본 패시브 「묵직한 구위」'+설명 · 패시브 heat 0.98 / `cleanup` 옛 야수 → '💥 클린업 히터' 칩·배지 · 스텟 동일. `archetype` 없는 옛 세이브 → null 유지 · 그룹 불일치(fireballer@SS) → null · 2회 로드 멱등.
+- **패시브 헬퍼**: null 새 커리어(P·DEF) `fx()` 전부 중립(reach 1 · throwAcc 1 · brkMul 1 · heat 1 · breakWhiff 1 · gauge 1 · scatter 1) · `careerArchOn` 6종 false / `fireballer` 옛 세이브 heat 0.98 유지.
+- **스킬 트리(85·87차)**: P 구위 보드 4노드 해금(6 SP) — 구속 56→66 · 체력 55→68 · OVR 54→60 → `[이 트리 초기화]` 6 SP 100% 환불 · 56/54/52/55 · OVR 54 정확 원복 / SS 장타 보드 3노드 해금(4 SP) — 파워 51→61 · 어깨 58→63 · OVR 55→58 → 초기화 4 SP 환불 · 55/51/57/58/58/53 · OVR 55 정확 원복.
+
+### ⑤ UI · 0-diff · 검증 (`tmp/task88/`)
+- `shots88.py` → `shots88.json` · `shots/setup_ss_v85.png` · `shots/setup_p_v85.png`(1024×640) · `shots/setup_ss_390_v85.png`(390×844) · `shots/hub_home_v85.png`(1024×640): 아키타입 영역 0 · 겹침 0 · 잘림 0 · 가로 넘침 0 · 허브 빈 칩/배지 0 · pageerrors 0 · consoleErrors 0. (setup_p 카드 스크롤 629/598 은 투수 보직 줄만큼의 스크롤로 입단 버튼까지 화면 안.)
+- `nodiff88.py`: before(v0.84 백업) = after(v0.85) — `pitch_take` 620 · `bat_mode` 520 · `rtts_ss_ground` 320 · `rtts_cf_fly` 800프레임 상태·카메라 완전 동일. `verify17_fly.py` 8시나리오 0 FAIL.
+- `verify88.py`: esprima 0(27파일 + 인라인 2블록) · `scope_check` 0 · pageerrors/consoleErrors 0 · 실명 0건 · `new THREE.` 0줄 · 변경 파일 6개 · 패치노트 v0.85 · index v0.85 · ARCHITECTURE 76장.

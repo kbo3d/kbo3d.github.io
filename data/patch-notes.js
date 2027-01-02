@@ -1,5 +1,5 @@
 /**
- * data/patch-notes.js — 패치노트 히스토리 데이터 (v0.1 ~ v0.84) + 타이틀 패치노트 모달(#pn-list) 렌더
+ * data/patch-notes.js — 패치노트 히스토리 데이터 (v0.1 ~ v0.85) + 타이틀 패치노트 모달(#pn-list) 렌더
  *   · PATCH_NOTES: 최신순 배열. 각 항목 { v, date, latest, newLabel, items[] } — items는 <li> 안에 들어가는 HTML.
  *   · 새 차수 추가: PATCH_NOTES 맨 앞에 항목을 넣고 이전 항목의 latest를 지운다.
  *   · index.html의 #patch-notes-modal > #pn-list 에 로드 직후 innerHTML로 그려진다.
@@ -8,7 +8,28 @@
 "use strict";
 const PATCH_NOTES = [
   {
-    v: "v0.84", date: "2027.01.02", latest: true, newLabel: "최신",
+    v: "v0.85", date: "2027.01.02", latest: true, newLabel: "최신",
+    items: [
+      "<b>🧹⚾ 88차(v0.85) — 커리어 시작 화면에서 '신입 아키타입' 선택을 없앴습니다. 이제 이름 → 포지션 → (투수면 보직 SP/RP/CP) → 소속 고교 → 고교야구 입단 ▶ 순서로 바로 시작하고, 새 커리어는 아키타입 보정 없이 포지션 기본 균형 스텟으로 시작합니다.</b> 요청: \"이제 맨 처음에 능력치 있는거 정하는거 그거 없애\" → 선택 카드 답변 \"아키타입 선택은 빼고, 능력치만 포지션 균형으로 시작\"",
+      "<b>① 시작 화면 — 신입 아키타입 선택 제거 (<code>index.html</code> <code>#panel-setup</code> · <code>ui/title-ui.js</code>)</b>: 포지션 그리드 아래 '신입 아키타입' 라벨과 카드 그리드 <code>#setup-arch-grid</code> 를 삭제(패널 DOM 에 <code>setup-arch-grid</code> · 아키타입 문구 0건). 흐름은 <b>선수 이름 → 포지션(내 포지션 고정 수비) → (투수 P 선택 시 보직 SP 선발 · RP 계투 · CP 마무리) → 소속 고교 → 고교야구 입단 ▶</b>. <code>syncSetupArchUI()</code> 는 <code>#setup-arch-grid</code> 가 없으면 아무것도 하지 않고 안전하게 반환(에러 0) · 입단 버튼은 <code>careerCreateInSlot(..., null)</code> 로 <b>아키타입 없이(null)</b> 커리어를 생성합니다.",
+      "<b>② 새 커리어는 포지션 기본 균형 스텟으로 시작 (<code>ui/career-core.js</code>)</b>: <code>newCareer(name, pos, club, pRole, arch)</code> 는 <code>arch</code> 가 명시적으로 전달된 경우(기존 호환·테스트)만 아키타입 보정을 적용하고, 없으면 <code>c.archetype = null</code> · <code>defaultCareerStats(pos, null)</code> 로 <b>포지션 기본값 100% 그대로</b>(아키타입 ±편차 0)입니다. 예: SS <code>{con 56, pow 51, spd 57, arm 58, fld 58, eye 53}</code>(OVR 55) · CF <code>{con 53, pow 52, spd 59, arm 54, fld 56, eye 52}</code>(OVR 54) · 1B <code>{con 56, pow 58, spd 48, arm 54, fld 54, eye 53}</code>(OVR 54) · P <code>{vel 56, ctl 54, brk 52, sta 55}</code>(OVR 54). 스킬 트리 시작 SP 4(85차 그대로) · <code>skillScaleVer: 2</code>(87차 그대로).",
+      "<b>③ 기존 세이브 호환 (<code>careerSanitize</code>)</b>: 이미 유효한 <code>archetype</code> 문자열이 있는 세이브(예: 투수 <code>fireballer</code> · 야수 <code>cleanup</code>)는 그대로 유지 — 스텟·아키타입 배지·기본 패시브 모두 무손실. <code>archetype</code> 이 <code>null</code>/없는 세이브는 기본값(<code>cleanup</code>/<code>fireballer</code>)을 강제로 채우지 않고 <code>null</code> 유지 · 포지션 그룹과 맞지 않는 값도 <code>null</code>. <code>careerArchOn(id)</code> 는 <code>c.archetype === id</code> 비교라 null 세이브에서는 6종 전부 false(패시브 오발동 0).",
+      "<b>④ 허브 표시 (<code>ui/career-hub.js</code> · <code>index.html</code>)</b>: <code>archetype === null</code> 인 새 커리어는 헤더 아키타입 칩 <code>#hub-arch-chip</code> 과 '내 스텟' 카드의 <code>#hb-arch-badge</code> 를 숨깁니다(빈 박스·여백 0 — 칩은 <code>display:none</code> 에 크기 0×0, 배지는 아예 렌더하지 않음). 기존 세이브(<code>archetype</code> 존재)는 기존대로 아이콘·이름·기본 패시브 1줄을 표시합니다.",
+      "<b>⑤ 검증 — <code>tmp/task88/probe88_setup.py</code> → <code>probe88.json</code> (pageerrors 0 · consoleErrors 0)</b>",
+      "<b>· 시작 화면 DOM</b>: <code>panel-setup</code> 안 <code>setup-arch-grid</code> 0건 · 아키타입 문구 0건 · 카드 0장 · 가시 순서 이름 → 포지션 → (투수 보직) → 소속 고교 → 입단 ▶. SS 선택 시 투수 보직 숨김(<code>display:none</code>) · P 선택 시 SP/RP/CP 3칩만 노출.",
+      "<b>· 새 커리어 6종(UI 입단 플로우)</b>: SS · CF · 1B · P(SP) · P(RP) · P(CP) 모두 <code>archetype === null</code> · <code>stats</code> 가 <code>defaultCareerStats(pos)</code> 와 100% 일치 · <code>sp === 4</code> · <code>spEarned === 4</code> · <code>skillScaleVer === 2</code> · 새로고침 후에도 <code>archetype null</code> · 스텟 불변 · 허브 칩 숨김(0×0) · 아키타입 배지 없음 · 페이지 오류 0.",
+      "<b>· 기존 세이브 호환(UI 로드)</b>: <code>fireballer</code> 옛 투수(vel 63 · ctl 49 · brk 48 · sta 57) → <code>archetype fireballer</code> 유지 · 스텟 그대로 · 헤더 칩 '🔥 파이어볼러' 표시 · 배지 '기본 패시브 「묵직한 구위」' 표시 · 패시브 heat 0.98 유지 / <code>cleanup</code> 옛 야수 → '💥 클린업 히터' 칩·배지 표시 · 스텟 그대로. <code>archetype</code> 없는 옛 세이브 → <code>null</code> 유지(기본값 강제 채움 0) · 그룹 불일치 → <code>null</code> · 2회 로드 멱등.",
+      "<b>· 스킬 트리(85·87차)</b>: 아키타입 없는 새 커리어에서 P 구위 보드 4노드 해금(6 SP) → 구속 56→66 · 체력 55→68 · OVR 54→60 → <code>[이 트리 초기화]</code> 6 SP 100% 환불 · 스텟 56/54/52/55 · OVR 54 정확 원복 / SS 장타 보드 3노드 해금(4 SP) → 파워 51→61 · 어깨 58→63 · OVR 55→58 → 초기화 4 SP 환불 · 정확 원복.",
+      "<b>⑥ UI 캡처 — <code>tmp/task88/shots88.py</code> → <code>shots88.json</code> · <code>shots/setup_ss_v85.png</code> · <code>shots/setup_p_v85.png</code> (1024×640) · <code>shots/setup_ss_390_v85.png</code> (390×844) · <code>shots/hub_home_v85.png</code> (1024×640)</b>: 아키타입 영역 0 · 겹침 0 · 잘림 0 · 가로 넘침 0 · 허브 빈 배지/빈 칩 0 · 4장 모두 pageerrors 0 · consoleErrors 0.",
+      "<b>⑦ 0-diff 회귀 · 보호 — <code>tmp/task88/nodiff88.py</code> (before v0.84 = after v0.85)</b>: '바로 한 판' 타자 모드 520 · 투수 모드 비접촉 루킹 620 · RTTS 유격수 땅볼 320 · RTTS 중견수 뜬공 800프레임 상태·카메라 완전 동일. <code>verify17_fly.py</code> 8시나리오 0 FAIL · pageerrors 0 · consoleErrors 0.",
+      "<b>⑧ 검증 수치 (<code>tmp/task88/verify88.py</code>)</b>: esprima 0(전 .js 27개 + index 인라인 2블록) · <code>scope_check</code> 0 · pageerrors/consoleErrors 0 · 실명 0건 · <code>new THREE.</code> 0줄 · 변경 파일 6개(<code>index.html</code> · <code>ui/title-ui.js</code> · <code>ui/career-core.js</code> · <code>ui/career-hub.js</code> · <code>data/patch-notes.js</code> · <code>ARCHITECTURE.md</code>) · 패치노트 v0.85 · index v0.85 · ARCHITECTURE 76장.",
+      "<b>보호(87차 그대로) —</b> 87차 스킬 트리 상향(노드 21종 2배 · 골든/특수 패시브 10종 3~4배 · <code>%</code> 표기 · <code>skillScaleVer=2</code> 마이그레이션) · 86차 한가운데 실투 AI 타자 적극 스윙 · 85차 스킬 트리 구조(6보드 38노드 · SP 경제 · 100% 초기화) · 84차 PERFECT+ 정중앙 초정밀 릴리스·고교 AI 타자 밸런스 · 83차 아키타입 6종+기본 패시브(기존 세이브 한정 유지) · 82차 포수 사인·walkup · 75차 투수 하이라이트 · 42차 실명 제거(저장소 전체 0건) 모두 유지.",
+      "<b>백업·릴리스</b> — 기존 <b>v0.84-stable</b>(8b0a6a9) 태그는 그대로 두었고, 작업 후 <b>/workspace/backups/baseball-3d_88th_stable</b> 백업 · 커밋 + 태그 <b>v0.85-stable</b> · origin 푸시 · 미러 <code>kbo3d/kbo3d.github.io</code> 배포 · 라이브 3곳(kbo3d.github.io · kbo-baseball-3d.vercel.app · ierem123.github.io/baseball-3d) HTTP 200 · v0.85 · SHA-256 일치 확인.",
+    ]
+  },
+
+  {
+    v: "v0.84", date: "2027.01.02", latest: false, newLabel: "",
     items: [
       "<b>💪📈 87차(v0.84) — 스킬 트리 전 구간 체감 상향: 일반 스텟 노드 21종이 2배(최대 +8)로 오르고, 골든·특수 패시브 10종은 3~4배로 세졌습니다. 읽기 어렵던 <code>0.02</code>·<code>×1.03</code> 소수 표기는 <code>+8%</code>·<code>−15%</code>·<code>+30%</code> 같은 <code>%</code> 표기로 정리했고, 이미 노드를 찍어 둔 세이브는 자동으로 새 수치에 맞춰 1회 보정됩니다.</b> 요청: \"스킬 트리 찍는데 능력치 너무 조금씩만 오르는거 같애 좀 쭉쭉 오르게 해줘\" · \"아까 보니까 0.02올라가고 있던데\" → 제안표 확인 후 \"ㅇㅇ 그렇게 해줘\"",
       "<b>① 일반 스텟 노드 2배 상향 (21종 · <code>CAREER_SKILL_TREES</code> in <code>ui/career-core.js</code>)</b> — 모든 <code>fx</code>·<code>desc</code> 문구도 새 수치와 일치하게 갱신.",

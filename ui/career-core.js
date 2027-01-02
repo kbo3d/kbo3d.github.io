@@ -64,7 +64,7 @@ const CAREER_START_STATS = {
 };
 // ── 83차(v0.80): 커리어 신입 아키타입 6종(야수 3 · 투수 3) + 기본 패시브 ──
 //   · 초기 스텟 = 포지션 기본값(CAREER_START_STATS) + 델타. 델타 총합은 6종 모두 0 — 포지션 기본 총합과 동일(균형)
-//   · 기존 세이브(archetype 없음)는 careerSanitize 가 기본값만 채우고 스텟은 절대 건드리지 않는다
+//   · 88차(v0.85): 신입 아키타입 선택 제거 — 새 커리어는 archetype null(포지션 기본 균형 스텟). 유효한 archetype 이 이미 있는 기존 세이브만 유지
 //   · 기본 패시브는 커리어 경기(S.careerOn)에서만 미세 보정 — '바로 한 판'은 100% 0-diff
 const CAREER_ARCHETYPES = {
   cleanup:     { id: "cleanup",     group: "DEF", icon: "💥", name: "클린업 히터",     role: "장타형",     deltas: { pow: 7, arm: 2, con: -3, spd: -4, fld: -2 }, passiveName: "클린업의 위압감", passiveDesc: "장타 배럴·비거리 보정 +2%" },
@@ -75,7 +75,7 @@ const CAREER_ARCHETYPES = {
   command:     { id: "command",     group: "P",   icon: "🧭", name: "커맨드 에이스",   role: "제구형",     deltas: { ctl: 7, sta: 3, vel: -6, brk: -4 }, passiveName: "칼제구", passiveDesc: "릴리스 퍼펙트 존·코너 정밀도 보정 +3%" }
 };
 const CAREER_ARCH_ORDER = { DEF: ["cleanup", "tablesetter", "ironglove"], P: ["fireballer", "breaker", "command"] };
-const CAREER_ARCH_DEFAULT = { DEF: "tablesetter", P: "fireballer" };   // 기존 세이브 마이그레이션 기본값
+const CAREER_ARCH_DEFAULT = { DEF: "tablesetter", P: "fireballer" };   // 88차: 명시적 arch 호환 보정용 기본값(careerSanitize 는 더 이상 null 을 채우지 않는다)
 function careerArchGroup(pos) { return (pos === "P") ? "P" : "DEF"; }
 function careerArchList(pos) { const g = careerArchGroup(pos); return CAREER_ARCH_ORDER[g].map(function (id) { return CAREER_ARCHETYPES[id]; }); }
 function careerArchSanitize(pos, arch) {
@@ -354,7 +354,7 @@ let titlePanel = null;    // 열린 타이틀 패널 키
 let titleT = 0;           // 타이틀 카메라 회전 시간
 let setupPos = "SS";
 let setupPRole = "SP";   // 75차: 새 투수 커리어 생성 시 고르는 보직(SP 선발 · RP 중간 계투 · CP 마무리)
-let setupArch = "cleanup";   // 83차: 새 커리어 생성 시 고르는 신입 아키타입(현재 setupPos 그룹 안에서만 유효 · 그룹 전환 시 첫 번째 자동 선택)
+let setupArch = null;   // 88차(v0.85): 신입 아키타입 선택 제거 — 새 커리어는 archetype 없이(null) 시작(변수는 기존 호환용으로만 남김)
 let setupClub = CAREER_DEFAULT_CLUB.hs;   // 5차: 고교 신입 소속 학교
 
 // 7차: 타격 기록(ab·h·b2·b3·hr·rbi·bb·so) 추가 — 옛 세이브는 careerSanitize.fill이 0으로 자동 마이그레이션
@@ -363,7 +363,8 @@ function newCareer(name, pos, club, pRole, arch) {
   const p = (CAREER_POS.indexOf(pos) >= 0 ? pos : "SS");
   const cb = careerClub(club);
   const cid = (cb && cb.league === "hs") ? club : careerDefaultClub("hs");
-  const archId = careerArchSanitize(p, arch);   // 83차: 신입 아키타입 — 포지션 그룹(야수/투수)에 맞지 않으면 기본값
+  // 88차(v0.85): 아키타입은 선택값 — 명시적으로 전달된 경우(기존 호환·테스트)만 적용하고, 없으면 null(포지션 기본 균형 스텟)
+  const archId = (typeof arch === "string" && arch) ? careerArchSanitize(p, arch) : null;
   return { v: 2, active: true, name: name || "박선우", pos: p, pRole: (p === "P") ? ((pRole === "RP" || pRole === "CP") ? pRole : "SP") : null, archetype: archId, league: "hs", club: cid, year: 1, ageBase: 16,
     stats: defaultCareerStats(p, archId), history: [], lastGrade: null, lastScore: null, lastYear: null, pending: null,
     games: 0, kboSeasons: 0, season: zeroCareerStats(), total: zeroCareerStats(), badges: [], goals: {}, promos: 0, fails: 0,
@@ -399,8 +400,8 @@ function careerSanitize(c) {
   c.promos = Math.max(0, Math.floor(Number(c.promos) || 0)); c.fails = Math.max(0, Math.floor(Number(c.fails) || 0));
   // ── 5차 마이그레이션: 스텟 없는 옛 세이브 → 포지션 기본 스텟 자동 초기화 · 연차 · 클럽 · 히스토리 ──
   c.stats = normalizeCareerStats(c.pos, c.stats);
-  // 83차: 아키타입 마이그레이션 — 옛 세이브(archetype 없음)는 기본값(야수 tablesetter · 투수 fireballer)만 채우고 스텟은 절대 변경하지 않는다
-  c.archetype = careerArchSanitize(c.pos, c.archetype);
+  // 88차(v0.85): 아키타입은 유효한 값이 이미 있는 세이브만 유지(무손실 호환) — null/없음은 강제로 기본값을 채우지 않고 null 유지
+  c.archetype = (typeof c.archetype === "string" && CAREER_ARCHETYPES[c.archetype] && CAREER_ARCHETYPES[c.archetype].group === careerArchGroup(c.pos)) ? c.archetype : null;
   c.year = Math.max(1, Math.min(99, Math.floor(Number(c.year) || 1)));
   // 9차: 나이 기준(새 커리어 고교 1학년 17세 = ageBase 16 + 연차) — 기존 프로 세이브는 옛 기준(18 + 연차) 유지
   if (c.ageBase == null || !isFinite(Number(c.ageBase))) c.ageBase = (c.league === "hs") ? 16 : 18;

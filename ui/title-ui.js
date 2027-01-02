@@ -175,10 +175,11 @@ function careerArchCardHtml(a, active) {
 }
 function syncSetupArchUI() {
   if (typeof document === "undefined") return;
-  const list = careerArchList(setupPos);
-  if (list.length && !list.some(function (a) { return a.id === setupArch; })) setupArch = list[0].id;   // 야수↔투수 전환 시 첫 번째 아키타입 자동 선택
   const grid = document.getElementById("setup-arch-grid");
-  if (grid) grid.innerHTML = list.map(function (a) { return careerArchCardHtml(a, a.id === setupArch); }).join("");
+  if (!grid) return;   // 88차(v0.85): 신입 아키타입 선택 제거 — 그리드가 없으면 안전하게 no-op(에러 0)
+  const list = careerArchList(setupPos);
+  if (list.length && !list.some(function (a) { return a.id === setupArch; })) setupArch = list[0].id;
+  grid.innerHTML = list.map(function (a) { return careerArchCardHtml(a, a.id === setupArch); }).join("");
 }
 function syncSetupPRoleUI() {
   if (typeof document === "undefined" || !document.querySelectorAll) return;
@@ -349,7 +350,7 @@ function openTitlePanel(kind) {
     const baseC = (careerNewSlotTarget == null) ? career : null;   // 42차: 빈 슬롯 새 커리어는 기본값으로 시작
     setupPos = (baseC && CAREER_POS.indexOf(baseC.pos) >= 0) ? baseC.pos : (setupPos || "SS");
     setupPRole = (baseC && baseC.pos === "P" && typeof careerPRole === "function") ? careerPRole(baseC) : setupPRole || "SP";
-    setupArch = careerArchSanitize(setupPos, setupArch);   // 83차: 현재 포지션 그룹에 맞는 아키타입인지 확인(아니면 기본값)
+    // 88차(v0.85): 신입 아키타입 선택 제거 — 새 커리어는 아키타입 없이(null) 포지션 기본 균형 스텟으로 시작
     const inp = document.getElementById("setup-name"); if (inp) inp.value = (baseC && baseC.name) || "박선우";
     fillSetupClubs();
     setupClub = (baseC && baseC.league === "hs" && careerClub(baseC.club)) ? baseC.club : (setupClub || CAREER_DEFAULT_CLUB.hs);
@@ -536,7 +537,7 @@ function initTitleUI() {
     const nm = (inp && inp.value ? inp.value : "").replace(/[<>"&]/g, "").trim().slice(0, 8) || "박선우";
     const selC = document.getElementById("setup-club");
     const sc = selC && selC.value ? selC.value : setupClub;
-    careerCreateInSlot(target, nm, setupPos, sc, setupPos === "P" ? setupPRole : null, setupArch);
+    careerCreateInSlot(target, nm, setupPos, sc, setupPos === "P" ? setupPRole : null, null);   // 88차(v0.85): archetype null — 포지션 기본 균형 스텟
     playSound("nice");
     closeTitlePanel();
     openCareerHub("home");   // 6차: 새 커리어도 바로 경기가 아니라 커리어 허브로 입장
