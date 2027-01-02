@@ -1014,6 +1014,7 @@ function startGauge() {
   S.gaugeDur = 0.60 + 0.24 * stam01;
   S.phase = "gauge"; S.gaugeT = 0; S.gaugeGrade = null;
   if (ui.gaugeWrap && ui.gaugeWrap.style && ui.gaugeWrap.style.setProperty) {
+    ui.gaugeWrap.style.setProperty("--gw-perfectplus", (4 * S.gaugeWf).toFixed(2) + "%");   // 84차: 게이지 정중앙 초정밀 PERFECT+ 폭(가운데 4%)
     ui.gaugeWrap.style.setProperty("--gw-perfect", (14 * S.gaugeWf).toFixed(1) + "%");
     ui.gaugeWrap.style.setProperty("--gw-great", (34 * S.gaugeWf).toFixed(1) + "%");
     ui.gaugeWrap.style.setProperty("--gw-good", (60 * S.gaugeWf).toFixed(1) + "%");
@@ -1024,6 +1025,7 @@ function startGauge() {
 function gradeFromPos(pos) {
   const wf = S.gaugeWf || 1;
   const d = Math.abs(pos - 0.5);
+  if (d <= 0.020 * wf + 1e-9) return "perfect+";   // 84차: 정중앙 초정밀 PERFECT+ — PERFECT(가운데 14%) 안의 가운데 4% 폭 (+1e-9: 0.5+0.02 경계 부동소수점 보정)
   if (d <= 0.07 * wf) return "perfect";
   if (d <= 0.17 * wf) return "great";
   if (d <= 0.30 * wf) return "good";
@@ -1036,15 +1038,18 @@ function resolveGaugeTap() {
 }
 function finishGauge(grade, pos) {
   S.gaugeGrade = grade;
-  const col = grade === "perfect" ? "#ffd166" : grade === "great" ? "#4ade80" : grade === "good" ? "#38bdf8" : "#ff6b6b";
-  const txt = grade === "perfect" ? "PERFECT!" : grade === "great" ? "GREAT!" : grade === "good" ? "GOOD" : "MISS!";
-  const sub = grade === "perfect" ? "완벽한 제구 · 최고 구속!" : grade === "great" ? "날카로운 제구" : grade === "good" ? "무난한 제구" : (pos < 0.24 ? "너무 빠름 · 제구가 흔들려요" : "너무 늦음 · 실투성 공");
+  // 84차: PERFECT+ 는 황금(#ffe066) 콜아웃 — "PERFECT+!" / "초정밀 릴리스 · 레이저 제구!"
+  const col = grade === "perfect+" ? "#ffe066" : grade === "perfect" ? "#ffd166" : grade === "great" ? "#4ade80" : grade === "good" ? "#38bdf8" : "#ff6b6b";
+  const txt = grade === "perfect+" ? "PERFECT+!" : grade === "perfect" ? "PERFECT!" : grade === "great" ? "GREAT!" : grade === "good" ? "GOOD" : "MISS!";
+  const sub = grade === "perfect+" ? "초정밀 릴리스 · 레이저 제구!" : grade === "perfect" ? "완벽한 제구 · 최고 구속!" : grade === "great" ? "날카로운 제구" : grade === "good" ? "무난한 제구" : (pos < 0.24 ? "너무 빠름 · 제구가 흔들려요" : "너무 늦음 · 실투성 공");
   // 22차: EARLY/LATE 큰 오차는 HANGER!(실투 주의) 경고 배지 — 공이 가운데로 몰릴 수 있다
   if (grade === "miss") showCallout("HANGER!", "실투 주의 · " + (pos < 0.24 ? "EARLY 너무 빠름" : "LATE 너무 늦음"), "#ff6b6b", 950);
   else showCallout(txt, sub, col, 950);
   // 22차: 탭 순간 즉시 플래시(실투 경고 포함) — 릴리스 때 한 번 더 갱신된다
-  S.pitchFx = { t0: S.t, dur: grade === "miss" ? 0.86 : 0.55, grade: grade, hanger: grade === "miss", x: S.aim.x, y: S.aim.y, key: S.selectedPitch };
-  if (grade === "perfect") playSound("nice"); else playSound("ui");
+  S.pitchFx = { t0: S.t, dur: grade === "miss" ? 0.86 : (grade === "perfect+" ? 0.70 : 0.55), grade: grade, hanger: grade === "miss", x: S.aim.x, y: S.aim.y, key: S.selectedPitch };
+  if (grade === "perfect+") { playSound("snap"); buzz([14, 18, 28]); }
+  else if (grade === "perfect") playSound("nice");
+  else playSound("ui");
   S.phase = "windup"; S.windupDur = 0.88; S.windupT = S.windupDur; S.pitchAnim = 0; S.pitchFollow = 0;
   updateHUD();
 }
@@ -1058,9 +1063,9 @@ function releaseUserPitch() {
   const stam01 = clamp(S.staminaByTeam.home / 100, 0, 1);
   const stamMul = 0.91 + 0.09 * stam01;
   const _velMul = careerStatMul("vel"), _ctlMul = careerStatMul("ctl"), _brkMul = careerStatMul("brk"), _staMul = careerStatMul("sta");   // 5차: 커리어 투수 스텟(바로 한 판은 모두 1.000)
-  const gradeVeloAdd = grade === "perfect" ? 2 : grade === "great" ? 1 : grade === "good" ? 0 : -2;   // 22차: PERFECT +2km/h · GREAT +1 · 실투 −2
-  const gradeBreak = (grade === "perfect" ? 1.15 : grade === "great" ? 1.06 : grade === "good" ? 0.95 : 0.72) * (0.76 + 0.24 * stam01);
-  const gradeScatter = (grade === "perfect" ? 0.022 : grade === "great" ? 0.05 : grade === "good" ? 0.11 : 0.29) + (1 - stam01) * 0.09;
+  const gradeVeloAdd = grade === "perfect+" ? 4 : grade === "perfect" ? 2 : grade === "great" ? 1 : grade === "good" ? 0 : -2;   // 22차: PERFECT +2km/h · GREAT +1 · 실투 −2 · 84차: 정중앙 초정밀 PERFECT+ +4km/h
+  const gradeBreak = (grade === "perfect+" ? 1.24 : grade === "perfect" ? 1.15 : grade === "great" ? 1.06 : grade === "good" ? 0.95 : 0.72) * (0.76 + 0.24 * stam01);   // 84차: PERFECT+ 1.24 (PERFECT 1.15)
+  const gradeScatter = (grade === "perfect+" ? 0.008 : grade === "perfect" ? 0.022 : grade === "great" ? 0.05 : grade === "good" ? 0.11 : 0.29) + (1 - stam01) * 0.09;   // 84차: PERFECT+ 0.008 — 조준한 점 그대로 레이저 제구 (PERFECT 0.022)
   const kmh = Math.round(pitchBaseKmh(p, key, def) * leaguePitchMul() * stamMul * _velMul + (Math.random() * 2 - 1)) + gradeVeloAdd;   // 15차: KBO 구종별 실제 구속(pk) 반영 · 22차 등급 보정
   const _vcap = careerPitchKmhCap(def);   // 67차: 커리어 유저 투수 리그별 구속 상한(등급 보정 포함 후 clamp — hs 포심 152 · kbo 160 · mlb 165)
   const kmhC = (_vcap != null && kmh > _vcap) ? _vcap : kmh;
@@ -1094,13 +1099,13 @@ function releaseUserPitch() {
   S.pitchFollow = 0;
   mittBegin(b, S.pitchInfo, clamp(S.aim.x, -0.52, 0.52), clamp(S.aim.y, 0.34, 1.58));
   S.pitchCount.home++;
-  S.staminaByTeam.home = Math.max(ARM_STAM_FLOOR, S.staminaByTeam.home - (grade === "perfect" ? REG_STAM.pitchUserPerfect : REG_STAM.pitchUserOther) / _staMul);   // 5차: 커리어 체력(소모↓) · 9이닝 정규 경기 기준 1구당 1.15~1.45% · 54차 하한 8%
+  S.staminaByTeam.home = Math.max(ARM_STAM_FLOOR, S.staminaByTeam.home - ((grade === "perfect" || grade === "perfect+") ? REG_STAM.pitchUserPerfect : REG_STAM.pitchUserOther) / _staMul);   // 5차: 커리어 체력(소모↓) · 9이닝 정규 경기 기준 1구당 1.15~1.45% · 54차 하한 8%
   S.aiExecuted = false; S.swingAim = null;
   S.aiPlan = decideAiBatter(S.pitchInfo);
   // 22차: 릴리스 순간 플래시 갱신 + PERFECT 사운드(시원한 스냅)
-  S.pitchFx = { t0: S.t, dur: grade === "perfect" ? 0.60 : (grade === "miss" ? 0.80 : 0.45), grade: grade, hanger: grade === "miss", x: tx, y: ty, key: key };
+  S.pitchFx = { t0: S.t, dur: grade === "perfect+" ? 0.70 : (grade === "perfect" ? 0.60 : (grade === "miss" ? 0.80 : 0.45)), grade: grade, hanger: grade === "miss", x: tx, y: ty, key: key };   // 84차: PERFECT+ 는 0.70 — 살짝 더 시원한 플래시
   if (ui.pitchBadge) ui.pitchBadge.innerHTML = `<b style="color:${def.col}">${def.name}</b> ${kmhC}km/h` + (stam01 < 0.36 ? ` <span style="color:#fbbf24;font-size:9.5px">체력↓</span>` : "");
-  if (grade === "perfect") { playSound("snap"); buzz([10, 16]); } else { playSound("whoosh"); buzz(12); }
+  if (grade === "perfect+") { playSound("snap"); buzz([14, 18, 28]); } else if (grade === "perfect") { playSound("snap"); buzz([10, 16]); } else { playSound("whoosh"); buzz(12); }   // 84차: PERFECT+ 강한 스냅 진동
   // 22차: 사인 일치 + 코스 완벽 보너스 → 커리어(제구 ▲) XP
   if (isRttsP() && sign && typeof careerXpEvent === "function") {
     if (sign.both) careerXpEvent("pitch_sign");
@@ -1324,6 +1329,13 @@ function aiMindEnd(m, info, plan) {
     swing: !!(plan && plan.swing), contact: !!(plan && plan.contact), foul: !!(plan && plan.foul), q: (plan && plan.q != null) ? +plan.q.toFixed(4) : null };
 }
 
+// ── 84차(v0.81): 고교야구 리그 한정 AI 타자 현실 밸런스 (KBO·MLB·바로 한 판 0-diff) ──
+//   고교 투수로 뛸 때 AI 타자의 삼진·헛스윙만 현실 고교 수준(10대 후반)으로 낮춘다 — 컨택 확률↑ · 2스트라이크 파울 커트 여유↑.
+//   타구 질(q)·배럴·홈런 확률은 건드리지 않으므로 HR/PA 는 그대로 희귀하게 유지된다.
+function hsAiBatterOn() { return !!(typeof S !== "undefined" && S.careerOn && S.career && S.career.league === "hs"); }
+const HS_AI_CT_MUL = 1.30;   // 고교 AI 타자 컨택 확률 배수
+const HS_AI_CUT_ADD = 0.04;  // 고교 AI 타자 2스트라이크 파울 커트 여유 가산
+
 // AI batter decision, evaluated at release from the exact plate-crossing point
 function decideAiBatter(info) {
   const mind = aiMindBegin(info);
@@ -1380,7 +1392,7 @@ function aiBatterDecideCore(info, mind) {
   if (app.key === "contact") contactProb *= 1.06;
   else if (app.key === "power") contactProb *= 0.95;
   else if (app.key === "free") contactProb *= 0.98;
-  if (info.grade === "perfect") contactProb *= 0.80;
+  if (info.grade === "perfect" || info.grade === "perfect+") contactProb *= 0.80;   // 84차: PERFECT+ 도 PERFECT 와 동일한 완벽 코스 취급
   else if (info.grade === "great") contactProb *= 0.90;
   else if (info.grade === "miss") contactProb *= 1.32;
   const fast = (info.key === "four" || info.key === "two");
@@ -1410,6 +1422,7 @@ function aiBatterDecideCore(info, mind) {
     else if (info.sign.pitch || info.sign.course) contactProb *= 0.99;
   }
   if (mind) contactProb *= mind.ctMul;   // 80차: 기억·노림수·터널링·상황 판단 보정
+  if (hsAiBatterOn()) contactProb *= HS_AI_CT_MUL;   // 84차: 고교 한정 AI 컨택 상향 — 삼진·헛스윙 축소 · 홈런·장타 확률은 그대로
   contactProb = clamp(contactProb, 0.12, 0.93);
   if (mind) mind.ctUsed = contactProb;
   if (Math.random() > contactProb) return { swing: true, contact: false, inZ: inZ, foul: false };
@@ -1432,7 +1445,7 @@ function aiBatterDecideCore(info, mind) {
   if (mind) q += mind.qAdd;                     // 80차: 간파·노림수 적중 + / 역수·터널링 −
   q = clamp(q, 0, 1);
   if (!inZ) return { swing: true, contact: true, foul: true, q: q, inZ: false };
-  const cut = mind ? mind.cutAdd : 0;           // 80차: 2스트라이크 컨택 보호 — 존 경계 커트/파울 확률 ↑
+  const cut = (mind ? mind.cutAdd : 0) + ((hsAiBatterOn() && S.strikes === 2) ? HS_AI_CUT_ADD : 0);   // 80차: 2스트라이크 컨택 보호 — 존 경계 커트/파울 확률 ↑ · 84차: 고교 한정 2스트라이크 커트 여유 +0.04
   if (q < 0.4 && Math.random() < 0.32 + cut) return { swing: true, contact: true, foul: true, q: q, inZ: true };
   if (Math.random() < 0.06 + cut * 0.6) return { swing: true, contact: true, foul: true, q: q, inZ: true };
   return { swing: true, contact: true, foul: false, q: q, inZ: true };
@@ -2163,7 +2176,7 @@ function updatePitchFlight(dt) {
           edgeFrac = Math.min(ex, ey);
         }
         const corner = inZ && edgeFrac <= 0.11;
-        const paint = corner && info.grade === "perfect";
+        const paint = corner && (info.grade === "perfect" || info.grade === "perfect+");   // 84차: PERFECT+ 코너도 PAINT! 호환
         const border = corner && !paint;
         const aimedOutside = info.aimX != null && !inZone(info.aimX, info.aimY);
         const chaseOk = aimedOutside && !!plan0 && plan0.swing && (!plan0.contact || plan0.foul || (plan0.q != null && plan0.q < 0.4));

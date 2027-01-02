@@ -235,6 +235,7 @@ canvas#fx { position: absolute; inset: 0; display: block; width: 100%; height: 1
 .gauge-zone.good { left: calc(50% - var(--gw-good, 60%) / 2); width: var(--gw-good, 60%); background: rgba(255, 209, 102, 0.25); }
 .gauge-zone.great { left: calc(50% - var(--gw-great, 34%) / 2); width: var(--gw-great, 34%); background: rgba(251, 146, 60, 0.42); }
 .gauge-zone.perfect { left: calc(50% - var(--gw-perfect, 14%) / 2); width: var(--gw-perfect, 14%); background: rgba(74, 222, 128, 0.9); box-shadow: 0 0 14px rgba(74, 222, 128, 0.8); }
+.gauge-zone.perfectplus { left: calc(50% - var(--gw-perfectplus, 4%) / 2); width: var(--gw-perfectplus, 4%); border-left: 1px solid rgba(255, 244, 170, 0.95); border-right: 1px solid rgba(255, 244, 170, 0.95); box-shadow: 0 0 6px rgba(255, 224, 102, 0.9); pointer-events: none; }
 .gauge-wrap.tired .gauge-labels .gl-mid { color: #fbbf24; }
 .gauge-marker {
   position: absolute; top: -2px; bottom: -2px; width: 4px; margin-left: -2px; left: 0%;
@@ -2724,6 +2725,14 @@ body.pitch-ctrl .dock-hint { font-size: 9.5px; line-height: 1.25; opacity: 0.8; 
   border-left: 1px solid rgba(255,255,255,.85); border-right: 1px solid rgba(255,255,255,.85);
 }
 .gauge-center-tick { position: absolute; left: 50%; top: -1px; bottom: -1px; width: 2px; margin-left: -1px; background: rgba(255,255,255,.82); box-shadow: 0 0 6px rgba(255,255,255,.9); pointer-events: none; }
+/* 84차(v0.81): PERFECT+ — 게이지 정중앙 4% 초정밀 구간의 얇은 골드 눈금선(미세하고 깔끔하게) */
+.gauge-zone.perfectplus {
+  left: calc(50% - var(--gw-perfectplus, 4%) / 2); width: var(--gw-perfectplus, 4%);
+  border-left: 1.5px solid rgba(255, 244, 170, .95); border-right: 1.5px solid rgba(255, 244, 170, .95);
+  background: linear-gradient(180deg, rgba(255, 244, 170, .26), rgba(255, 224, 102, .12));
+  box-shadow: 0 0 8px rgba(255, 224, 102, .9), inset 0 0 5px rgba(255, 246, 190, .55);
+  pointer-events: none;
+}
 .gauge-marker {
   position: absolute; top: -3px; bottom: -3px; width: 5px; margin-left: -2.5px; left: 0%;
   background: #ffffff; border-radius: 3px;

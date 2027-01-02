@@ -1117,7 +1117,7 @@ function syncBallAndTrail(now, dt) {
     // 22차: 투구 트레일 — 구종별 색(포심 화이트-골드 · 슬라이더 시안 · 커브 블루 · 체인지업 에메랄드 · 포크 앰버 · 투심 그린), PERFECT 릴리스는 더 밝고 굵게
     const _pInfo = isPitch ? S.pitchInfo : null;
     const _pKey = _pInfo ? _pInfo.key : null;
-    const _pPerfect = !!(_pInfo && _pInfo.by === "user" && _pInfo.grade === "perfect");
+    const _pPerfect = !!(_pInfo && _pInfo.by === "user" && (_pInfo.grade === "perfect" || _pInfo.grade === "perfect+"));   // 84차: PERFECT+ 도 밝고 굵은 트레일 호환
     // 72차: 고속 직구(포심·투심 140km/h+ · 18프레임 잔상) 전용 화이트-골드 레이저 — 구속 비례(140→0 · 160→1)로 알파·두께·백광이 커지고
     //   꼬리는 더 얇고 가늘게 빠지는 테일 페이드(기존 리본 재사용 — 드로우콜 증가 0)
     const _pFast = !!(_pInfo && (_pKey === "four" || _pKey === "two") && (_pInfo.kmh || 0) >= 140);
@@ -1974,7 +1974,7 @@ function drawFxOverlay(now) {
     const u = clamp((S.t - pFx.t0) / pFx.dur, 0, 1);
     const sp = projectToScreen(pFx.x, pFx.y, PLATE_Z, _scrP);
     if (sp) {
-      const gcol = pFx.hanger ? [255, 86, 86] : (pFx.grade === "perfect" ? [255, 224, 102] : (pFx.grade === "great" ? [134, 239, 172] : [125, 211, 252]));
+      const gcol = pFx.hanger ? [255, 86, 86] : ((pFx.grade === "perfect" || pFx.grade === "perfect+") ? [255, 224, 102] : (pFx.grade === "great" ? [134, 239, 172] : [125, 211, 252]));   // 84차: PERFECT+ 황금 플래시 호환
       const gcss = (a) => "rgba(" + gcol[0] + "," + gcol[1] + "," + gcol[2] + "," + a + ")";
       const R = clamp(Math.min(W, H) * 0.050, 16, 42);
       fxCtx.save();

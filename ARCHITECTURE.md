@@ -2636,3 +2636,30 @@ CSS 2건 (HTML/JS 어디에도 등장하지 않는 셀렉터): `.dock-top`(1줄)
 - 0-diff 회귀: `nodiff83.py` 4케이스(620/520/800/800프레임) 상태·카메라 완전 동일. `probe81.py` · `probe80.py` · `probe82_sign.py` · `probe82_walkup.py` · `verify17_fly.py`(0 FAIL) · `probe75.py --only reg`(careerSS 900 · quickPitch 700) 결과 before(v0.79)와 동일. 커리어 게임 프로브(`probe82_hlp.py` games · `probe75.py --only career` SP/RP)는 새 커리어 기본 아키타입(투수 fireballer)의 스텟 델타+패시브만큼 달라지며, `probe82_hlp` unit·record 매트릭스는 동일.
 - 스크린샷 `tmp/task83/shots/`: `setup_def_arch.png` · `setup_p_arch.png` · `hub_arch_badge.png` (+ 844·390 확인용 5장).
 - `tmp/task83/verify83.py` — esprima 0(전 .js 27개 + index 인라인 2블록) · `scope_check` 0 · pageerrors/consoleErrors 0 · 실명 0건 · `new THREE.` 0줄 · 변경 파일 10개 · 패치노트 v0.80 · index v0.80 · ARCHITECTURE 71장.
+
+## 72. 84차(v0.81) — PERFECT+ 정중앙 초정밀 릴리스 + 고교야구 AI 타자 현실 밸런스
+
+> 커밋: 84차(v0.81) · 태그 `v0.81-stable` · 이전 기준선 `v0.80-stable`(e559e14) · 백업 `/workspace/backups/baseball-3d_84th_stable`
+> 사용자 요청: "완전히 가운데 맞으면 더 좋게 던져지는거 어때?" → "먼저 넣어" · "고교 야구 투수 하는데 타자가 너무 못치는거 같지 않아?" → "ㅇㅇ 현실처럼 해"
+> 변경 파일 6개: `engine/gameplay-sim.js` · `engine/scene-sync.js` · `assets/styles.css` · `index.html` · `data/patch-notes.js` · `ARCHITECTURE.md` — `new THREE.` 0줄.
+
+### ① PERFECT+ 정중앙 초정밀 릴리스 (`engine/gameplay-sim.js` · `engine/scene-sync.js` · `index.html` · `assets/styles.css`)
+- `gradeFromPos(pos)`: 기존 `PERFECT`(`d <= 0.07 * wf` · 가운데 14%) 안에 상위 등급 **`"perfect+"`** 신설 — **`d <= 0.020 * wf + 1e-9`**(가운데 약 **4% 폭**). perfect · great(0.17) · good(0.30) · miss 경계 그대로.
+- `finishGauge(grade, pos)`: `perfect+` 는 황금 `#ffe066` **`"PERFECT+!"`** / **`"초정밀 릴리스 · 레이저 제구!"`** + `playSound("snap")` + `buzz([14, 18, 28])` · 탭 플래시 `pitchFx.dur` 0.70(perfect 0.55 · miss 0.86).
+- `releaseUserPitch()`: `gradeVeloAdd` **perfect+ +4km/h** (perfect +2 · great +1 · good 0 · miss −2) · `gradeBreak` **1.24** (perfect 1.15) · `gradeScatter` **0.008** (perfect 0.022) · 체력 `REG_STAM.pitchUserPerfect`(1.15%) 로 perfect 와 동일 · `pitchFx.dur 0.70` + `snap` + `buzz([14, 18, 28])`. **구속 상한 `careerPitchKmhCap` 은 그대로 clamp** — 고교 152 · KBO 160 · MLB 165.
+- 호환: `aiBatterDecideCore` — PERFECT+ 도 PERFECT 와 동일하게 `contactProb × 0.80`, 타구 질 `q` 분기도 perfect 와 동일(else 분기) · 코너 `PAINT!` 판정 포함 · `scene-sync.js` — `_pPerfect` 트레일·`pFx` 릴리스 플래시 모두 `perfect+` 포함.
+- `startGauge`: `--gw-perfectplus = (4 * S.gaugeWf).toFixed(2) + "%"` · `index.html` `.gauge-zone.perfectplus` + `assets/styles.css` 정중앙 4% 얇은 골드 눈금선(미세하고 깔끔하게).
+
+### ② 고교야구 AI 타자 현실 밸런스 (`engine/gameplay-sim.js`)
+- `hsAiBatterOn()` = `S.careerOn && S.career && S.career.league === "hs"` — **오직 고교 리그 한정**. KBO · MLB · 바로 한 판 0-diff.
+- `aiBatterDecideCore`: `contactProb *= HS_AI_CT_MUL`(**1.30**, clamp 0.93 그대로) · 2스트라이크 파울 커트 `cut += HS_AI_CUT_ADD`(**+0.04**). **타구 질 `q` · 배럴 · 홈런 확률은 무변경** — 홈런/장타는 여전히 희귀.
+- 배수 근거(실측, 시드 20261231 · 1,500 PA): ×1.12 → K 21.93% · ×1.22 → 19.60% · **×1.30 → 17.53%** (목표 밴드 15.5~19.5%).
+
+### 검증·실측 (`tmp/task84/probe84_perf.py` · `sim84.py` · `nodiff84.py` · `probe82_walkup_perf.py` · `shots84.py` · `verify84.py`)
+- PERFECT+ 경계: `d = 0 / ±0.015 / ±0.020 × wf` → **perfect+** · `±0.0201 / ±0.025 / ±0.060` → **perfect** (wf 1.03 · 0.80 동일 비율) · great/good/miss 경계 v0.80 과 완전 동일.
+- 구속: good 대비 **perfect+ +4 · perfect +2 · great +1 · good 0 · miss −2km/h** · vel 99 + PERFECT+ 도 상한 **고교 152 · KBO 160 · MLB 165** (24회 모두 정확히 상한, 초과 0).
+- 궤적·산포·체력·연출: 포심 ay 1.24/1.15/1.06/0.95/0.72 · 슬라이더 ax 9.424(=7.6×1.24) · 산포 sd 0.004163 vs perfect 0.011447(비 0.3637 = 0.008/0.022) · 체력 1.15%(perfect 동일) vs 1.45% · pitchFx 0.70 · snap + buzz [14,18,28] · 콜아웃 PERFECT+! rgb(255,224,102) · 게이지 `--gw-perfectplus` 4.00%(wf 1) · 3.48%(wf 0.87) · 폭 실측 4.0%(21.5/540px · 14.7/370px).
+- AI 타자: PERFECT+ == PERFECT (같은 시드 500회 시그니처·contactProb 0.6378 동일) · good 0.7937 보다 어렵다.
+- sim84 (1,500 PA × 2시드 = 3,000 PA/리그 · 시드 20261231 · 20261232): 고교 **K% 25.90 → 17.37** · **타율 .2566 → .2825** · **HR/PA 0.87 → 0.93%** · 헛스윙% 39.55 → 26.01 · 배럴% 5.12 → 3.91 · 인플레이 2072 → 2329 · 파울 1161 → 1451. 시드별 s1 K 25.67→17.53 · BA .2627→.2861 · HR/PA 1.00→1.07 / s2 K 26.13→17.20 · BA .2505→.2788 · HR/PA .73→.80. **KBO · MLB 원시 카운트 2시드 모두 100% 동일(0-diff)**.
+- 0-diff: `nodiff84.py` — 타자 모드 520 · RTTS 중견수 800 · RTTS 유격수 800 · 투수 모드 비중심 PERFECT(0.53) 탭 620프레임 상태·카메라 완전 동일(중심 탭 `pitch_take` 는 PERFECT+ 로 kmh 152→154 — 설계) · `probe80`·`probe81`·`probe82_sign` 완전 동일 · `probe82_walkup_perf`(0.53 탭) 6런 완전 동일 · `verify17_fly` 8시나리오 0 FAIL · before 동일 · `probe82_hlp` unit·record 동일, 게임 6판 정상 종료·위반 0 · `probe75 --only reg` careerSS 900프레임 동일, `--only career` SP/RP/CP 완주(CP 3K 세이브) · `probe83` fx·def·cases·migrate·slotCreate 동일, `ai` 만 고교 컨택 상향으로 의도 변화(ai.quick same true).
+- `tmp/task84/verify84.py` — esprima 0 · `scope_check` 0 · pageerrors/consoleErrors 0 · 실명 0건 · `new THREE.` 0줄 · 변경 파일 6개 · 패치노트 v0.81 · index v0.81 · ARCHITECTURE 72장.
