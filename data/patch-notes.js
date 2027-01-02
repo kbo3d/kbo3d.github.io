@@ -1,5 +1,5 @@
 /**
- * data/patch-notes.js — 패치노트 히스토리 데이터 (v0.1 ~ v0.83) + 타이틀 패치노트 모달(#pn-list) 렌더
+ * data/patch-notes.js — 패치노트 히스토리 데이터 (v0.1 ~ v0.84) + 타이틀 패치노트 모달(#pn-list) 렌더
  *   · PATCH_NOTES: 최신순 배열. 각 항목 { v, date, latest, newLabel, items[] } — items는 <li> 안에 들어가는 HTML.
  *   · 새 차수 추가: PATCH_NOTES 맨 앞에 항목을 넣고 이전 항목의 latest를 지운다.
  *   · index.html의 #patch-notes-modal > #pn-list 에 로드 직후 innerHTML로 그려진다.
@@ -8,7 +8,41 @@
 "use strict";
 const PATCH_NOTES = [
   {
-    v: "v0.83", date: "2027.01.02", latest: true, newLabel: "최신",
+    v: "v0.84", date: "2027.01.02", latest: true, newLabel: "최신",
+    items: [
+      "<b>💪📈 87차(v0.84) — 스킬 트리 전 구간 체감 상향: 일반 스텟 노드 21종이 2배(최대 +8)로 오르고, 골든·특수 패시브 10종은 3~4배로 세졌습니다. 읽기 어렵던 <code>0.02</code>·<code>×1.03</code> 소수 표기는 <code>+8%</code>·<code>−15%</code>·<code>+30%</code> 같은 <code>%</code> 표기로 정리했고, 이미 노드를 찍어 둔 세이브는 자동으로 새 수치에 맞춰 1회 보정됩니다.</b> 요청: \"스킬 트리 찍는데 능력치 너무 조금씩만 오르는거 같애 좀 쭉쭉 오르게 해줘\" · \"아까 보니까 0.02올라가고 있던데\" → 제안표 확인 후 \"ㅇㅇ 그렇게 해줘\"",
+      "<b>① 일반 스텟 노드 2배 상향 (21종 · <code>CAREER_SKILL_TREES</code> in <code>ui/career-core.js</code>)</b> — 모든 <code>fx</code>·<code>desc</code> 문구도 새 수치와 일치하게 갱신.",
+      "<b>· 투수(P) 10종</b>: <code>p_vel_1</code> 구속 2→<b>4</b> · <code>p_sta_1</code> 체력 3→<b>5</b> · <code>p_sta_2</code> 체력 4→<b>8</b> · <code>p_vel_2</code> 구속 3→<b>6</b> · <code>p_vel_3</code> 구속 3→<b>6</b> · <code>p_brk_1</code> 변화구 2→<b>4</b> · <code>p_brk_2</code> 변화구 3→<b>6</b> · <code>p_ctl_1</code> 제구 2→<b>4</b> · <code>p_ctl_2</code> 제구 3→<b>6</b> · <code>p_mnd_1</code> 체력 3·제구 1→<b>체력 6·제구 4</b>.",
+      "<b>· 야수(DEF) 11종</b>: <code>d_pow_1</code> 파워 2→<b>4</b> · <code>d_pow_2</code> 파워 3→<b>6</b> · <code>d_arm_p1</code> 어깨 3→<b>5</b> · <code>d_pow_3</code> 파워 3→<b>6</b> · <code>d_con_1</code> 컨택 2→<b>4</b> · <code>d_eye_1</code> 선구안 3→<b>5</b> · <code>d_con_2</code> 컨택 3→<b>6</b> · <code>d_spd_1</code> 주력 3→<b>6</b> · <code>d_fld_1</code> 수비 2→<b>4</b> · <code>d_arm_1</code> 어깨 3→<b>5</b> · <code>d_spd_d1</code> 주력 3→<b>5</b>.",
+      "<b>② 골든·특수 패시브 10종 3~4배 상향 + 직관적인 <code>%</code> 표기</b> — <code>fx</code>·<code>desc</code> 의 <code>0.02</code>·<code>0.03</code>·<code>×1.03</code>·<code>×1.04</code> 같은 소수·배율 표기 0건(<code>%</code> 표기만).",
+      "<b>· 투수(P) 5종</b>: <code>p_vel_gold</code> 「하이 라이저」 포심·투심 타구 질 −0.02→<b>−8%</b> · 헛스윙 소폭↑→<b>+6%</b>(<code>contactProb ×0.94</code> · fx \"포심·투심 타구 질 −8% · 헛스윙 +6%\") / <code>p_brk_gold</code> 「마구의 각도」 변화구 무브먼트 ×1.04→<b>+10%</b> · 유인구 추격 ×1.04→<b>+10%</b> / <code>p_ctl_paint</code> 「보더라인 마스터」 게이지 폭 ×1.03→<b>+8%</b> / <code>p_mnd_clutch</code> 「위기 탈출」 득점권 산포 ×0.94→<b>−15%</b>(×0.85) / <code>p_ctl_gold</code> 「강심장 에이스」 PERFECT+ 구간 폭 ×1.15→<b>+30%</b>(×1.30).",
+      "<b>· 야수(DEF) 5종</b>: <code>d_pow_oppo</code> 「밀어치기 장인」 반대 방향 타구 질 +0.02→<b>+8%</b>(q +0.08) / <code>d_pow_gold</code> 「클러치 거포」 득점권 장타 q +0.03→<b>+10%</b>(q +0.10) / <code>d_eye_2</code> 「풀카운트 장인」 2S·3-2 타이밍 창 +4%→<b>+10%</b>(×1.10) / <code>d_con_gold</code> 「안타 제조기」 보더라인 파울 커트 ×1.03→<b>+10%</b> · 존 경계 컨택 q +0.03→<b>+10%</b>(q +0.10) / <code>d_fld_gold</code> 「철벽 레이저」 포구 반경 ×1.04→<b>+10%</b>(×1.10) · 송구 속도 ×1.04→<b>+10%</b>(×1.10) · 송구 정확 ×0.96→<b>+10%</b>(조준 반경 ×0.90).",
+      "<b>③ 기존 세이브 자동 보정 (<code>careerSanitize</code> · <code>c.skillScaleVer = 2</code>)</b>: 이미 노드를 찍어 둔 세이브는 노드별 증분(새 수치 − <code>skillDelta</code> 에 기록된 구 적용 델타)만큼 <code>c.stats</code> 에 <b>1회</b> 안전 가산(30~99 clamp)하고 <code>skillDelta</code> 를 새 누적 델타로 갱신합니다. <code>skillScaleVer = 2</code> 플래그로 멱등 보장(2회 로드 중복 가산 0) · 옛 세이브에 <code>skillDelta</code> 가 없으면 새 수치 전액 가산 · <code>[이 트리 초기화]</code>·<code>[전체 초기화]</code> 는 누적 델타를 그대로 빼서 스텟 정확 원복 + <b>SP 100% 환불</b> 유지. 신규 커리어는 처음부터 <code>skillScaleVer: 2</code>.",
+      "<b>④ 스킬 트리 실측 — <code>tmp/task87/probe87_buff.py</code> → <code>probe87.json</code> (pageerrors 0 · consoleErrors 0)</b>",
+      "<b>· 구조</b>: 6보드 38노드 · 스텟 노드 21종 전부 새 수치와 일치 · <code>fx</code>/<code>desc</code> 소수·배율 표기 0건.",
+      "<b>· 구위 보드 전체 해금(11 SP)</b>: 구속 63→<b>79</b>(+16) · 체력 57→<b>70</b>(+13) · OVR 54→<b>62</b>(+8점) → <code>[이 트리 초기화]</code> <b>11 SP 100% 환불</b> · 스텟·OVR 54 정확 원복 · 상한 clamp(vel 98 +4 → 실제 +1 → 99 → 초기화 → 98, 환불 1 SP). 85차 4노드 8 SP(구속 +8 · OVR +3) 대비 체감 2배 이상.",
+      "<b>· 야수 장타 보드(11 SP)</b>: 파워 58→<b>74</b>(+16) · 어깨 60→<b>65</b>(+5) · OVR 55→<b>59</b> → <code>[이 트리 초기화]</code> 11 SP 환불 · 스텟 정확 원복.",
+      "<b>· 기존 세이브 마이그레이션</b>: 옛 델타(vel+2 · vel+3 · sta+3) 보유 세이브 — vel 65→<b>70</b> · sta 63→<b>65</b>, <code>skillDelta</code> 4/6/5 로 갱신 · 2회 로드 완전 동일(중복 0) · 초기화 시 60/60 원복 + 4 SP 환불 · clamp(98→99 델타 3 → 초기화 96 / 99 유지 델타 2 → 초기화 97) · 야수 pow 64→66 · arm 63→65 · 델타 없는 세이브 60→64 전액 가산 · <code>skillScaleVer=2</code> 재가산 0.",
+      "<b>· 패시브 헬퍼(노드 보유 시)</b>: heatFour <b>0.94</b> · qFour <b>−0.08</b> · brkSlider <b>1.10</b> · chase <b>1.10</b> · gauge <b>1.08</b> · rispScatter <b>0.85</b> · pp <b>1.30</b> · fullCount <b>1.10</b> · edge <b>1.10</b> · reach <b>1.10</b> · throwSpeed <b>1.10</b> · throwAcc <b>0.90</b> — '바로 한 판'·미보유·다른 포지션은 전부 중립(1/0/false).",
+      "<b>⑤ 엔진 실측 (10종)</b>",
+      "<b>· 보더라인 마스터</b>: <code>gaugeWf</code> 1.03515→<b>1.11796</b>(×1.08) / <b>· 강심장 에이스</b>: <code>--gw-perfectplus</code> 4.14%→<b>5.38%</b>(×1.30) · 등급 경계 0.020·wf·1.2배 지점 perfect→<b>perfect+</b> · 1.32배 지점은 perfect.",
+      "<b>· 하이 라이저</b>: 같은 시드 단일 호출 contactProb ×<b>0.9400</b> · q <b>−0.0800</b> / 4,000회 포심 cpMean 0.79718→<b>0.75191</b>(×0.943) · qMean 0.74101→<b>0.66627</b>(−0.0747) · 투심 0.79721→<b>0.74786</b>(×0.938) · qMean 0.74522→<b>0.66125</b>(−0.0840) · 슬라이더·커브 완전 동일.",
+      "<b>· 마구의 각도</b>: 유인구 swingProb 0.26125→<b>0.287375</b>(×1.10) · 6,000회 스윙 1619→<b>1733</b> · 변화구 미리보기 무브먼트 슬라이더·커브 ×1.10 · 포심 ×1.00 · '바로 한 판' ×1.00.",
+      "<b>· 위기 탈출</b>: 득점권 릴리스 산포 sd 0.054323→<b>0.046264</b>(×0.8516 ≈ ×0.85) · 비득점권 동일.",
+      "<b>· 풀카운트 장인</b>: 2스트라이크 타이밍 창 4창 ×1.10(0.048→0.0528 · 0.082→0.0902 · 0.128→0.1408 · 0.215→0.2365) · 0·1스트라이크·미보유·'바로 한 판' 동일.",
+      "<b>· 안타 제조기</b>: 존 경계 q 0.832→<b>0.932</b>(+0.10) · 보더라인 파울 커트 경계 0.0717m→<b>0.0788m</b>(×1.099 ≈ ×1.10) · 가운데·비득점권 동일. <b>클러치 거포</b>: 득점권 GOOD+ q 0.832→<b>0.932</b>(+0.10) · 비득점권 동일.",
+      "<b>· 밀어치기 장인</b>: 반대 방향 exit ×<b>1.024749</b>(q 0.60→0.68 식 정확 일치) · launch +<b>1.40</b> · 당겨치기 완전 동일.",
+      "<b>· 철벽 레이저</b>: KBO 조준 반경 경계 — r 0.35 good→<b>perfect</b>(정확도 0.8351→0.8716) · r 0.72 ok→<b>good</b>(0.4489→0.5240) · r 0.99 miss→<b>ok</b>(0.1670→0.2704) · r 0.40 0.7829→0.8246 · 포구 반경·송구 속도 계수 ×1.10.",
+      "<b>⑥ UI 캡처 — <code>tmp/task87/shots87.py</code> → <code>shots87.json</code> · <code>shots/tree_p_vel_v84.png</code> · <code>shots/tree_d_pow_v84.png</code> (1024×640)</b>: <code>%</code> 문구가 노드 카드·상세 바에 깔끔하게 들어가고 잘림/겹침 0 · 390×844 추가 2장도 카드 잘림 0(상세 바 클램프는 v0.83과 동일) · pageerrors 0 · consoleErrors 0.",
+      "<b>⑦ 0-diff 회귀 · 보호 — <code>tmp/task87/nodiff87.py</code> (before v0.83 = after v0.84)</b>: 타자 모드 520 · RTTS 유격수 땅볼 320 · RTTS 중견수 뜬공 800 · 투수 모드 비접촉 루킹 620프레임 상태·카메라 완전 동일. <code>verify17_fly.py</code> 8시나리오 0 FAIL · v0.83과 100% 동일.",
+      "<b>⑧ 검증 수치 (<code>tmp/task87/verify87.py</code>)</b>: esprima 0(전 .js 27개 + index 인라인 2블록) · <code>scope_check</code> 0 · pageerrors/consoleErrors 0 · 실명 0건 · <code>new THREE.</code> 0줄 · 변경 파일 6개(<code>ui/career-core.js</code> · <code>engine/gameplay-sim.js</code> · <code>engine/rtts-defense.js</code> · <code>data/patch-notes.js</code> · <code>index.html</code> · <code>ARCHITECTURE.md</code>) · 패치노트 v0.84 · index v0.84 · ARCHITECTURE 75장.",
+      "<b>보호(86차 그대로) —</b> 86차 한가운데 실투 AI 타자 적극 스윙 · 85차 스킬 트리 구조(6보드 38노드 · SP 경제 · 100% 초기화) · 84차 PERFECT+ 정중앙 초정밀 릴리스·고교 AI 타자 밸런스 · 83차 신입 아키타입 6종+기본 패시브 · 82차 포수 사인·walkup · 75차 투수 하이라이트 · 42차 실명 제거(저장소 전체 0건) 모두 유지.",
+      "<b>백업·릴리스</b> — 기존 <b>v0.83-stable</b>(52a40b2) 태그는 그대로 두었고, 작업 후 <b>/workspace/backups/baseball-3d_87th_stable</b> 백업 · 커밋 + 태그 <b>v0.84-stable</b> · origin 푸시 · 미러 <code>kbo3d/kbo3d.github.io</code> 배포 · 라이브 3곳(kbo3d.github.io · kbo-baseball-3d.vercel.app · ierem123.github.io/baseball-3d) HTTP 200 · v0.84 · SHA-256 일치 확인."
+    ]
+  },
+
+  {
+    v: "v0.83", date: "2027.01.02", latest: false, newLabel: "",
     items: [
       "<b>⚾🎯 86차(v0.83) — 한가운데 실투에는 AI 타자도 적극 스윙: 투수가 존 정중앙으로 몰린 공을 던지면 AI 타자가 거의 확실하게 방망이를 냅니다. 가장자리·코너·존 밖은 v0.82와 완전 동일합니다.</b> 요청: \"투수가 공 던질때 막 너무 정 가운데 같애 그러면 휘두르게 해줘\"",
       "<b>① 존 중심 거리 <code>cd</code> (<code>engine/gameplay-sim.js</code> · <code>aiBatterDecideCore</code>)</b>: <code>cd = hypot((px − 중심x) / (존 반폭 0.25m), (py − 중심y) / (존 반높이 0.40m))</code> — 0 = 존 한가운데(<code>px 0 · py 0.90</code>), 1 = 존 가장자리(모서리). 함수 상단에서 한 번만 계산하고, 타구 질 <code>q</code> 의 중복 <code>cd</code> 계산은 이 값으로 통일(수식·값 동일).",

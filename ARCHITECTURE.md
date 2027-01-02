@@ -2737,3 +2737,60 @@ CSS 2건 (HTML/JS 어디에도 등장하지 않는 셀렉터): `.dock-top`(1줄)
 - `verify17_fly.py` 8시나리오 0 FAIL · v0.82 결과와 100% 동일.
 - `probe85_tree.py` before/after: 구조·해금·초기화·마이그레이션·SP·`fx`·`bat`·`gauge`·`chase`·`breakPreview`·`breakQuick` 동일, `engine.ai` 는 0-0 한가운데 스윙 수만 증가(포심 2,958→3,763)하고 패시브 비율은 통과(포심 ×0.9800 · q −0.0185 · 투심 ×0.9803 · q −0.0212 · 슬라이더/커브 on==off · 추격 1658/1619 동일). `unlockVel`/`pitch`/`def` 차이는 wall-clock `t` 필드뿐. `engine.scatter` 표본 차이는 `releaseUserPitch()` 안의 `decideAiBatter()` 호출이 공용 시드 스트림을 더 소비하기 때문(`diag86_scatter.py` — 첫 4표본 동일 · 5번째 분기 · sd 비 0.945 ≈ ×0.94).
 - `verify86.py`: esprima 0(27파일 + 인라인 2블록) · `scope_check` 0 · pageerrors/consoleErrors 0 · 실명 0건 · `new THREE.` 0줄 · 패치노트 v0.83 · index v0.83 · ARCHITECTURE 74장.
+
+
+## 75. 87차(v0.84) — 스킬 트리 전 구간 체감 상향 (일반 노드 2배 · 골든/특수 패시브 3~4배 · `0.02` → `%` 직관 표기)
+
+> 커밋: 87차(v0.84) · 태그 `v0.84-stable` · 이전 기준선 `v0.83-stable`(52a40b2) · 백업 `/workspace/backups/baseball-3d_87th_stable`
+> 사용자 요청: "스킬 트리 찍는데 능력치 너무 조금씩만 오르는거 같애 좀 쭉쭉 오르게 해줘" · "아까 보니까 0.02올라가고 있던데" → 제안표 확인 후 "ㅇㅇ 그렇게 해줘"
+> 변경 파일 6개: `ui/career-core.js` · `engine/gameplay-sim.js` · `engine/rtts-defense.js` · `data/patch-notes.js` · `index.html` · `ARCHITECTURE.md` — `new THREE.` 0줄.
+
+### ① 일반 스텟 노드 2배 상향 (`CAREER_SKILL_TREES` · `ui/career-core.js`, 21종)
+- **투수(P) 10종**: `p_vel_1` vel 2→**4** · `p_sta_1` sta 3→**5** · `p_sta_2` sta 4→**8** · `p_vel_2` vel 3→**6** · `p_vel_3` vel 3→**6** · `p_brk_1` brk 2→**4** · `p_brk_2` brk 3→**6** · `p_ctl_1` ctl 2→**4** · `p_ctl_2` ctl 3→**6** · `p_mnd_1` sta 3·ctl 1→**sta 6·ctl 4**.
+- **야수(DEF) 11종**: `d_pow_1` pow 2→**4** · `d_pow_2` pow 3→**6** · `d_arm_p1` arm 3→**5** · `d_pow_3` pow 3→**6** · `d_con_1` con 2→**4** · `d_eye_1` eye 3→**5** · `d_con_2` con 3→**6** · `d_spd_1` spd 3→**6** · `d_fld_1` fld 2→**4** · `d_arm_1` arm 3→**5** · `d_spd_d1` spd 3→**5**.
+- 각 노드의 `fx`·`desc` 문구도 새 수치와 완전히 일치하게 갱신(예: `"구속 +4"`, `"체력 +8"`, `"체력 +6 · 제구 +4"`). 비용·선행(`req`/`reqAny`/`links`)·그리드는 변경 없음.
+
+### ② 골든·특수 패시브 10종 3~4배 + `%` 직관 표기 (`ui/career-core.js` 헬퍼 · `engine/gameplay-sim.js` · `engine/rtts-defense.js`)
+- **투수(P) 5종**:
+  - `p_vel_gold` 「하이 라이저」: `careerSkillHeatMul` 0.98→**0.94**(헛스윙 +6%) · `careerSkillAiQAdd` −0.02→**−0.08**(타구 질 −8%) | `fx`: `"포심·투심 타구 질 −8% · 헛스윙 +6%"`.
+  - `p_brk_gold` 「마구의 각도」: `careerSkillBrkMul` 1.04→**1.10**(변화구 무브먼트 +10%) · `careerSkillChaseMul` 1.04→**1.10**(유인구 추격 +10%) | `fx`: `"변화구 무브먼트 +10% · 유인구 추격 +10%"`.
+  - `p_ctl_paint` 「보더라인 마스터」: `careerSkillGaugeMul` 1.03→**1.08**(게이지 판정 폭 +8%) | `fx`: `"제구 게이지 판정 폭 +8%"`.
+  - `p_mnd_clutch` 「위기 탈출」: `careerSkillRispScatterMul` 0.94→**0.85**(득점권 산포 −15%) | `fx`: `"득점권 산포 −15%"`.
+  - `p_ctl_gold` 「강심장 에이스」: `careerSkillPerfectPlusMul` 1.15→**1.30**(PERFECT+ 구간 폭 +30%) | `fx`: `"PERFECT+ 구간 폭 +30%"`.
+- **야수(DEF) 5종**:
+  - `d_pow_oppo` 「밀어치기 장인」: `makeBattedBall` 반대 방향(spray≥6°) q +0.02→**+0.08** 등가 보정(exit 비율식 · launch +1.40) | `fx`: `"반대 방향 타구 질 +8%"`.
+  - `d_pow_gold` 「클러치 거포」: `judgeUserSwing` 득점권 quality≥0.62 `_archQ` +0.03→**+0.10** | `fx`: `"득점권 장타 질 +10%"`.
+  - `d_eye_2` 「풀카운트 장인」: `careerSkillFullCountMul` 1.04→**1.10**(2S·3-2 타이밍 창 4창 ×1.10) | `fx`: `"2S·3-2 타이밍 창 +10%"`.
+  - `d_con_gold` 「안타 제조기」: `careerSkillContactEdgeMul` 1.03→**1.10**(보더라인 파울 커트 허용 폭 ×1.10) · 존 경계(0.06m 안쪽) `_archQ` +0.03→**+0.10** | `fx`: `"존 경계 파울 커트·컨택 +10%"`.
+  - `d_fld_gold` 「철벽 레이저」: `careerSkillReachMul` 1.04→**1.10**(포구 반경) · `careerSkillThrowSpeedMul` 1.04→**1.10**(송구 속도) · `careerSkillThrowAccMul` 0.96→**0.90**(송구 정확 +10% · 조준 반경 ×0.90) | `fx`: `"포구 반경·송구 속도/정확 +10%"`.
+- 모든 `fx`·`desc` 에서 `0.02`·`0.03`·`×1.03`·`×1.04` 같은 소수·배율 표기 제거(0건) — `+8%`·`−15%`·`+10%`·`+30%` 형태만.
+- 엔진 하드코딩 3곳만 수치 변경(나머지는 헬퍼 참조 그대로): `gameplay-sim.js` `d_con_gold` `_archQ += 0.03→0.10` · `d_pow_gold` `_archQ += 0.03→0.10` · `makeBattedBall` `q + 0.02→q + 0.08`. 주석의 구 수치도 87차 표기로 갱신.
+
+### ③ 기존 세이브 자동 보정 (`careerSanitize` · `skillScaleVer = 2`)
+- 신규 커리어: `newCareer` 반환 객체에 `skillScaleVer: 2` 추가(기본값).
+- `careerSanitize` 에서 `c.skillScaleVer !== 2` 인 세이브만 1회 실행:
+  - 보유 노드(`c.skillNodes[id] === true`) 중 `stats` 가 있는 노드마다 키별 `prev = skillDelta[id][k] || 0` · `want = node.stats[k]` · `inc = max(0, want − prev)`.
+  - `inc > 0` 이면 `c.stats[k] = clamp(stats[k] + inc, 30, 99)` 로 가산하고 실제 가산분 `got = after − before` 를 기록 → `newDelta[k] = prev + got` (0 보다 크면 저장).
+  - 모든 노드 처리 후 `c.skillScaleVer = 2` → 두 번째 로드부터는 증분 0(멱등 · 중복 가산 0).
+  - 옛 `skillDelta` 가 비어 있으면 새 수치 전액 가산. `[이 트리 초기화]`/`[전체 초기화]` 는 갱신된 누적 델타를 그대로 빼서 스텟 정확 원복 + SP 100% 환불 유지(상한 clamp 로 실제 덜 오른 만큼만 델타에 기록됨).
+
+### ④ 실측 (`tmp/task87/probe87_buff.py` → `probe87.json` · pageerrors 0 · consoleErrors 0)
+- **구조**: 6보드 38노드 · 스텟 노드 21종 새 수치 일치 · `fx`/`desc` 소수·배율 표기 0건.
+- **구위 보드 전체 해금(11 SP)**: 구속 63→**79**(+16: +4·+6·+6) · 체력 57→**70**(+13: +5·+8) · OVR 54→**62**(+8) → `[이 트리 초기화]` **11 SP 100% 환불** · 스텟·OVR 54 정확 원복 · 상한 clamp(vel 98 +4 → 실제 +1 → 99 → 초기화 → 98, 환불 1 SP). 85차 4노드 8 SP(구속 +8 · OVR +3) 대비 2배 이상.
+- **야수 장타 보드(11 SP)**: 파워 58→**74**(+16) · 어깨 60→**65**(+5) · OVR 55→**59** → 초기화 11 SP 환불 · 정확 원복.
+- **마이그레이션**: 옛 델타(vel+2 · vel+3 · sta+3) 세이브 vel 65→**70** · sta 63→**65**, `skillDelta` 4/6/5 · 2회 로드 동일(중복 0) · 초기화 60/60 원복 + 4 SP 환불 · clamp(98→99 델타 3 → 초기화 96 / 99 유지 델타 2 → 초기화 97) · 야수 pow 64→66 · arm 63→65 · 델타 없는 세이브 60→64 전액 가산 · `skillScaleVer=2` 재가산 0.
+- **패시브 헬퍼**: 보유 시 heat 0.94 · q −0.08 · brk 1.10 · chase 1.10 · gauge 1.08 · scatter 0.85 · pp 1.30 · fullCount 1.10 · edge 1.10 · reach 1.10 · speed 1.10 · acc 0.90 / '바로 한 판'·미보유·다른 포지션 전부 중립.
+- **엔진 실측 10종**:
+  - 보더라인 마스터: `gaugeWf` 1.03515→**1.11796**(×1.08). 강심장 에이스: `--gw-perfectplus` 4.14%→**5.38%**(×1.30) · `gradeFromPos` 0.020·wf·1.2배 지점 perfect→**perfect+** · 1.32배 지점 perfect.
+  - 하이 라이저: 단일 호출 contactProb ×**0.9400** · q **−0.0800** / 4,000회 포심 cpMean 0.79718→**0.75191**(×0.943) · qMean 0.74101→**0.66627**(−0.0747) · 투심 0.79721→**0.74786**(×0.938) · qMean 0.74522→**0.66125**(−0.0840) · 슬라이더·커브 완전 동일.
+  - 마구의 각도: 유인구 swingProb 0.26125→**0.287375**(×1.10) · 6,000회 스윙 1619→**1733** · 미리보기 무브먼트 슬라이더·커브 ×1.10 · 포심 ×1.00 · '바로 한 판' ×1.00.
+  - 위기 탈출: 득점권 산포 sd 0.054323→**0.046264**(×0.8516 ≈ ×0.85) · 비득점권 동일.
+  - 풀카운트 장인: 2스트라이크 창 4창 ×1.10(0.048→0.0528 · 0.082→0.0902 · 0.128→0.1408 · 0.215→0.2365).
+  - 안타 제조기: 존 경계 q 0.832→**0.932**(+0.10) · 보더라인 파울 커트 경계 0.0717m→**0.0788m**(×1.099 ≈ ×1.10). 클러치 거포: 득점권 GOOD+ q 0.832→**0.932**(+0.10).
+  - 밀어치기 장인: 반대 방향 exit ×**1.024749**(q 0.60→0.68 식 정확 일치) · launch +**1.40** · 당겨치기 동일.
+  - 철벽 레이저: KBO 조준 경계 r 0.35 good→**perfect**(정확도 0.8351→0.8716) · r 0.72 ok→**good**(0.4489→0.5240) · r 0.99 miss→**ok**(0.1670→0.2704) · r 0.40 0.7829→0.8246.
+
+### ⑤ UI · 0-diff · 검증 (`tmp/task87/`)
+- `shots87.py` → `shots87.json` · `shots/tree_p_vel_v84.png` · `shots/tree_d_pow_v84.png`(1024×640): `%` 문구가 노드 카드(`.tn-fx`)·상세 바(`.td-fx`)에 잘림/겹침 0 · 390×844 추가 2장도 카드 잘림 0(상세 바 클램프는 v0.83과 동일) · pageerrors 0 · consoleErrors 0.
+- `nodiff87.py`: before(v0.83) = after(v0.84) — `pitch_take` 620 · `bat_mode` 520 · `rtts_ss_ground` 320 · `rtts_cf_fly` 800프레임 상태·카메라 완전 동일. `verify17_fly.py` 8시나리오 0 FAIL.
+- `verify87.py`: esprima 0(27파일 + 인라인 2블록) · `scope_check` 0 · pageerrors/consoleErrors 0 · 실명 0건 · `new THREE.` 0줄 · 변경 파일 6개 · 패치노트 v0.84 · index v0.84 · ARCHITECTURE 75장.

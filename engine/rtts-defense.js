@@ -1137,7 +1137,7 @@ function rttsStartThrow(idx, base, opts) {
   play.throwFromInfield = inf;
   play.quickThrow = inf;
   const _armMul = careerStatMul("arm");   // 5차: 커리어 어깨(송구 속도 · 커리어만)
-  factor *= _armMul * ((typeof careerSkillThrowSpeedMul === "function") ? careerSkillThrowSpeedMul() : 1);   // 85차: d_fld_gold 「철벽 레이저」 송구 속도 +4%
+  factor *= _armMul * ((typeof careerSkillThrowSpeedMul === "function") ? careerSkillThrowSpeedMul() : 1);   // 85차: d_fld_gold 「철벽 레이저」 송구 속도 +4% → 87차: +10%
   if (opts.aimAcc != null) factor *= (0.84 + 0.26 * clamp(opts.aimAcc, 0, 1));   // 20차: 정밀 송구 — 완벽 조준 ×1.10 · 벗어남 ×0.85
   if (_armMul !== 1) windup *= clamp(1 - (_armMul - 1) * 0.30, 0.92, 1.05);
   play.throwFactor = factor;
@@ -1285,13 +1285,13 @@ function rttsAimVec() {
 function rttsAimGradeOf(r) {
   // 36차: 조준 반경(0~1.15) → 등급. 존 경계는 리그별 rttsDefenseTuning() — 고교 0.38/0.76/1.02 · KBO 0.32/0.68/0.95 · MLB 0.25/0.60/0.88
   const T = rttsDefenseTuning();
-  const rr = r * ((typeof careerArchThrowAcc === "function") ? careerArchThrowAcc() : 1) * ((typeof careerSkillThrowAccMul === "function") ? careerSkillThrowAccMul() : 1);   // 83차: ironglove 「철벽 반응」 정밀 송구 정확 +3% (조준 반경 ×0.97 · 커리어 야수 한정)
+  const rr = r * ((typeof careerArchThrowAcc === "function") ? careerArchThrowAcc() : 1) * ((typeof careerSkillThrowAccMul === "function") ? careerSkillThrowAccMul() : 1);   // 83차: ironglove 「철벽 반응」 정밀 송구 정확 +3% (조준 반경 ×0.97 · 커리어 야수 한정) · 87차: d_fld_gold 「철벽 레이저」 송구 정확 +10% (조준 반경 ×0.90)
   return rr <= T.perfect ? "perfect" : (rr <= T.good ? "good" : (rr <= T.ok ? "ok" : "miss"));
 }
 function rttsAimAccuracy(am) {
   const T = rttsDefenseTuning();
   const r = Math.hypot(am.ax, am.ay);
-  const rEff = r * ((typeof careerArchThrowAcc === "function") ? careerArchThrowAcc() : 1) * ((typeof careerSkillThrowAccMul === "function") ? careerSkillThrowAccMul() : 1);   // 83차: ironglove 「철벽 반응」 송구 정확 +3%
+  const rEff = r * ((typeof careerArchThrowAcc === "function") ? careerArchThrowAcc() : 1) * ((typeof careerSkillThrowAccMul === "function") ? careerSkillThrowAccMul() : 1);   // 83차: ironglove 「철벽 반응」 송구 정확 +3% · 87차: d_fld_gold 「철벽 레이저」 송구 정확 +10%
   const grade = rttsAimGradeOf(r);
   const accFloor = T.perfect * 0.6;                               // 60점 만점 시작점(고교 0.228 · KBO 0.192 · MLB 0.150)
   const acc = clamp(1 - (rEff - accFloor) / (1.15 - accFloor), 0.05, 1);

@@ -108,56 +108,56 @@ const CAREER_SP_GRADE_GAIN = { S: 4, A: 3, B: 2, C: 2, D: 1 };
 const CAREER_SKILL_TREES = {
   P: [
     { id: "p_vel", group: "P", name: "구위", icon: "🔥", sub: "구속 · 체력", nodes: [
-      { id: "p_vel_1", name: "구속의 시작", cost: 1, col: 1, row: 2, stats: { vel: 2 }, fx: "구속 +2", desc: "직구 회전을 끌어올려 구속을 +2 올린다." },
-      { id: "p_sta_1", name: "체력 단련", cost: 1, col: 2, row: 1, req: ["p_vel_1"], stats: { sta: 3 }, fx: "체력 +3", desc: "체력을 +3 올려 긴 이닝을 버틴다." },
-      { id: "p_sta_2", name: "이닝 소화", cost: 2, col: 3, row: 1, req: ["p_sta_1"], stats: { sta: 4 }, fx: "체력 +4", desc: "체력을 +4 더 올려 선발 이닝 소화력을 높인다." },
-      { id: "p_vel_2", name: "구속 강화", cost: 2, col: 2, row: 3, req: ["p_vel_1"], stats: { vel: 3 }, fx: "구속 +3", desc: "구속을 +3 올린다." },
-      { id: "p_vel_3", name: "구속 극한", cost: 2, col: 3, row: 3, req: ["p_vel_2"], stats: { vel: 3 }, fx: "구속 +3", desc: "구속을 +3 더 올려 리그 상한까지 밀어붙인다." },
-      { id: "p_vel_gold", name: "하이 라이저", cost: 3, col: 4, row: 2, req: ["p_vel_3"], gold: true, fx: "포심·투심 타구 질 −0.02 · 헛스윙 소폭↑", desc: "높은 릴리스에서 내리꽂는 포심·투심 — 타구 질 −0.02, 헛스윙 소폭 증가." }
+      { id: "p_vel_1", name: "구속의 시작", cost: 1, col: 1, row: 2, stats: { vel: 4 }, fx: "구속 +4", desc: "직구 회전을 끌어올려 구속을 +4 올린다." },
+      { id: "p_sta_1", name: "체력 단련", cost: 1, col: 2, row: 1, req: ["p_vel_1"], stats: { sta: 5 }, fx: "체력 +5", desc: "체력을 +5 올려 긴 이닝을 버틴다." },
+      { id: "p_sta_2", name: "이닝 소화", cost: 2, col: 3, row: 1, req: ["p_sta_1"], stats: { sta: 8 }, fx: "체력 +8", desc: "체력을 +8 더 올려 선발 이닝 소화력을 높인다." },
+      { id: "p_vel_2", name: "구속 강화", cost: 2, col: 2, row: 3, req: ["p_vel_1"], stats: { vel: 6 }, fx: "구속 +6", desc: "구속을 +6 올린다." },
+      { id: "p_vel_3", name: "구속 극한", cost: 2, col: 3, row: 3, req: ["p_vel_2"], stats: { vel: 6 }, fx: "구속 +6", desc: "구속을 +6 더 올려 리그 상한까지 밀어붙인다." },
+      { id: "p_vel_gold", name: "하이 라이저", cost: 3, col: 4, row: 2, req: ["p_vel_3"], gold: true, fx: "포심·투심 타구 질 −8% · 헛스윙 +6%", desc: "높은 릴리스에서 내리꽂는 포심·투심 — 타구 질 −8%, 헛스윙 +6%." }
     ] },
     { id: "p_brk", group: "P", name: "변화구 & 구종", icon: "🌀", sub: "변화구 · 구종 해금", nodes: [
-      { id: "p_brk_1", name: "변화구 감각", cost: 1, col: 1, row: 2, stats: { brk: 2 }, fx: "변화구 +2", desc: "변화구 스텟을 +2 올린다." },
+      { id: "p_brk_1", name: "변화구 감각", cost: 1, col: 1, row: 2, stats: { brk: 4 }, fx: "변화구 +4", desc: "변화구 스텟을 +4 올린다." },
       { id: "p_pitch_two", name: "투심", cost: 1, col: 2, row: 1, req: ["p_brk_1"], pitch: "two", fx: "구종 해금 — 투심", desc: "새 구종 투심을 습득해 경기에서 던질 수 있다." },
       { id: "p_pitch_curve", name: "커브", cost: 2, col: 3, row: 1, req: ["p_pitch_two"], pitch: "curve", fx: "구종 해금 — 커브", desc: "새 구종 커브를 습득해 경기에서 던질 수 있다." },
       { id: "p_pitch_slider", name: "슬라이더", cost: 1, col: 2, row: 2, req: ["p_brk_1"], pitch: "slider", fx: "구종 해금 — 슬라이더", desc: "신인 기본 보유 구종 — 비용 없이 연결이 통과된다." },
       { id: "p_pitch_change", name: "체인지업", cost: 2, col: 3, row: 2, req: ["p_pitch_slider"], pitch: "change", fx: "구종 해금 — 체인지업", desc: "신인 기본 보유 구종 — 비용 없이 연결이 통과된다." },
-      { id: "p_brk_2", name: "변화구 강화", cost: 2, col: 2, row: 3, req: ["p_brk_1"], stats: { brk: 3 }, fx: "변화구 +3", desc: "변화구 스텟을 +3 올린다." },
+      { id: "p_brk_2", name: "변화구 강화", cost: 2, col: 2, row: 3, req: ["p_brk_1"], stats: { brk: 6 }, fx: "변화구 +6", desc: "변화구 스텟을 +6 올린다." },
       { id: "p_pitch_fork", name: "포크", cost: 2, col: 3, row: 3, req: ["p_brk_2"], pitch: "fork", fx: "구종 해금 — 포크", desc: "새 구종 포크를 습득해 경기에서 던질 수 있다." },
-      { id: "p_brk_gold", name: "마구의 각도", cost: 3, col: 4, row: 2, reqAny: ["p_brk_2", "p_pitch_curve", "p_pitch_fork"], links: ["p_brk_2", "p_pitch_curve", "p_pitch_change", "p_pitch_fork"], gold: true, fx: "변화구 무브먼트 ×1.04 · 유인구 추격 소폭↑", desc: "변화구의 각을 세운다 — 변화구 무브먼트 ×1.04, 상대 유인구 추격 소폭↑. 선행: 변화구 강화 또는 추가 구종 2개 이상." }
+      { id: "p_brk_gold", name: "마구의 각도", cost: 3, col: 4, row: 2, reqAny: ["p_brk_2", "p_pitch_curve", "p_pitch_fork"], links: ["p_brk_2", "p_pitch_curve", "p_pitch_change", "p_pitch_fork"], gold: true, fx: "변화구 무브먼트 +10% · 유인구 추격 +10%", desc: "변화구의 각을 세운다 — 변화구 무브먼트 +10%, 상대 유인구 추격 +10%. 선행: 변화구 강화 또는 추가 구종 2개 이상." }
     ] },
     { id: "p_ctl", group: "P", name: "제구 & 멘탈", icon: "🧭", sub: "제구 · 위기 관리", nodes: [
-      { id: "p_ctl_1", name: "제구 기본", cost: 1, col: 1, row: 2, stats: { ctl: 2 }, fx: "제구 +2", desc: "제구 스텟을 +2 올린다." },
-      { id: "p_ctl_2", name: "제구 강화", cost: 2, col: 2, row: 1, req: ["p_ctl_1"], stats: { ctl: 3 }, fx: "제구 +3", desc: "제구 스텟을 +3 올린다." },
-      { id: "p_ctl_paint", name: "보더라인 마스터", cost: 2, col: 3, row: 1, req: ["p_ctl_2"], fx: "제구 게이지 판정 폭 ×1.03", desc: "스트라이크 존 가장자리를 찌르는 제구 — 제구 게이지 판정 폭 ×1.03." },
-      { id: "p_mnd_1", name: "멘탈 관리", cost: 2, col: 2, row: 3, req: ["p_ctl_1"], stats: { sta: 3, ctl: 1 }, fx: "체력 +3 · 제구 +1", desc: "체력 +3, 제구 +1." },
-      { id: "p_mnd_clutch", name: "위기 탈출", cost: 2, col: 3, row: 3, req: ["p_mnd_1"], fx: "득점권 산포 ×0.94", desc: "주자가 득점권에 있을 때 릴리스 산포 ×0.94." },
-      { id: "p_ctl_gold", name: "강심장 에이스", cost: 3, col: 4, row: 2, reqAny: ["p_ctl_paint", "p_mnd_clutch"], gold: true, fx: "PERFECT+ 구간 폭 ×1.15", desc: "큰 경기일수록 칼같은 릴리스 — PERFECT+ 구간 폭 ×1.15." }
+      { id: "p_ctl_1", name: "제구 기본", cost: 1, col: 1, row: 2, stats: { ctl: 4 }, fx: "제구 +4", desc: "제구 스텟을 +4 올린다." },
+      { id: "p_ctl_2", name: "제구 강화", cost: 2, col: 2, row: 1, req: ["p_ctl_1"], stats: { ctl: 6 }, fx: "제구 +6", desc: "제구 스텟을 +6 올린다." },
+      { id: "p_ctl_paint", name: "보더라인 마스터", cost: 2, col: 3, row: 1, req: ["p_ctl_2"], fx: "제구 게이지 판정 폭 +8%", desc: "스트라이크 존 가장자리를 찌르는 제구 — 제구 게이지 판정 폭 +8%." },
+      { id: "p_mnd_1", name: "멘탈 관리", cost: 2, col: 2, row: 3, req: ["p_ctl_1"], stats: { sta: 6, ctl: 4 }, fx: "체력 +6 · 제구 +4", desc: "체력 +6, 제구 +4." },
+      { id: "p_mnd_clutch", name: "위기 탈출", cost: 2, col: 3, row: 3, req: ["p_mnd_1"], fx: "득점권 산포 −15%", desc: "주자가 득점권에 있을 때 릴리스 산포 −15%." },
+      { id: "p_ctl_gold", name: "강심장 에이스", cost: 3, col: 4, row: 2, reqAny: ["p_ctl_paint", "p_mnd_clutch"], gold: true, fx: "PERFECT+ 구간 폭 +30%", desc: "큰 경기일수록 칼같은 릴리스 — PERFECT+ 구간 폭 +30%." }
     ] }
   ],
   DEF: [
     { id: "d_pow", group: "DEF", name: "장타", icon: "💥", sub: "파워 · 어깨", nodes: [
-      { id: "d_pow_1", name: "장타의 기초", cost: 1, col: 1, row: 2, stats: { pow: 2 }, fx: "파워 +2", desc: "파워 스텟을 +2 올린다." },
-      { id: "d_pow_2", name: "파워 강화", cost: 2, col: 2, row: 1, req: ["d_pow_1"], stats: { pow: 3 }, fx: "파워 +3", desc: "파워 스텟을 +3 올린다." },
-      { id: "d_pow_oppo", name: "밀어치기 장인", cost: 2, col: 3, row: 1, req: ["d_pow_2"], fx: "반대 방향 타구 질 +0.02", desc: "늦게 걸려 오른쪽으로 밀어치는 타구의 질 +0.02." },
-      { id: "d_arm_p1", name: "어깨 단련", cost: 1, col: 2, row: 3, req: ["d_pow_1"], stats: { arm: 3 }, fx: "어깨 +3", desc: "어깨 스텟을 +3 올린다." },
-      { id: "d_pow_3", name: "파워 극한", cost: 2, col: 3, row: 3, req: ["d_arm_p1"], stats: { pow: 3 }, fx: "파워 +3", desc: "파워 스텟을 +3 더 올린다." },
-      { id: "d_pow_gold", name: "클러치 거포", cost: 3, col: 4, row: 2, reqAny: ["d_pow_oppo", "d_pow_3"], gold: true, fx: "득점권 장타 q +0.03", desc: "주자가 득점권에 있을 때 GOOD 이상 타구의 질 q +0.03." }
+      { id: "d_pow_1", name: "장타의 기초", cost: 1, col: 1, row: 2, stats: { pow: 4 }, fx: "파워 +4", desc: "파워 스텟을 +4 올린다." },
+      { id: "d_pow_2", name: "파워 강화", cost: 2, col: 2, row: 1, req: ["d_pow_1"], stats: { pow: 6 }, fx: "파워 +6", desc: "파워 스텟을 +6 올린다." },
+      { id: "d_pow_oppo", name: "밀어치기 장인", cost: 2, col: 3, row: 1, req: ["d_pow_2"], fx: "반대 방향 타구 질 +8%", desc: "늦게 걸려 오른쪽으로 밀어치는 타구의 질 +8%." },
+      { id: "d_arm_p1", name: "어깨 단련", cost: 1, col: 2, row: 3, req: ["d_pow_1"], stats: { arm: 5 }, fx: "어깨 +5", desc: "어깨 스텟을 +5 올린다." },
+      { id: "d_pow_3", name: "파워 극한", cost: 2, col: 3, row: 3, req: ["d_arm_p1"], stats: { pow: 6 }, fx: "파워 +6", desc: "파워 스텟을 +6 더 올린다." },
+      { id: "d_pow_gold", name: "클러치 거포", cost: 3, col: 4, row: 2, reqAny: ["d_pow_oppo", "d_pow_3"], gold: true, fx: "득점권 장타 질 +10%", desc: "주자가 득점권에 있을 때 GOOD 이상 타구의 질 +10%." }
     ] },
     { id: "d_con", group: "DEF", name: "타격 & 선구", icon: "🎯", sub: "컨택 · 선구안 · 주력", nodes: [
-      { id: "d_con_1", name: "컨택 기본", cost: 1, col: 1, row: 2, stats: { con: 2 }, fx: "컨택 +2", desc: "컨택 스텟을 +2 올린다." },
-      { id: "d_eye_1", name: "선구안 훈련", cost: 1, col: 2, row: 1, req: ["d_con_1"], stats: { eye: 3 }, fx: "선구안 +3", desc: "선구안 스텟을 +3 올린다." },
-      { id: "d_eye_2", name: "풀카운트 장인", cost: 2, col: 3, row: 1, req: ["d_eye_1"], fx: "2S·3-2 타이밍 창 +4%", desc: "2스트라이크·풀카운트에서 스윙 타이밍 창 +4%." },
-      { id: "d_con_2", name: "컨택 강화", cost: 2, col: 2, row: 3, req: ["d_con_1"], stats: { con: 3 }, fx: "컨택 +3", desc: "컨택 스텟을 +3 올린다." },
-      { id: "d_spd_1", name: "주력 강화", cost: 2, col: 3, row: 3, req: ["d_con_2"], stats: { spd: 3 }, fx: "주력 +3", desc: "주력 스텟을 +3 올린다." },
-      { id: "d_con_gold", name: "안타 제조기", cost: 3, col: 4, row: 2, reqAny: ["d_eye_2", "d_spd_1"], gold: true, fx: "존 경계 파울 커트·컨택 보정 +3%", desc: "존 경계의 공을 끌어당긴다 — 보더라인 파울 커트 허용 폭 ×1.03, 존 경계 컨택 q +0.03." }
+      { id: "d_con_1", name: "컨택 기본", cost: 1, col: 1, row: 2, stats: { con: 4 }, fx: "컨택 +4", desc: "컨택 스텟을 +4 올린다." },
+      { id: "d_eye_1", name: "선구안 훈련", cost: 1, col: 2, row: 1, req: ["d_con_1"], stats: { eye: 5 }, fx: "선구안 +5", desc: "선구안 스텟을 +5 올린다." },
+      { id: "d_eye_2", name: "풀카운트 장인", cost: 2, col: 3, row: 1, req: ["d_eye_1"], fx: "2S·3-2 타이밍 창 +10%", desc: "2스트라이크·풀카운트에서 스윙 타이밍 창 +10%." },
+      { id: "d_con_2", name: "컨택 강화", cost: 2, col: 2, row: 3, req: ["d_con_1"], stats: { con: 6 }, fx: "컨택 +6", desc: "컨택 스텟을 +6 올린다." },
+      { id: "d_spd_1", name: "주력 강화", cost: 2, col: 3, row: 3, req: ["d_con_2"], stats: { spd: 6 }, fx: "주력 +6", desc: "주력 스텟을 +6 올린다." },
+      { id: "d_con_gold", name: "안타 제조기", cost: 3, col: 4, row: 2, reqAny: ["d_eye_2", "d_spd_1"], gold: true, fx: "존 경계 파울 커트·컨택 +10%", desc: "존 경계의 공을 끌어당긴다 — 보더라인 파울 커트 허용 폭 +10%, 존 경계 컨택 +10%." }
     ] },
     { id: "d_fld", group: "DEF", name: "수비 & 기동", icon: "🛡️", sub: "수비 · 송구 · 특수기", nodes: [
-      { id: "d_fld_1", name: "수비 기본", cost: 1, col: 1, row: 2, stats: { fld: 2 }, fx: "수비 +2", desc: "수비 스텟을 +2 올린다." },
-      { id: "d_arm_1", name: "어깨 강화", cost: 1, col: 2, row: 1, req: ["d_fld_1"], stats: { arm: 3 }, fx: "어깨 +3", desc: "어깨 스텟을 +3 올린다." },
+      { id: "d_fld_1", name: "수비 기본", cost: 1, col: 1, row: 2, stats: { fld: 4 }, fx: "수비 +4", desc: "수비 스텟을 +4 올린다." },
+      { id: "d_arm_1", name: "어깨 강화", cost: 1, col: 2, row: 1, req: ["d_fld_1"], stats: { arm: 5 }, fx: "어깨 +5", desc: "어깨 스텟을 +5 올린다." },
       { id: "d_laser", name: "정밀 레이저 송구", cost: 2, col: 3, row: 1, req: ["d_arm_1"], special: "precise", fx: "특수기 해금 — 정밀 레이저 송구", desc: "정밀 조준(슬로우 모션)으로 베이스를 겨냥해 완벽 조준 시 레이저 송구를 던진다." },
-      { id: "d_spd_d1", name: "기동력", cost: 1, col: 2, row: 3, req: ["d_fld_1"], stats: { spd: 3 }, fx: "주력 +3", desc: "주력 스텟을 +3 올린다." },
+      { id: "d_spd_d1", name: "기동력", cost: 1, col: 2, row: 3, req: ["d_fld_1"], stats: { spd: 5 }, fx: "주력 +5", desc: "주력 스텟을 +5 올린다." },
       { id: "d_kneel", name: "앉아서 송구", cost: 2, col: 3, row: 3, req: ["d_spd_d1"], special: "kneel", fx: "특수기 해금 — 앉아서 송구", desc: "다이빙·기상 중 무릎 자세에서 바로 송구한다." },
-      { id: "d_fld_gold", name: "철벽 레이저", cost: 3, col: 4, row: 2, reqAny: ["d_laser", "d_kneel"], gold: true, fx: "포구 반경 ×1.04 · 송구 속도·정확 +4%", desc: "철벽 수비 — 포구 반경 ×1.04, 송구 속도 +4%, 송구 정확 +4%." }
+      { id: "d_fld_gold", name: "철벽 레이저", cost: 3, col: 4, row: 2, reqAny: ["d_laser", "d_kneel"], gold: true, fx: "포구 반경·송구 속도/정확 +10%", desc: "철벽 수비 — 포구 반경 +10%, 송구 속도 +10%, 송구 정확 +10%." }
     ] }
   ]
 };
@@ -301,20 +301,20 @@ function careerSpEarn(c, n, reason) {
 }
 // ── 스킬 패시브 발동 여부 — 커리어 경기(S.careerOn && S.career.skillNodes)에서만 true ('바로 한 판' 0-diff) ──
 function careerSkillOn(id) { return !!(typeof S !== "undefined" && S.careerOn && S.career && S.career.skillNodes && S.career.skillNodes[id] === true); }
-function careerSkillHeatMul(key) { return (careerSkillOn("p_vel_gold") && (key === "four" || key === "two")) ? 0.98 : 1; }           // 「하이 라이저」 포심·투심 헛스윙 소폭↑
-function careerSkillAiQAdd(key) { return (careerSkillOn("p_vel_gold") && (key === "four" || key === "two")) ? -0.02 : 0; }          // 「하이 라이저」 포심·투심 타구 질 −0.02
-function careerSkillBrkMul(key) { return (careerSkillOn("p_brk_gold") && key !== "four" && key !== "two") ? 1.04 : 1; }            // 「마구의 각도」 변화구 무브먼트 ×1.04
-function careerSkillChaseMul() { return careerSkillOn("p_brk_gold") ? 1.04 : 1; }                                                 // 「마구의 각도」 유인구 추격 소폭↑
-function careerSkillGaugeMul() { return careerSkillOn("p_ctl_paint") ? 1.03 : 1; }                                               // 「보더라인 마스터」 게이지 폭 ×1.03
-function careerSkillRispScatterMul() { return careerSkillOn("p_mnd_clutch") ? 0.94 : 1; }                                         // 「위기 탈출」 득점권 산포 ×0.94
-function careerSkillPerfectPlusMul() { return careerSkillOn("p_ctl_gold") ? 1.15 : 1; }                                           // 「강심장 에이스」 PERFECT+ 구간 폭 ×1.15
-function careerSkillOppoOn() { return careerSkillOn("d_pow_oppo"); }                                                             // 「밀어치기 장인」
-function careerSkillClutchOn() { return careerSkillOn("d_pow_gold"); }                                                           // 「클러치 거포」
-function careerSkillFullCountMul() { return careerSkillOn("d_eye_2") ? 1.04 : 1; }                                               // 「풀카운트 장인」 2S·3-2 타이밍 창 +4%
-function careerSkillContactEdgeMul() { return careerSkillOn("d_con_gold") ? 1.03 : 1; }                                          // 「안타 제조기」 존 경계 커트·컨택 +3%
-function careerSkillReachMul() { return careerSkillOn("d_fld_gold") ? 1.04 : 1; }                                                // 「철벽 레이저」 포구 반경 ×1.04
-function careerSkillThrowSpeedMul() { return careerSkillOn("d_fld_gold") ? 1.04 : 1; }                                           // 「철벽 레이저」 송구 속도 +4%
-function careerSkillThrowAccMul() { return careerSkillOn("d_fld_gold") ? 0.96 : 1; }                                             // 「철벽 레이저」 송구 정확 +4%
+function careerSkillHeatMul(key) { return (careerSkillOn("p_vel_gold") && (key === "four" || key === "two")) ? 0.94 : 1; }           // 87차: 「하이 라이저」 포심·투심 헛스윙 +6% (contactProb ×0.94)
+function careerSkillAiQAdd(key) { return (careerSkillOn("p_vel_gold") && (key === "four" || key === "two")) ? -0.08 : 0; }          // 87차: 「하이 라이저」 포심·투심 타구 질 −8%
+function careerSkillBrkMul(key) { return (careerSkillOn("p_brk_gold") && key !== "four" && key !== "two") ? 1.10 : 1; }            // 87차: 「마구의 각도」 변화구 무브먼트 +10%
+function careerSkillChaseMul() { return careerSkillOn("p_brk_gold") ? 1.10 : 1; }                                                 // 87차: 「마구의 각도」 유인구 추격 +10%
+function careerSkillGaugeMul() { return careerSkillOn("p_ctl_paint") ? 1.08 : 1; }                                               // 87차: 「보더라인 마스터」 게이지 판정 폭 +8%
+function careerSkillRispScatterMul() { return careerSkillOn("p_mnd_clutch") ? 0.85 : 1; }                                         // 87차: 「위기 탈출」 득점권 산포 −15%
+function careerSkillPerfectPlusMul() { return careerSkillOn("p_ctl_gold") ? 1.30 : 1; }                                           // 87차: 「강심장 에이스」 PERFECT+ 구간 폭 +30%
+function careerSkillOppoOn() { return careerSkillOn("d_pow_oppo"); }                                                             // 「밀어치기 장인」 반대 방향 q +8%
+function careerSkillClutchOn() { return careerSkillOn("d_pow_gold"); }                                                           // 「클러치 거포」 득점권 장타 질 +10%
+function careerSkillFullCountMul() { return careerSkillOn("d_eye_2") ? 1.10 : 1; }                                               // 87차: 「풀카운트 장인」 2S·3-2 타이밍 창 +10%
+function careerSkillContactEdgeMul() { return careerSkillOn("d_con_gold") ? 1.10 : 1; }                                          // 87차: 「안타 제조기」 존 경계 파울 커트·컨택 +10%
+function careerSkillReachMul() { return careerSkillOn("d_fld_gold") ? 1.10 : 1; }                                                // 87차: 「철벽 레이저」 포구 반경 +10%
+function careerSkillThrowSpeedMul() { return careerSkillOn("d_fld_gold") ? 1.10 : 1; }                                           // 87차: 「철벽 레이저」 송구 속도 +10%
+function careerSkillThrowAccMul() { return careerSkillOn("d_fld_gold") ? 0.90 : 1; }                                            // 87차: 「철벽 레이저」 송구 정확 +10% (조준 반경 ×0.90)
 const CAREER_GRADE_KEYS = ["S", "A", "B", "C", "D", "E", "F"];
 const CAREER_GRADE_GROWTH = { S: 5, A: 4, B: 3, C: 2, D: 1, E: 0, F: 0 };   // 전체 스텟 성장 (S는 핵심 2스텟 추가 +1)
 const CAREER_OVR_REQ = { hs: 60, kbo: 82 };                                   // 15차: 승급/영입 필수 실력(OVR) — 고교 60 · KBO→MLB 포스팅 72→82 대폭 상향
@@ -377,7 +377,7 @@ function newCareer(name, pos, club, pRole, arch) {
     kboLeague: null, messages: [],   // 30차: KBO 연승·연패 분위기 기록(kboLeague.streaks) · 카톡/메시지 이벤트(messages)
     xp: {},   // 20차: 스텟별 실시간 XP 게이지(0~100) — 100 도달 시 스텟 +1
     sp: CAREER_SP_START, spEarned: CAREER_SP_START,   // 85차(v0.82): 스킬 트리 스킬 포인트 — 새 커리어 4 SP 시작
-    skillNodes: {}, skillDelta: {}, skillTab: (p === "P") ? "p_vel" : "d_pow",   // 85차: 해금 노드 · 적용 델타 · 마지막 본 마인드맵 보드
+    skillNodes: {}, skillDelta: {}, skillScaleVer: 2, skillTab: (p === "P") ? "p_vel" : "d_pow",   // 85차: 해금 노드 · 적용 델타 · 마지막 본 마인드맵 보드 · 87차: 수치 스케일 버전(2)
     arsenal: (p === "P") ? CAREER_PITCH_START_ARSENAL.slice() : null,   // 29차: 투수 보유 구종 — 신인은 3구종으로 한정(나머지는 스킬 트리에서 해금)
     batForm: "default", pitchForm: "default",   // 33차: 내 선수 시그니처 타격폼(6종)·투구폼(5종) 선택 — 커리어 localStorage(CAREER_KEY)에 저장
     bulkedUp: false, ageCurveYear: 0 };   // 68차: KBO 2년차 벌크업 1회 발동 플래그 · 에이징 커브 마지막 적용 연차(중복 0)
@@ -548,6 +548,34 @@ function careerSanitize(c) {
   }
   delete c.trainPts;   // 85차: 집중 훈련 기회(trainPts) 폐지 — SP 로 전환
   for (const _sid3 in c.skillDelta) if (!c.skillNodes[_sid3]) delete c.skillDelta[_sid3];
+  // ── 87차(v0.84): 스킬 트리 수치 상향 마이그레이션 — 기존 세이브의 skillDelta(구 수치)를 새 수치로 1회 재동기화 ──
+  //   · 노드별 증분(새 수치 − 이미 적용된 델타)만큼 c.stats 를 가산(30~99 clamp)하고 skillDelta 를 새 누적 델타로 갱신
+  //   · skillScaleVer = 2 로 멱등 보장(두 번째 로드부터는 중복 가산 0) · [이 트리 초기화]/[전체 초기화] 시 누적 델타를 그대로 원복
+  if (c.skillScaleVer !== 2) {
+    for (const _mvId in c.skillNodes) {
+      const _mvNd = CAREER_SKILL_NODE[_mvId];
+      if (!_mvNd || !_mvNd.stats) continue;
+      const _mvOld = (c.skillDelta[_mvId] && typeof c.skillDelta[_mvId] === "object") ? c.skillDelta[_mvId] : {};
+      const _mvNew = {};
+      for (const _mvK in _mvNd.stats) {
+        if (!c.stats || c.stats[_mvK] == null) continue;
+        const _mvPrev = Math.max(0, Math.floor(Number(_mvOld[_mvK]) || 0));
+        const _mvWant = Math.max(0, Math.floor(Number(_mvNd.stats[_mvK]) || 0));
+        const _mvInc = Math.max(0, _mvWant - _mvPrev);
+        let _mvGot = 0;
+        if (_mvInc > 0) {
+          const _mvB = clamp(Math.floor(Number(c.stats[_mvK]) || 0), CAREER_STAT_MIN, CAREER_STAT_MAX);
+          const _mvA = clamp(_mvB + _mvInc, CAREER_STAT_MIN, CAREER_STAT_MAX);
+          c.stats[_mvK] = _mvA;
+          _mvGot = _mvA - _mvB;
+        }
+        const _mvTot = _mvPrev + _mvGot;
+        if (_mvTot > 0) _mvNew[_mvK] = _mvTot;
+      }
+      c.skillDelta[_mvId] = _mvNew;
+    }
+    c.skillScaleVer = 2;
+  }
   const _skTabs = careerSkillTrees(c);
   if (!c.skillTab || !_skTabs.some(function (bd) { return bd.id === c.skillTab; })) c.skillTab = _skTabs[0].id;
   careerSkillSyncDerived(c);   // 파생 상태 정리(기본 3구종 + 해금 노드, 특수기)
