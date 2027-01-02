@@ -632,6 +632,7 @@ function hlFinishHalf() {
 const HLP_SP_PLAN_MIN = 4, HLP_SP_PLAN_MAX = 6;
 const HLP_RP_PLAN_MIN = 2, HLP_RP_PLAN_MAX = 4;
 const HLP_SP_LAST_INN = 7, HLP_RP_FIRST_INN = 6, HLP_RP_LAST_INN = 8, HLP_CP_INN = 9;
+const HLP_EXTRA_MAX = 3;   // 82차(v0.79): 목표 타자 수를 채웠어도 주자가 살아 있는 위기면 최대 3명까지 이어서 직접 투구
 
 function hlPitchOn() { return !!(S.careerOn && S.career && S.hlPitch && S.hlPitch.on); }
 function hlpRoleOf(c) {
@@ -646,7 +647,7 @@ function hlpNewState() {
   else if (role === "RP") plan = HLP_RP_PLAN_MIN + Math.floor(Math.random() * (HLP_RP_PLAN_MAX - HLP_RP_PLAN_MIN + 1));
   return {
     on: true, role: role, innings: HL_INNINGS, extraCap: HL_EXTRA_CAP, plan: plan,
-    done: 0, direct: false, entered: false, finished: false, finalized: false, holdAwarded: false, lostLead: false,
+    done: 0, extraBatters: 0, direct: false, entered: false, finished: false, finalized: false, holdAwarded: false, lostLead: false,
     entryInn: 0, endInn: 0, leadAtEntry: 0, curInn: 0, snap: null, forceInn: 0,
     stats: { batters: 0, outs: 0, k: 0, bb: 0, hits: 0, hr: 0, runs: 0, er: 0, pitches: 0, saves: 0, holds: 0, wins: 0 },
     directLog: [], simLog: []
@@ -659,6 +660,7 @@ function hlpUserOnMound() {
   return !!(hp.entered && !hp.finished);
 }
 // 핵심 타자 판정 — 주자/득점권/접전/중심 타선/후반 승부처
+//   82차(v0.79): 무주자 깨끗한 상황보다 주자 출루·득점권 위기를 우선 선정한다.
 function hlpIsKeyBatter() {
   const hp = S.hlPitch; if (!hp) return false;
   const inn = S.inning;
@@ -668,15 +670,15 @@ function hlpIsKeyBatter() {
   const slot = (((S.orderIdx.away || 0) % 9) + 9) % 9;
   const heart = slot >= 2 && slot <= 4;   // 3·4·5번 타자
   if (hp.role === "SP") {
-    if (hp.done === 0 && inn === 1) return true;                                   // 1회 선발 첫 타자
+    if (hp.done === 0 && inn === 1) return on;                                     // 82차: 1회 선발 첫 타자 — 주자가 나간 뒤 등판
     if (inn === 2) return risp && diff <= 2;                                       // 2회는 득점권 위기만
-    if (inn >= 3 && inn <= 6) return (risp && diff <= 3) || (on && diff <= 2) || (inn >= 5 && diff <= 1) || (heart && on && diff <= 3);
+    if (inn >= 3 && inn <= 6) return (risp && diff <= 3) || (on && diff <= 2) || (on && inn >= 5 && diff <= 1) || (heart && on && diff <= 3);
     if (inn === 7) return risp && diff <= 2;                                       // 7회 승부처
     return false;
   }
   if (hp.role === "RP") {
-    if (hp.done === 0) return true;                                                // 등판 첫 타자
-    if (inn >= HLP_RP_FIRST_INN && inn <= HLP_RP_LAST_INN) return risp || (on && diff <= 2) || diff <= 1 || (heart && on);
+    if (hp.done === 0) return on;                                                  // 82차: 등판 첫 타자 — 주자가 나간 뒤
+    if (inn >= HLP_RP_FIRST_INN && inn <= HLP_RP_LAST_INN) return risp || (on && diff <= 2) || (on && diff <= 1) || (heart && on);
     return false;
   }
   return true;   // CP: 등판 후 모든 타자 직접 투구
@@ -691,22 +693,39 @@ function hlpShouldDirectNow() {
     return S.inning >= hp.innings;   // 기본 9회초 마무리 등판
   }
   if (hp.finished) return false;
-  if (!hp.entered) {
-    if (hp.role === "RP") {
-      if (S.inning < HLP_RP_FIRST_INN || S.inning > HLP_RP_LAST_INN) return false;
-      if (S.inning >= HLP_RP_LAST_INN) { hp.forceInn = S.inning; return true; }   // 8회까지 안 나왔으면 8회 등판 기회(그 이닝은 목표 인원까지 연속 직접 투구)
-      return Math.abs((S.runs.home || 0) - (S.runs.away || 0)) <= 3;
-    }
-    return (S.inning === 1 && hp.done === 0 && S.outs === 0);
-  }
   const lastInn = (hp.role === "SP") ? HLP_SP_LAST_INN : HLP_RP_LAST_INN;
+  if (hp.role === "RP" && S.inning < HLP_RP_FIRST_INN) return false;
   if (S.inning > lastInn) return false;
-  if (hp.done >= hp.plan) return false;
+  const onNow = !!(S.bases[0] || S.bases[1] || S.bases[2]);
+  const diff0 = Math.abs((S.runs.home || 0) - (S.runs.away || 0));
+  if (!hp.entered) {
+    // 82차: 첫 등판 — 깨끗한 무주자 0아웃보다 주자가 나간 위기에서 등판하도록 조금 더 기다린다(남은 이닝이 부족하면 forceInn 안전장치)
+    if (hp.role === "RP") {
+      if (S.inning >= HLP_RP_LAST_INN) { hp.forceInn = S.inning; return true; }   // 8회까지 안 나왔으면 8회 등판 기회(그 이닝은 목표 인원까지 연속 직접 투구)
+      if (diff0 > 3) return false;
+      if (onNow) return true;                                                      // 주자가 나간 위기 → 등판
+      const leftInn0 = Math.max(1, lastInn - S.inning + 1);
+      if ((hp.plan - hp.done) > leftInn0) { hp.forceInn = S.inning; return true; }   // 목표 타자 수가 급박해지면 바로 등판
+      return false;
+    }
+    if (hlpIsKeyBatter()) return true;                                             // SP — 주자 출루·득점권 위기
+    const leftInn0 = Math.max(1, lastInn - S.inning + 1);
+    const firstOfHalf0 = (S.outs === 0 && !onNow);
+    if ((hp.plan - hp.done) > leftInn0 && (firstOfHalf0 || S.inning >= lastInn)) { hp.forceInn = S.inning; return true; }   // forceInn 안전장치
+    return false;
+  }
+  if (hp.done >= hp.plan) {
+    // 82차: 목표 타자 수를 채웠어도 주자가 살아 있는 위기(3아웃 전)면 강판하지 않고 최대 HLP_EXTRA_MAX 명까지 계속 직접 투구
+    return onNow && S.outs < 3 && (hp.done - hp.plan) < HLP_EXTRA_MAX;
+  }
   if (hlpIsKeyBatter()) return true;
-  // 남은 이닝이 부족하면 이번 이닝 첫 타자를 반드시 핵심으로 열고, 그 이닝 동안은 목표 인원까지 연속으로 직접 투구한다(목표 타자 수 보장)
+  // 82차: 남은 이닝이 부족하면 forceInn 안전장치로 목표 타자 수를 보장 — 깨끗한 무주자 0아웃(firstOfHalf)에서의 즉시 진입은 주자 위기로 미룬다
   const leftInn = Math.max(1, lastInn - S.inning + 1);
-  const firstOfHalf = (S.outs === 0 && !S.bases[0] && !S.bases[1] && !S.bases[2]);
-  if ((hp.plan - hp.done) >= leftInn && (firstOfHalf || hp.forceInn === S.inning)) { hp.forceInn = S.inning; return true; }
+  const planLeft = hp.plan - hp.done;
+  if (planLeft >= leftInn) {
+    if (hp.forceInn === S.inning) return true;
+    if (onNow || S.inning >= lastInn || planLeft > leftInn) { hp.forceInn = S.inning; return true; }
+  }
   return false;
 }
 // 직접 투구 시작 — 등판 기록·스냅샷
@@ -747,7 +766,15 @@ function hlpRecordDirect() {
   st.batters++; st.outs += o1; st.k += k1; st.bb += bb1; st.hr += hr1; st.hits += h1; st.runs += r1; st.er += r1; st.pitches += p1;
   hp.done++;
   if (hp.directLog && hp.directLog.length < 60) hp.directLog.push({ inn: sn.inn, num: sn.num, name: sn.batter, outs: o1, k: k1, bb: bb1, hits: h1, runs: r1, pitches: p1 });
-  if (hp.role !== "CP" && hp.done >= hp.plan) hlpEndOuting();
+  if (hp.role !== "CP" && hp.done > hp.plan) hp.extraBatters = hp.done - hp.plan;
+  if (hp.role !== "CP" && hp.done >= hp.plan) {
+    // 82차(v0.79): 목표 타자 수를 채웠어도 주자가 살아 있는 위기(3아웃 전)면 바로 강판하지 않고 계속 투구
+    //   단 무한 루프 방지 — 이닝 종료(3아웃)/주자 0명 해소/추가 타자 HLP_EXTRA_MAX 명 상한에서 hlpEndOuting()
+    const onNow = !!(S.bases && (S.bases[0] || S.bases[1] || S.bases[2]));
+    const lastInn = (hp.role === "SP") ? HLP_SP_LAST_INN : HLP_RP_LAST_INN;
+    const keep = (S.outs < 3) && onNow && S.inning <= lastInn && (hp.done - hp.plan) < HLP_EXTRA_MAX;
+    if (!keep) hlpEndOuting();
+  }
   hlBadgeUpdate();
 }
 // 내 투구 종료 — RP 홀드 판정(등판 시 1~3점 리드 → 교체 시 리드 유지 + 아웃 1개 이상)

@@ -2562,3 +2562,37 @@ CSS 2건 (HTML/JS 어디에도 등장하지 않는 셀렉터): `.dock-top`(1줄)
 - **검증 (`tmp/task81/verify81.py` · probe81.py · sim81.py · soak81.py · nodiff81.py)**: esprima 0(전 .js 27개 + index 인라인 2블록) · `scope_check` 미정의 참조 0 · pageerrors 0 · consoleErrors 0 · 실명 0건 · `new THREE.` 0줄 · 화면 문구/힌트 UI 추가 0건 · 패치노트 v0.78 · index v0.78 · ARCHITECTURE 69장.
 - **보호**: 80차 `S.aiMind`(기억·노림수·터널링·상황 판단) · 79차 `PITCH_CONTACT_HOLD 0.24` · 78차 `hairBack.visible=false` · 77차 `PITCH_Z0 42.0` · 76차 즉시 컷(`PITCH_CAM_SPD 1.8`) · 72차 고속 직구 FOV 펀치 · 46차 AI 타자 스윙률(존 0.68) · 47차 리그 존 비율 — 전부 무변경.
 - **릴리스**: 커밋 + 태그 `v0.78-stable` · 백업 `/workspace/backups/baseball-3d_81st_stable` · 미러 `/workspace/tmp/kbo3d_deploy` → `kbo3d/kbo3d.github.io` · 라이브 3곳 HTTP 200 · `v0.78` · 변경 파일 SHA-256 일치 확인.
+
+## 70. 82차(v0.79) — 이유 있는 포수 사인 · walkup 완전 화면 밖 동적 계산 · 투수 하이라이트 위기 이어가기
+
+> 커밋: 82차(v0.79) · 태그 `v0.79-stable` · 이전 기준선 `v0.78-stable`(857319b) · 백업 `/workspace/backups/baseball-3d_82nd_stable`
+> 사용자 요청: "그리고 그 포수 사인도 다 이유있게 해줘"(→ "문구 없이 사인만") · "그 타자가 포수 옆에서 생성되어서 화면 나갔다 들어오는거 다 보여" · "그 투수 플레이에서 주루 없는 상태에서 안타 맞으면 계속 이어가게 해주던가 어느정도 주루 선수 있는 상태에서 하이라이트 하게 해줘"
+> 변경 파일 6개: `engine/gameplay-sim.js` · `engine/present.js` · `engine/rtts-chance-highlight.js` · `data/patch-notes.js` · `index.html` · `ARCHITECTURE.md` — `new THREE.` 0줄 · 포수 사인 이유 문구 UI 0개.
+
+### ① 이유 있는 포수 사인 — `makeCatcherSign()` (`engine/gameplay-sim.js`)
+- 기존 랜덤 주사위를 **볼배합 두뇌**로 교체. `pitcherOf("home").arsenal` 안에서만 구종을 고른다.
+- `S.aiMind.hist[aiMindBatterKey(currentBatter())]` 에서 `prev`(직전 구종·높이), `sameRun`(같은 구종 연속), `prevFastRun`(빠른 공 연속 — `four/two`)을 읽는다.
+- **반복 회피**: `sameRun ≥ 2` 면 다른 구종/높이 강제(보유 구종 1개면 코스/높이 반대).
+- **터널링 리드**: 직전 높은 빠른 공 → 낮은 변화구/유인구(`fork/change/curve`, 없으면 `slider`) · 직전 낮은 변화구 → 높은 빠른 공(존 상단·높은 유인구) · `prevFastRun ≥ 2` → 78% 오프스피드/바깥 슬라이더.
+- **카운트/상황**: 3볼(`3-0·3-1·3-2`) → 존 안 빠른 공(유인구 0) · 2스트라이크 → 승부 유인구 58%(호전성 `app.chase > 0.55` 면 +16%p) · 득점권(`S.bases[1] || S.bases[2]`) → 낮은 코스·코너 위주로 가운데 한복판 셀 4 회피.
+- 내부 판단 이유는 `sg.reason` 에만 기록(`avoid_walk` · `tunnel_high_to_low` · `tunnel_low_to_high` · `fast_run_offspeed` · `chase_k2` · `repeat_break` · `count`) — 화면 문구·배지·토스트 0개(기존 사인 마크만).
+- 실측(`tmp/task82/probe82_sign.py`, 1,000회×시나리오, before v0.78 → after v0.79): 슬라이더 2연속 전환 100%(before 88.8%) · 높은 포심 뒤 낮은 변화구 100%·유인구 60.9%(before 18.1%) · 빠른 공 2연속 뒤 오프스피드 87.4%(before 46.1%) · 3-0 유인구 0%·빠른 공 100% · 0-2 유인구 57.9%(before 37.6%) · 득점권 셀 4 0%·낮은 코스 65.7%·코너 94.8% · 자유형 30.5% vs 신중한 유형 15.8%.
+
+### ② walkup 완전 화면 밖 동적 계산 (`engine/present.js`)
+- 77차 `PITCH_Z0 42.0` 이후 고정 `±9.2m` 는 844×390 에서 화면 안 66px 노출(NDC x0 0.771)되던 문제.
+- `walkupFarDug(teamKey)` 가 `pitchCamGoal(0)`(상태는 원복)과 현재 화면 비율(W/H)로 **배트·메시 경계(반폭 1.0m · 높이 0~2.35m · 깊이 z±0.6m) 전체가 `|ndc.x| ≥ 1.30`** 이 되는 최소 X 를 `|x| 11m→24m` 1m 단위로 탐색(`WALKUP_FAR_MIN 11 · WALKUP_FAR_MAX 24 · WALKUP_FAR_NDC 1.30`).
+- 결과 좌표: 1280×720 11m · 1024×640 11m · 844×390 17m · 390×844 11m · RTTS 투수 1024×640 11m · 844×390 16m. `WALKUP_FAR_PH_PER_M` · `walkupFarEase` · `bat` 모드 `WALKUP_DUG` 그대로.
+- 실측(`tmp/task82/probe82_walkup.py`): 입장 첫 프레임/퇴장 마지막 프레임 최소 `|ndc.x|` — 1280×720 1.208→1.444 / 1.208→1.469 · 1024×640 1.298→1.503 / 1.298→1.503 · **844×390 0.771(66px)→1.343(0px) / 0.771(66px)→1.343(0px)** · 390×844 5.135→6.015 / 5.132→6.013 · RTTS 투수 1024×640 1.298→1.503 · 844×390 0.820(70px)→1.348(0px). 스크린샷 `tmp/task82/shots/walkup_start_844.png` · `walkup_mid_844.png` · `walkup_end_844.png` · `walkup_in_end_844.png`.
+
+### ③ 투수 하이라이트 위기 이어가기 (`engine/rtts-chance-highlight.js`)
+- 상수 `HLP_EXTRA_MAX = 3` · `hlpNewState` 에 `extraBatters: 0`.
+- `hlpRecordDirect()` — SP/RP가 `hp.done ≥ hp.plan` 이 된 타석에서 **주자 생존(`S.bases[0..2]`) && `S.outs < 3` && `hp.done − hp.plan < 3` && 마지막 이닝 이내**면 강판하지 않고 계속 직접 투구. 3아웃/주자 0/상한/이닝 초과 시 `hlpEndOuting()`.
+- `hlpShouldDirectNow()` — 목표 달성 후에도 주자 위기면 계속 `true`; SP/RP 첫 등판은 무주자 0아웃(`firstOfHalf`)이 아닌 **주자 위기**를 기다리되 남은 이닝이 부족하면 `forceInn` 안전장치(RP 8회 강제 등판 · 마지막 이닝 즉시 진입 유지).
+- `hlpIsKeyBatter()` — SP/RP 2~8회 무주자 `diff ≤ 1` 자동 선정 제거, 주자 출루/득점권 우선(SP 1회 첫 타자·RP 등판 첫 타자도 주자가 나간 뒤). CP 마무리는 기존 그대로.
+- 실측(`tmp/task82/probe82_hlp.py`): 단위 매트릭스 40상태 · `hlpRecordDirect` 9시나리오 · 실제 커리어 게임 6판 — SP seed 8208 plan 6 → **done 9(+3)** · RP seed 8217 plan 2 → **done 3(+1)** · RP seed 8218 plan 4 → **done 5(+1)** · 위반 0 · CP seed 8227 9회 등판 4타자 직접 투구 그대로. CP 10상태·`hlPitch null` 2상태 before(v0.78)와 완전 동일, `probe75 careerSS` 900프레임 완전 동일, `quickPitch` 는 ② walkup 길이만큼 입장 25프레임 늘고 첫 조준~첫 투구 구간 위상·상태·카메라 0-diff(① 공 릴리스 지터만).
+
+### 검증·회귀
+- `tmp/task82/verify82.py` — esprima 0(전 .js 27개 + index 인라인 2블록) · `scope_check` 0 · pageerrors/consoleErrors 0 · 실명 0건 · `new THREE.` 0줄 · 사유 문구/토스트/배지/innerHTML 0줄 · 변경 파일 6개 · 패치노트 v0.79 · index v0.79 · ARCHITECTURE 70장.
+- `probe81.py`·`probe80.py` 재실행(v0.79) before(v0.78)와 완전 동일. `nodiff82.py`: 타자 모드 520 · RTTS 유격수 땅볼 800 · RTTS 중견수 뜬공 800 = 상태·카메라 **0행 차이**; 투수 모드 루킹 620은 카메라 0행 차이(공 궤적만 ① 난수 순서 변화로 릴리스 지터 최대 x 2.3cm). `verify17_fly.py` 8시나리오 **0 FAIL**.
+- 보호: 81차 `S.aiMind` 심리·유인구 추격 · 80차 노림수·터널링 · 79차 `PITCH_CONTACT_HOLD 0.24` · 78차 `hairBack.visible=false` · 77차 `PITCH_Z0 42.0` · 76차 즉시 컷 · 75차 SP/RP/CP 하이라이트 · 74차 walkup 연출 · 72차 FOV 펀치 · 46차 스윙률 · 47차 존 비율 전부 무변경.
+- 릴리스: 커밋 + 태그 `v0.79-stable` → origin 푸시 · 미러 `/workspace/tmp/kbo3d_deploy` → `kbo3d/kbo3d.github.io` · 라이브 3곳 HTTP 200 · `v0.79` · 변경 파일 SHA-256 일치 확인.

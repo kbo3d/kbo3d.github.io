@@ -30,38 +30,150 @@ const PITCH_MOVE_ICON = { four: "↑", two: "↘", slider: "→", curve: "⤵", 
 const PITCH_FX_COL = { four: "#fff0b8", two: "#7dffb0", slider: "#3ee6ff", curve: "#5b8cff", change: "#4df2a8", fork: "#ffb040" };
 const SIGN_CELL_NAMES = ["왼쪽 높게", "가운데 높게", "오른쪽 높게", "왼쪽 중간", "가운데 중간", "오른쪽 중간", "왼쪽 낮게", "가운데 낮게", "오른쪽 낮게"];
 const SIGN_CHASE_NAMES = ["왼쪽 낮게 유인구", "오른쪽 낮게 유인구", "오른쪽 높게 유인구", "왼쪽 높게 유인구", "가운데 낮은 유인구"];
+function signPickOne(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
+// 82차(v0.79): 포수 '이유 있는 사인' — 투수의 실제 보유 구종(arsenal) 안에서 타자 기억(S.aiMind.hist)·카운트·주자·성향을 읽어 볼배합을 짠다.
+//   · 같은 구종 반복 회피(sameRun ≥ 2 → 다른 구종/높이, 보유 구종 1개뿐이면 코스라도 반대로)
+//   · 터널링 리드: 높은 빠른 공 뒤 → 낮은 변화구/떨어지는 유인구 · 낮은 변화구 뒤 → 높은 빠른 공
+//   · 빠른 공 연속(prevFastRun ≥ 2) 뒤 → 오프스피드(체인지업·커브·포크) 또는 바깥 슬라이더
+//   · 3볼(3-0·3-1·3-2) → 존 안 빠른 공 승부(볼넷 회피·유인구 금지) / 2스트라이크 → 승부 유인구 확률↑
+//   · 득점권(RISP) → 낮은 코스·코너 위주(가운데 한복판 셀 4 회피) · 호전성 높은 타자(chase > 0.55) → 유인구 비중↑
+//   · 판단 이유는 sg.reason 에만 내부 기록(테스트 훅 검증용) — 화면 문구·배지·토스트 0개(기존 사인 마크만 표시).
 function makeCatcherSign() {
-  // 포수 추천 구종: 투수의 실제 보유 구종(arsenal) 안에서 카운트·타자 성향에 맞춰 고른다
   const p = pitcherOf("home");
   const ar = (p && p.arsenal && p.arsenal.length) ? p.arsenal : ["four"];
   const fast = ar.filter((k) => k === "four" || k === "two");
   const off = ar.filter((k) => k !== "four" && k !== "two");
   const app = S.aiApproach || approachForBatter(currentBatter());
-  let key;
-  if (S.balls >= 3) key = fast.length ? fast[Math.floor(Math.random() * fast.length)] : ar[0];
-  else if (S.strikes >= 2) key = (off.length && Math.random() < 0.72) ? off[Math.floor(Math.random() * off.length)] : (fast.length ? fast[0] : ar[0]);
-  else if (fast.length && (Math.random() < 0.56 || !off.length)) key = fast[Math.floor(Math.random() * fast.length)];
-  else key = off.length ? off[Math.floor(Math.random() * off.length)] : ar[0];
+  const hasKey = (k) => ar.indexOf(k) >= 0;
+  // 이 타자의 최근 투구 이력 — 포수는 투수·타자의 수싸움을 기억에서 읽는다(S.aiMind 없으면 카운트·성향만으로)
+  const mind = (S.aiMind && S.aiMind.gen === S.gen) ? S.aiMind : null;
+  const hist = (mind && mind.hist) ? mind.hist[aiMindBatterKey(currentBatter())] : null;
+  const prev = (hist && hist.length) ? hist[hist.length - 1] : null;
+  let sameRun = 0, prevFastRun = 0;
+  if (prev) {
+    for (let i = hist.length - 1; i >= 0; i--) { if (hist[i].key === prev.key) sameRun++; else break; }
+    for (let i = hist.length - 1; i >= 0; i--) { if (hist[i].fast) prevFastRun++; else break; }
+  }
+  const balls = S.balls || 0, strikes = S.strikes || 0;
+  const risp = !!(S.bases && (S.bases[1] || S.bases[2]));
+  const chaseTend = app.chase > 0.55;
   const zW = ZONE.xR - ZONE.xL, zH = ZONE.yT - ZONE.yB;
+  const lowOff = off.filter((k) => k === "fork" || k === "change" || k === "curve");
+
+  let key = null, height = "mid", wantChase = false, reason = "count";
+  if (balls >= 3) {
+    // 3-0·3-1·3-2 — 볼넷 회피: 스트라이크 존 안 빠른 공 우선(유인구 금지)
+    reason = "avoid_walk";
+    key = fast.length ? signPickOne(fast) : ar[0];
+    height = "mid"; wantChase = false;
+  } else if (prev && prev.fast && prev.h === "high") {
+    // 터널링 리드 ①: 직전이 높은 빠른 공 → 낮은 변화구/떨어지는 유인구(fork·change·curve, 없으면 slider)
+    reason = "tunnel_high_to_low";
+    key = lowOff.length ? signPickOne(lowOff) : (hasKey("slider") ? "slider" : (off.length ? signPickOne(off) : (fast.length ? signPickOne(fast) : ar[0])));
+    height = "low";
+    wantChase = (strikes === 2) || chaseTend || Math.random() < 0.62;
+  } else if (prev && prev.h === "low" && !prev.fast) {
+    // 터널링 리드 ②: 직전이 낮은 변화구 → 높은 빠른 공(존 상단·높은 유인구)
+    reason = "tunnel_low_to_high";
+    key = fast.length ? signPickOne(fast) : (off.length ? signPickOne(off) : ar[0]);
+    height = fast.length ? "high" : "low";
+    wantChase = (strikes === 2) || chaseTend || Math.random() < 0.45;
+  } else if (prevFastRun >= 2 && Math.random() < 0.78 && (lowOff.length || hasKey("slider") || off.length)) {
+    // 빠른 공 연속 뒤 → 오프스피드(체인지업·커브·포크) 또는 바깥으로 빠지는 슬라이더로 타이밍 붕괴 유도
+    reason = "fast_run_offspeed";
+    key = lowOff.length ? signPickOne(lowOff) : (hasKey("slider") ? "slider" : signPickOne(off));
+    height = "low";
+    wantChase = (strikes === 2) || chaseTend || Math.random() < 0.55;
+  } else if (strikes === 2) {
+    // 0-2·1-2·2-2 — 승부 유인구(높은 직구·바깥 슬라이더·낮은 포크/체인지업/커브) 확률 높게
+    reason = "chase_k2";
+    wantChase = Math.random() < (0.58 + (chaseTend ? 0.16 : 0));
+    if (wantChase) {
+      const kinds = [];
+      if (fast.length) kinds.push("fast");
+      if (hasKey("slider")) kinds.push("slider");
+      if (lowOff.length) kinds.push("low");
+      const kd = kinds.length ? signPickOne(kinds) : "any";
+      if (kd === "fast") { key = signPickOne(fast); height = "high"; }
+      else if (kd === "slider") { key = "slider"; height = "low"; }
+      else if (kd === "low") { key = signPickOne(lowOff); height = "low"; }
+      else { key = off.length ? signPickOne(off) : (fast.length ? signPickOne(fast) : ar[0]); height = "low"; }
+    } else {
+      if (fast.length && (Math.random() < 0.42 || !off.length)) key = signPickOne(fast);
+      else key = off.length ? signPickOne(off) : ar[0];
+      height = (key === "four" || key === "two") ? (Math.random() < 0.40 ? "high" : "mid") : (key === "fork" || key === "curve" ? "low" : (Math.random() < 0.5 ? "low" : "mid"));
+    }
+  } else {
+    // 평상시 카운트 승부 — 직구 비중 56%(변화구 없으면 직구) · 호전성 높은 타자는 유인구 비중↑
+    if (fast.length && (Math.random() < 0.56 || !off.length)) key = signPickOne(fast);
+    else key = off.length ? signPickOne(off) : ar[0];
+    if (key === "four" || key === "two") height = Math.random() < 0.40 ? "high" : "mid";
+    else height = (key === "fork" || key === "curve") ? "low" : (Math.random() < 0.5 ? "low" : "mid");
+    wantChase = Math.random() < (0.16 + (chaseTend ? 0.16 : 0));
+  }
+
+  // 같은 구종 반복 회피 — 같은 구종 2연속(sameRun ≥ 2) 뒤에는 다른 구종/높이 강제 우선(보유 구종이 1개뿐이면 코스라도 반대로)
+  if (sameRun >= 2 && prev && key === prev.key) {
+    const alts = ar.filter((k) => k !== prev.key);
+    const altLow = alts.filter((k) => k === "fork" || k === "change" || k === "curve" || k === "slider");
+    const altFast = alts.filter((k) => k === "four" || k === "two");
+    if (reason === "avoid_walk") {
+      // 3볼은 빠른 공 승부 유지 — 다른 빠른 공이 있으면 바꾸고, 없으면 코스 반대로
+      if (altFast.length) key = signPickOne(altFast);
+      height = "mid";
+    } else if (alts.length) {
+      if (prev.h === "high" && altLow.length) key = signPickOne(altLow);
+      else if (prev.h === "low" && altFast.length) key = signPickOne(altFast);
+      else key = signPickOne(alts);
+      height = (key === "four" || key === "two") ? "high" : "low";
+      reason = "repeat_break";
+    } else {
+      height = (prev.h === "high") ? "low" : "high";
+      reason = "repeat_break";
+    }
+  }
+  // 빠른 공 유인구는 높은 쪽(존 상단 위)으로 — 유인구를 던질 때만 높이 보정
+  if (wantChase && (key === "four" || key === "two")) height = "high";
+
   let chaseIdx = -1, cell = -1, x, y;
-  const chaseP = S.balls >= 3 ? 0.04 : (S.strikes >= 2 ? 0.40 : 0.18 + (app.chase - 0.5) * 0.14);
-  if (Math.random() < chaseP) {
-    chaseIdx = Math.floor(Math.random() * SIGN_CHASE_NAMES.length);
+  if (wantChase) {
+    // 유인구 코스 — 높은 빠른 공은 좌우 높은 유인구(2·3), 낮은 변화구·슬라이더는 낮은 유인구(0·1·4)
+    if ((key === "four" || key === "two") && height === "high") chaseIdx = Math.random() < 0.5 ? 2 : 3;
+    else if (key === "slider") chaseIdx = Math.random() < 0.5 ? 0 : 1;
+    else chaseIdx = [0, 1, 4][Math.floor(Math.random() * 3)];
+    if (sameRun >= 2 && prev && prev.inZ === false) {
+      // 같은 구종 반복 — 직전 유인구와 반대 높이 쪽으로
+      if (prev.h === "high" && (chaseIdx === 2 || chaseIdx === 3)) chaseIdx = Math.random() < 0.5 ? 0 : 1;
+      else if (prev.h === "low" && (chaseIdx === 0 || chaseIdx === 1 || chaseIdx === 4)) chaseIdx = Math.random() < 0.5 ? 2 : 3;
+    }
     if (chaseIdx <= 1) { x = (chaseIdx === 0 ? 1 : -1) * (ZONE.xR + 0.12); y = ZONE.yB - 0.10; }
     else if (chaseIdx === 2) { x = ZONE.xR + 0.09; y = ZONE.yT + 0.12; }
     else if (chaseIdx === 3) { x = ZONE.xL - 0.09; y = ZONE.yT + 0.12; }
     else { x = (Math.random() < 0.5 ? -1 : 1) * 0.10; y = ZONE.yB - 0.17; }
   } else {
-    const corner = (S.strikes >= 2 || app.chase > 0.6) ? 0.72 : 0.48;
-    const col = Math.random() < corner ? (Math.random() < 0.5 ? 0 : 2) : Math.floor(Math.random() * 3);
-    const row = Math.random() < corner ? (Math.random() < 0.5 ? 0 : 2) : Math.floor(Math.random() * 3);
+    // 스트라이크 존 9분할 — 득점권은 낮은 코스·코너 위주(가운데 한복판 셀 4 회피)
+    const cornerP = (strikes === 2 || chaseTend || risp) ? 0.78 : 0.50;
+    const rows = risp ? [2, 2, 1] : (height === "high" ? [0, 0, 0, 1] : (height === "low" ? [2, 2, 2, 1] : [1, 1, 2, 0]));
+    let row = rows[Math.floor(Math.random() * rows.length)];
+    let col = Math.random() < cornerP ? (Math.random() < 0.5 ? 0 : 2) : (Math.random() < 0.5 ? 0 : (Math.random() < 0.5 ? 2 : 1));
+    if (risp && row === 1 && col === 1) col = Math.random() < 0.5 ? 0 : 2;   // 득점권 — 가운데 한복판(셀 4) 회피
+    if (risp && row === 0) row = Math.random() < 0.5 ? 2 : 1;
     cell = row * 3 + col;
     x = ZONE.xL + (col + 0.5) * zW / 3 + (Math.random() - 0.5) * 0.03;
     y = ZONE.yT - (row + 0.5) * zH / 3 + (Math.random() - 0.5) * 0.03;
+    const cc = aiMindCourse(x, y);
+    if (sameRun >= 2 && prev && prev.inZ !== false && cc.h === prev.h && cc.v === prev.v) {
+      // 같은 코스 반복 — 반대 코너·반대 높이로 강제 이동
+      const nc = (col === 0) ? 2 : 0;
+      const nr = (row === 0) ? 2 : (row === 2 ? 0 : 2);
+      cell = nr * 3 + nc;
+      x = ZONE.xL + (nc + 0.5) * zW / 3 + (Math.random() - 0.5) * 0.03;
+      y = ZONE.yT - (nr + 0.5) * zH / 3 + (Math.random() - 0.5) * 0.03;
+    }
   }
   x = clamp(x, -0.60, 0.60); y = clamp(y, 0.12, 1.68);
   return { pitch: key, x: x, y: y, cell: cell, chase: chaseIdx >= 0, chaseIdx: chaseIdx,
-    name: chaseIdx >= 0 ? SIGN_CHASE_NAMES[chaseIdx] : SIGN_CELL_NAMES[cell] };
+    name: chaseIdx >= 0 ? SIGN_CHASE_NAMES[chaseIdx] : SIGN_CELL_NAMES[cell], reason: reason };
 }
 // 23차: 조준 중 실시간 포수 사인 일치 상태 — 결과 판정(releaseUserPitch)과 같은 기준:
 //   코스 = 사인 지점 17cm 반경(dist<=1.0) · 구종 = 선택 구종이 사인 구종과 같을 때

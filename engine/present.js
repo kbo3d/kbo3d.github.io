@@ -17,10 +17,45 @@ const WALKUP_IN_DUR = 1.55;
 const WALKUP_OUT_DUR = 0.62;
 const WALKUP_DUG = { home: { x: 2.7, z: 0.9 }, away: { x: -2.7, z: 0.9 } };   // 타석 옆 온덱/더그아웃 쪽(타자 모드 bat 카메라용)
 // 74차: 투수 시점(pitch · RTTS 투수) walkup — 포수 옆(±2.7m)은 텔레포토 투구 화면 안이라 타자가 화면 안에서 뿅 생기고 화면 안에서 멈춰 사라졌다.
-//   시작·종료 지점을 좌우 ±9.2m 로 넓혀 1280×720 · 1024×640 · 844×390(20:9 가로) · 390×844(세로) 어느 화면에서도
-//   타자 메시(배트 포함)가 완전히 화면 밖(|ndc.x| > 1.15 · 노출 0px)에서 출발해 화면 가장자리로 걸어 들어오고,
+//   시작·종료 지점을 좌우 먼 더그아웃 쪽으로 넓혀 타자 메시(배트 포함)가 화면 밖(|ndc.x| ≥ 1.30 · 노출 0px)에서 출발해 화면 가장자리로 걸어 들어오고,
 //   퇴장은 화면 밖까지 완전히 빠져나간 뒤에 다음 타자가 들어온다.
-const WALKUP_FAR = { home: { x: 9.2, z: 0.9 }, away: { x: -9.2, z: 0.9 } };
+// 82차: 77차에서 투수 카메라가 z=42m 로 뒤로 당겨지며 고정 ±9.2m 는 가로가 넓은 화면(844×390 등)에서 화면 가장자리에 걸렸다.
+//   → walkupFarDug() 가 현재 투수 시점 카메라(pitchCamGoal(0))의 투영으로 해상도별 최소 화면 밖 X 를 동적으로 계산한다(최소 11m ~ 최대 24m · 1m 단위).
+const WALKUP_FAR_MIN = 11.0, WALKUP_FAR_MAX = 24.0, WALKUP_FAR_NDC = 1.30;
+const WALKUP_FAR_HALF_W = 1.0, WALKUP_FAR_TOP_Y = 2.35, WALKUP_FAR_Z0 = 0.9, WALKUP_FAR_HALF_Z = 0.6;   // 배트·메시 경계(반폭 1.0m · 높이 0~2.35m · 깊이 z±0.6m)
+function walkupFarDug(teamKey) {
+  const side = (teamKey === "away") ? -1 : 1;
+  // 투수 시점 카메라 목표(pr=0) — 실제 camera3 가 아직 전환 중이어도 흔들리지 않게 pitchCamGoal 값으로 계산(상태는 원복)
+  let px = 0, py = 4.4, pz = 42, ty = 0, tz = 0, fov = 9.15, ok = false;
+  if (typeof pitchCamGoal === "function" && typeof camGoal !== "undefined") {
+    const sv = { px: camGoal.px, py: camGoal.py, pz: camGoal.pz, tx: camGoal.tx, ty: camGoal.ty, tz: camGoal.tz, fov: camGoal.fov };
+    const hasCy = (typeof _pitchCy !== "undefined"), svCy = hasCy ? _pitchCy : 0;
+    try {
+      pitchCamGoal(0);
+      px = camGoal.px; py = camGoal.py; pz = camGoal.pz; ty = camGoal.ty; tz = camGoal.tz; fov = camGoal.fov; ok = true;
+    } catch (e) {}
+    camGoal.px = sv.px; camGoal.py = sv.py; camGoal.pz = sv.pz; camGoal.tx = sv.tx; camGoal.ty = sv.ty; camGoal.tz = sv.tz; camGoal.fov = sv.fov;
+    if (hasCy) _pitchCy = svCy;
+  }
+  if (!ok) return { x: side * WALKUP_FAR_MAX, z: WALKUP_FAR_Z0 };
+  const aspect = (typeof W === "number" && W > 0 && typeof H === "number" && H > 0) ? (W / H) : 1.6;
+  const uH = Math.tan(fov * Math.PI / 360) * aspect;
+  const fy0 = ty - py, fz0 = tz - pz, fl = Math.hypot(fy0, fz0) || 1;
+  const fy = fy0 / fl, fz = fz0 / fl;
+  const xs = [0, WALKUP_FAR_HALF_W * 0.5, WALKUP_FAR_HALF_W];   // 안쪽 모서리까지 전부 화면 밖이어야 한다
+  const ys = [0, 0.6, 1.2, 1.8, WALKUP_FAR_TOP_Y];
+  const zs = [WALKUP_FAR_Z0 - WALKUP_FAR_HALF_Z, WALKUP_FAR_Z0, WALKUP_FAR_Z0 + WALKUP_FAR_HALF_Z];
+  const depthAt = (yw, zw) => (yw - py) * fy + (zw - pz) * fz;
+  let dMax = 0;
+  for (let j = 0; j < ys.length; j++) for (let k = 0; k < zs.length; k++) { const d = depthAt(ys[j], zs[k]); if (d > dMax) dMax = d; }
+  // 가장 먼 깊이(화면상 가장 작게 보이는 쪽) 기준 — 안쪽 모서리(X − 반폭)가 NDC 1.30 이상이 되는 최소 X
+  function farEdgeNdc(xAbs) { return ((xAbs - WALKUP_FAR_HALF_W) / dMax) / uH; }
+  let x = WALKUP_FAR_MIN;
+  for (; x < WALKUP_FAR_MAX; x += 1.0) { if (farEdgeNdc(x) >= WALKUP_FAR_NDC) break; }
+  if (farEdgeNdc(x) < WALKUP_FAR_NDC) x = WALKUP_FAR_MAX;
+  x = Math.round(x * 10) / 10;
+  return { x: side * x, z: WALKUP_FAR_Z0 };
+}
 const WALKUP_FAR_SPD_IN = 4.4;    // 입장 중간 구간 조깅 속도(m/s) — 거리(dist)에 따라 dur = dist / 속도
 const WALKUP_FAR_SPD_OUT = 6.0;   // 퇴장 중간 구간 속도(m/s) — 고개 숙인 채 빠르게 더그아웃으로
 const WALKUP_FAR_PH_PER_M = 2.5;  // 보폭 위상(rad/m): 이동 거리에 비례해 runPh 를 진행 — 발이 미끄러지지 않게
@@ -54,8 +89,8 @@ function walkupInfoOfBatter(b) {
   return { num: b.num, name: b.name, avg: b.avg || ".000", hr: hr };
 }
 function walkupSpec(kind, opts) {
-  const far = opts.mode === "pitch";   // 74차: 투수 시점(투수 모드 · RTTS 투수)만 화면 밖 먼 더그아웃 좌표
-  const dug = far ? (WALKUP_FAR[opts.teamKey] || WALKUP_FAR.home) : (WALKUP_DUG[opts.teamKey] || WALKUP_DUG.home);
+  const far = opts.mode === "pitch";   // 74차: 투수 시점(투수 모드 · RTTS 투수)만 화면 밖 먼 더그아웃 좌표 · 82차: 해상도별 동적 계산
+  const dug = far ? walkupFarDug(opts.teamKey) : (WALKUP_DUG[opts.teamKey] || WALKUP_DUG.home);
   const from = opts.from || (kind === "out" ? { x: BATTER_BOX.x, z: BATTER_BOX.z } : dug);
   const to = opts.to || (kind === "out" ? dug : { x: BATTER_BOX.x, z: BATTER_BOX.z });
   const yaw = Math.atan2(to.x - from.x, to.z - from.z);
